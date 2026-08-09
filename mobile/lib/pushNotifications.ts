@@ -23,9 +23,13 @@ export async function registerForPushNotifications(): Promise<"granted" | "denie
 
   if (Platform.OS === "android") {
     try {
+      // MAX (pas DEFAULT) : avec DEFAULT, Android/Doze peut retenir la notification en arrière-plan
+      // même quand FCM confirme la livraison côté serveur — voir la priorité "high" côté
+      // src/lib/pushNotifications.ts, qui doit correspondre à ce niveau pour être vraiment prise
+      // en compte.
       await Notifications.setNotificationChannelAsync("default", {
         name: "Rappels Cauris",
-        importance: Notifications.AndroidImportance.DEFAULT,
+        importance: Notifications.AndroidImportance.MAX,
       });
     } catch (e) {
       console.warn("[push] setNotificationChannelAsync a échoué (non bloquant) :", e);
