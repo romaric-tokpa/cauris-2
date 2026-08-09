@@ -73,3 +73,19 @@ export async function fetchPushRegistrationStatus(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Pastille du nombre de notifications sur l'icône de l'app — posée par l'appareil lui-même, pas
+ * par le serveur : le compte "non lu" dépend de `notificationsRead.ts` (AsyncStorage, par
+ * appareil), que le serveur ne connaît pas. À appeler à chaque fois que ce compte change (voir
+ * Accueil). Échec silencieux volontaire (Expo Go, permission refusée…) : la pastille est du
+ * confort visuel, jamais bloquant.
+ */
+export async function setBadgeCount(count: number): Promise<void> {
+  try {
+    const Notifications = await import("expo-notifications");
+    await Notifications.setBadgeCountAsync(count);
+  } catch {
+    // ignoré — Expo Go, permission refusée, ou plateforme sans support de badge.
+  }
+}

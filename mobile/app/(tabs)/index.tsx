@@ -20,6 +20,7 @@ import { useReadIds } from "../../lib/notificationsRead";
 import { cacheGet, cacheSet } from "../../lib/offlineCache";
 import { useQueueLength } from "../../lib/offlineQueue";
 import { maskAmount, useColors, usePrefs } from "../../lib/prefs";
+import { setBadgeCount } from "../../lib/pushNotifications";
 import { useProfilePhoto } from "../../lib/ProfileContext";
 import { coffreColorsFor, fonts, type ThemeColors } from "../../lib/theme";
 import { useCountUp } from "../../lib/useCountUp";
@@ -60,6 +61,9 @@ export default function AccueilScreen() {
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const readIds = useReadIds();
   const notifCount = notifs.filter((n) => !readIds.has(n.id)).length;
+  useEffect(() => {
+    setBadgeCount(notifCount);
+  }, [notifCount]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetType, setSheetType] = useState<"dépense" | "revenu" | "virement">("dépense");
   const displayBalance = useCountUp(dashboard?.kpis.disponible ?? 0);
