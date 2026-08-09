@@ -76,7 +76,10 @@ function createStyles(colors: ThemeColors) {
     textFieldBox: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 12 },
     textFieldLabel: { fontFamily: fonts.sans, fontSize: 11, color: colors.muted2 },
     textFieldInput: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: colors.ink, paddingVertical: 2 },
-    chipScroller: { marginHorizontal: -20, marginBottom: 14, height: 40, flexGrow: 0 },
+    // height explicite obligatoire (voir operations.tsx) : un ScrollView horizontal sans hauteur
+    // fixée s'effondre à une hauteur ~nulle. 48 au lieu de 40 pour laisser de la marge aux
+    // métriques de la police custom sur Android (includeFontPadding rognait le haut des lettres).
+    chipScroller: { marginHorizontal: -20, marginBottom: 14, height: 48, flexGrow: 0 },
     chipScrollerContent: { paddingHorizontal: 20, alignItems: "center" },
     amountBox: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 20, padding: 20, alignItems: "center", marginBottom: 14 },
     amountLabel: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted2, marginBottom: 4 },

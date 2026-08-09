@@ -4,6 +4,10 @@
     {
       "path": "/api/backup",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/notifications/check",
+      "schedule": "0 8 * * *"
     }
   ]
 }

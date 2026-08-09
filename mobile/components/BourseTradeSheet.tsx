@@ -4,6 +4,7 @@ import Chip from "./Chip";
 import { ChipScroller, TextField } from "./FormField";
 import Sheet from "./Sheet";
 import { apiFetch, UnauthorizedError } from "../lib/api";
+import { BOURSE_SECTEURS, suggestSecteur } from "../lib/bourseSecteurs";
 import { fmt } from "../lib/format";
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
@@ -35,6 +36,7 @@ export default function BourseTradeSheet({ visible, onClose, onSaved, onUnauthor
   const [mode, setMode] = useState<Mode>(initialMode);
   const [code, setCode] = useState("");
   const [nom, setNom] = useState("");
+  const [secteur, setSecteur] = useState("");
   const [qte, setQte] = useState("");
   const [prix, setPrix] = useState("");
   const [frais, setFrais] = useState("");
@@ -49,6 +51,7 @@ export default function BourseTradeSheet({ visible, onClose, onSaved, onUnauthor
       setMode(initialMode);
       setCode("");
       setNom("");
+      setSecteur("");
       setQte("");
       setPrix("");
       setFrais("");
@@ -81,7 +84,7 @@ export default function BourseTradeSheet({ visible, onClose, onSaved, onUnauthor
       if (!code.trim()) return setError("Renseigne le code du titre.");
       if (q <= 0) return setError("Renseigne la quantité.");
       if (p <= 0) return setError("Renseigne le prix unitaire.");
-      body = { action: "achat", code: code.trim(), nom: nom.trim() || undefined, quantite: q, prixUnitaire: p, frais: f, compte, date };
+      body = { action: "achat", code: code.trim(), nom: nom.trim() || undefined, quantite: q, prixUnitaire: p, frais: f, compte, date, secteur: secteur || undefined };
     } else if (mode === "vente") {
       if (!pos) return setError("Choisis une position.");
       if (q <= 0) return setError("Renseigne la quantité.");
@@ -143,7 +146,20 @@ export default function BourseTradeSheet({ visible, onClose, onSaved, onUnauthor
         <>
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <TextField fieldLabel="Code" value={code} onChangeText={(v) => setCode(v.toUpperCase().slice(0, 6))} placeholder="SNTS" autoCapitalize="characters" />
+              <TextField
+                fieldLabel="Code"
+                value={code}
+                onChangeText={(v) => {
+                  const up = v.toUpperCase().slice(0, 6);
+                  setCode(up);
+                  if (!secteur) {
+                    const s = suggestSecteur(up);
+                    if (s) setSecteur(s);
+                  }
+                }}
+                placeholder="SNTS"
+                autoCapitalize="characters"
+              />
             </View>
             <View style={{ flex: 2 }}>
               <TextField fieldLabel="Nom du titre" value={nom} onChangeText={setNom} placeholder="SONATEL" />
@@ -160,6 +176,12 @@ export default function BourseTradeSheet({ visible, onClose, onSaved, onUnauthor
               <TextField fieldLabel="Frais" value={frais} onChangeText={(v) => setFrais(v.replace(/\D/g, ""))} keyboardType="numeric" placeholder="0" />
             </View>
           </View>
+          <Text style={styles.label}>Secteur (allocation cible)</Text>
+          <ChipScroller>
+            {BOURSE_SECTEURS.map((s) => (
+              <Chip key={s.secteur} label={s.secteur} active={secteur === s.secteur} onPress={() => setSecteur(secteur === s.secteur ? "" : s.secteur)} accent={colors.violet} />
+            ))}
+          </ChipScroller>
           <Text style={styles.label}>Compte source (cash)</Text>
           <ChipScroller>
             {accounts.map((a) => (

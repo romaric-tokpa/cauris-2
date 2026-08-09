@@ -19,6 +19,8 @@ export type PositionItem = {
   plusValue: number;
   plusValuePct: number;
   priceHistory: PricePoint[];
+  /** Secteur assigné (allocation cible du Plan Bourse) — absent tant que non classé, voir setTitreSecteur(). */
+  secteur?: string;
 };
 
 export type BourseOp = {
@@ -147,6 +149,7 @@ export function computeBourse(seed: SeedData, state: Record<string, unknown>): B
       plusValue: round(pl),
       plusValuePct: c > 0 ? Math.round((pl / c) * 1000) / 10 : 0,
       priceHistory: acct?.priceHistory?.[p.code] ?? [],
+      secteur: cycles.titreSecteurs?.[p.code],
     };
   });
 
@@ -219,6 +222,8 @@ export type AchatInput = {
   compte: string;
   date: string;
   portefeuille?: string;
+  /** Secteur (allocation cible du Plan Bourse) — mémorisé pour ce code, voir boursePlan.ts. */
+  secteur?: string;
 };
 
 /** Achat : sort le cash du compte source, crée/augmente la position (PRU moyen pondéré, hors frais). */
@@ -291,7 +296,9 @@ export function recordAchat(seed: SeedData, state: Record<string, unknown>, inpu
     });
   }
 
-  return { ok: true, cycleId: ctx.M.id, cycles: { ...ctx.cycles, placements }, updatedBucket: pushNewOps(state, ctx.M.id, entries) };
+  const titreSecteurs = input.secteur ? { ...(ctx.cycles.titreSecteurs ?? {}), [code]: input.secteur } : ctx.cycles.titreSecteurs;
+
+  return { ok: true, cycleId: ctx.M.id, cycles: { ...ctx.cycles, placements, titreSecteurs }, updatedBucket: pushNewOps(state, ctx.M.id, entries) };
 }
 
 export type VenteInput = {
@@ -414,4 +421,18 @@ export function updateCoursActuel(seed: SeedData, state: Record<string, unknown>
   pushPricePoint(acct, code, cours, input.date.trim(), Date.now());
 
   return { ok: true, cycles: { ...ctx.cycles, placements } };
+}
+
+export type SetTitreSecteurResult = { ok: true; cycles: Cycles } | { ok: false; error: string };
+
+/** (Ré)assigne le secteur d'un titre — pour classer rétroactivement une position achetée avant l'allocation cible. */
+export function setTitreSecteur(seed: SeedData, state: Record<string, unknown>, code: string, secteur: string): SetTitreSecteurResult {
+  const c = (code || "").trim().toUpperCase();
+  const s = (secteur || "").trim();
+  if (!c) return { ok: false, error: "Code manquant." };
+  if (!s) return { ok: false, error: "Secteur manquant." };
+
+  const ctx = resolveCycleContext(seed, state);
+  const titreSecteurs = { ...(ctx.cycles.titreSecteurs ?? {}), [c]: s };
+  return { ok: true, cycles: { ...ctx.cycles, titreSecteurs } };
 }

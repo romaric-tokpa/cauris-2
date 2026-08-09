@@ -25,6 +25,8 @@ export type OperationEntry = {
   cat?: string;
   montant: number;
   note?: string;
+  /** Horodatage (ms epoch) de la saisie réelle — distinct de `date` (date de l'opération, modifiable, potentiellement antidatée). Absent pour les opérations historiques importées avant ce suivi. */
+  createdAt?: number;
 };
 
 export type OperationsFeedResponse = {
@@ -53,6 +55,7 @@ export function computeOperationsFeed(seed: SeedData, state: Record<string, unkn
     cat: o.cat,
     montant: round(o.montant),
     note: o.note,
+    createdAt: o._ts,
   }));
 
   const accounts = ctx

@@ -36,8 +36,8 @@ export class LoginLockedError extends Error {
   }
 }
 
-async function readLockoutState(): Promise<LockoutState> {
-  const raw = await getMetaValue(LOGIN_LOCKOUT_META_KEY);
+async function readLockoutState(key: string): Promise<LockoutState> {
+  const raw = await getMetaValue(key);
   if (!raw) return { count: 0, windowStart: Date.now(), lockedUntil: 0 };
   try {
     const parsed = JSON.parse(raw) as Partial<LockoutState>;
@@ -47,8 +47,29 @@ async function readLockoutState(): Promise<LockoutState> {
   }
 }
 
-async function writeLockoutState(state: LockoutState): Promise<void> {
-  await setMetaValue(LOGIN_LOCKOUT_META_KEY, JSON.stringify(state));
+async function writeLockoutState(key: string, state: LockoutState): Promise<void> {
+  await setMetaValue(key, JSON.stringify(state));
+}
+
+/** Lève LoginLockedError si `key` est actuellement verrouillé — à appeler avant toute tentative sensible (mot de passe, code de récupération…). */
+export async function checkAttemptAllowed(key: string): Promise<void> {
+  const state = await readLockoutState(key);
+  if (state.lockedUntil > Date.now()) throw new LoginLockedError(Math.ceil((state.lockedUntil - Date.now()) / 1000));
+}
+
+/** Enregistre le résultat d'une tentative sensible : réinitialise le compteur si réussie, verrouille après MAX_ATTEMPTS échecs. */
+export async function recordAttemptResult(key: string, ok: boolean): Promise<void> {
+  const now = Date.now();
+  let state = await readLockoutState(key);
+  if (state.lockedUntil > now) return; // déjà verrouillé, rien à changer
+  if (now - state.windowStart > ATTEMPT_WINDOW_MS) state = { count: 0, windowStart: now, lockedUntil: 0 };
+  if (ok) {
+    await writeLockoutState(key, { count: 0, windowStart: now, lockedUntil: 0 });
+    return;
+  }
+  state.count += 1;
+  if (state.count >= MAX_ATTEMPTS) state.lockedUntil = now + LOCKOUT_MS;
+  await writeLockoutState(key, state);
 }
 
 async function hashPassword(password: string): Promise<string> {
@@ -114,37 +135,31 @@ async function verifyPasswordOnly(input: string): Promise<boolean> {
   return timingSafeEqual(a, b);
 }
 
-/** Vérifie le mot de passe avec verrouillage progressif après plusieurs échecs. Lève LoginLockedError si verrouillé. */
+/** Vérifie le PIN avec verrouillage progressif après plusieurs échecs. Lève LoginLockedError si verrouillé. */
 export async function checkPassword(input: string): Promise<boolean> {
-  const now = Date.now();
-  let state = await readLockoutState();
-
-  if (state.lockedUntil > now) {
-    throw new LoginLockedError(Math.ceil((state.lockedUntil - now) / 1000));
-  }
-  if (now - state.windowStart > ATTEMPT_WINDOW_MS) {
-    state = { count: 0, windowStart: now, lockedUntil: 0 };
-  }
-
+  await checkAttemptAllowed(LOGIN_LOCKOUT_META_KEY);
   const ok = await verifyPasswordOnly(input);
-
-  if (ok) {
-    await writeLockoutState({ count: 0, windowStart: now, lockedUntil: 0 });
-    return true;
-  }
-
-  state.count += 1;
-  if (state.count >= MAX_ATTEMPTS) {
-    state.lockedUntil = now + LOCKOUT_MS;
-  }
-  await writeLockoutState(state);
-  return false;
+  await recordAttemptResult(LOGIN_LOCKOUT_META_KEY, ok);
+  return ok;
 }
 
-/** Change le mot de passe partagé (web + mobile) : vérifie l'ancien, hash le nouveau dans meta. */
+/** Le code PIN partagé (web + mobile) est un code numérique à exactement 6 chiffres. */
+export function isValidPin(pin: string): boolean {
+  return /^\d{6}$/.test(pin);
+}
+
+/** Change le PIN partagé (web + mobile) : vérifie l'ancien, hash le nouveau dans meta. */
 export async function changePassword(oldPassword: string, newPassword: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await checkPassword(oldPassword))) return { ok: false, error: "invalid_password" };
-  if (!newPassword || newPassword.length < 8) return { ok: false, error: "weak_password" };
+  if (!isValidPin(newPassword)) return { ok: false, error: "weak_password" };
+  const hash = await hashPassword(newPassword);
+  await setMetaValue(PASSWORD_META_KEY, hash);
+  return { ok: true };
+}
+
+/** Force le PIN sans connaître l'ancien — utilisé uniquement par le flux de récupération par e-mail. */
+export async function forcePassword(newPassword: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isValidPin(newPassword)) return { ok: false, error: "weak_password" };
   const hash = await hashPassword(newPassword);
   await setMetaValue(PASSWORD_META_KEY, hash);
   return { ok: true };

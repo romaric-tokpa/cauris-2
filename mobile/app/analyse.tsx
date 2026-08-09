@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import Chip from "../components/Chip";
@@ -13,13 +14,22 @@ import { useAuth } from "../lib/AuthContext";
 import { currencySymbol } from "../lib/currency";
 import { fmt } from "../lib/format";
 import { useColors } from "../lib/prefs";
-import { fonts, type ThemeColors } from "../lib/theme";
+import { coffreColorsFor, fonts, type ThemeColors } from "../lib/theme";
 import { useCountUp } from "../lib/useCountUp";
 
 type Cat = { label: string; value: number };
 type PilotMonth = { id: string; label: string; isActive: boolean; revenu: number; depense: number; net: number; tauxPct: number; depCategories: Cat[]; revCategories: Cat[] };
 type PilotResponse = { months: PilotMonth[] };
 type CoffresResponse = { coffres: { nom: string; pct: number }[] };
+
+type AllocationSecteur = { secteur: string; ciblePct: number; valeurActuelle: number };
+type BoursePlanSummary = { annee: number; versementCible: number; valorisationReelle: number; ecartVsCentral: number; epargneCoffre: number };
+type BourseDette = { id: string; montant: number; paid: boolean };
+type BoursePlanResponse = {
+  summary: BoursePlanSummary;
+  dettes: BourseDette[];
+  allocationCible: { contribution: number; nonClasse: number; secteurs: AllocationSecteur[] };
+};
 
 type AnnualMonth = { mm: string; monthName: string; label: string; hasData: boolean; revenu: number; depense: number; net: number; tauxPct: number; epargneFin: number };
 type AnnualCat = { label: string; value: number; pct: number };
@@ -105,6 +115,7 @@ function Bars({ items, color, colors, styles }: { items: Cat[]; color: string; c
 
 export default function AnalyseScreen() {
   const { logout } = useAuth();
+  const router = useRouter();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [mode, setMode] = useState<"mois" | "annee">("mois");
@@ -113,6 +124,7 @@ export default function AnalyseScreen() {
   const [pilot, setPilot] = useState<PilotResponse | null>(null);
   const [coffres, setCoffres] = useState<CoffresResponse | null>(null);
   const [annual, setAnnual] = useState<AnnualResponse | null>(null);
+  const [boursePlan, setBoursePlan] = useState<BoursePlanResponse | null>(null);
   const [year, setYear] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -152,6 +164,16 @@ export default function AnalyseScreen() {
     if (mode === "annee" && !annual) loadAnnual();
   }, [mode, annual, loadAnnual]);
 
+  useEffect(() => {
+    if (mode !== "annee" || boursePlan) return;
+    apiFetch("/api/bourse/plan")
+      .then((res) => res.json())
+      .then(setBoursePlan)
+      .catch((e) => {
+        if (e instanceof UnauthorizedError) logout();
+      });
+  }, [mode, boursePlan, logout]);
+
   function selectYear(y: number) {
     setYear(y);
     setAnnual(null);
@@ -184,6 +206,7 @@ export default function AnalyseScreen() {
   const trend = pilot.months.slice(-4);
   const maxTrend = Math.max(...trend.map((m) => Math.abs(m.net)), 1);
   const urgence = coffres.coffres.find((c) => c.nom.toLowerCase().includes("urgence"));
+  const bourseCoffre = coffres.coffres.find((c) => c.nom === "Épargne Bourse");
 
   return (
     <OverlayScreen title="Analyse">
@@ -263,6 +286,13 @@ export default function AnalyseScreen() {
               ) : null}
             </View>
 
+            {bourseCoffre ? (
+              <Tap style={styles.urgenceCard} onPress={() => router.push("/boursePlan")}>
+                <Text style={styles.kpiLabel}>Coffre Épargne Bourse</Text>
+                <RingProgress pct={bourseCoffre.pct} color={colors.violet} size={50} />
+              </Tap>
+            ) : null}
+
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Top dépenses par catégorie</Text>
               <Bars items={active?.depCategories ?? []} color={colors.red} colors={colors} styles={styles} />
@@ -288,7 +318,7 @@ export default function AnalyseScreen() {
         ) : !annual ? (
           <ActivityIndicator color={colors.anthracite} style={{ marginTop: 40 }} />
         ) : (
-          <AnnualView annual={annual} year={year} onSelectYear={selectYear} colors={colors} styles={styles} />
+          <AnnualView annual={annual} boursePlan={boursePlan} year={year} onSelectYear={selectYear} onOpenBoursePlan={() => router.push("/boursePlan")} colors={colors} styles={styles} />
         )}
       </ScrollView>
 
@@ -318,19 +348,28 @@ export default function AnalyseScreen() {
 
 function AnnualView({
   annual,
+  boursePlan,
   year,
   onSelectYear,
+  onOpenBoursePlan,
   colors,
   styles,
 }: {
   annual: AnnualResponse;
+  boursePlan: BoursePlanResponse | null;
   year: number | null;
   onSelectYear: (y: number) => void;
+  onOpenBoursePlan: () => void;
   colors: ThemeColors;
   styles: ReturnType<typeof createStyles>;
 }) {
   const maxMonth = Math.max(...annual.months.map((m) => m.epargneFin), 1);
   const displayTotale = useCountUp(annual.epargne.totale);
+  const coffreColors = useMemo(() => coffreColorsFor(colors), [colors]);
+  const dettesImpayees = boursePlan?.dettes.filter((d) => !d.paid) ?? [];
+  const dettesReste = dettesImpayees.reduce((s, d) => s + d.montant, 0);
+  const secteursClasses = (boursePlan?.allocationCible.secteurs ?? []).filter((s) => s.valeurActuelle > 0);
+  const maxSecteur = Math.max(...secteursClasses.map((s) => s.valeurActuelle), 1);
 
   return (
     <>
@@ -471,6 +510,65 @@ function AnnualView({
           </Text>
         </View>
       </View>
+
+      {boursePlan && boursePlan.summary.annee === annual.year ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Plan Bourse · {annual.year}</Text>
+          <View style={styles.kpiGrid}>
+            <View style={styles.kpi}>
+              <Text style={styles.kpiLabel}>Écart vs scénario central</Text>
+              <Text style={[styles.kpiVal, { fontSize: 15, color: boursePlan.summary.ecartVsCentral >= 0 ? colors.green : colors.red }]}>
+                {boursePlan.summary.ecartVsCentral >= 0 ? "+" : "−"}
+                {fmt(Math.abs(boursePlan.summary.ecartVsCentral))}
+              </Text>
+            </View>
+            <View style={styles.kpi}>
+              <Text style={styles.kpiLabel}>Versement cible</Text>
+              <Text style={styles.kpiVal}>{fmt(boursePlan.summary.versementCible)}/mois</Text>
+            </View>
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.urgenceCard}>
+              <Text style={styles.kpiLabel}>Coffre Épargne Bourse</Text>
+              <RingProgress pct={(boursePlan.summary.epargneCoffre / (boursePlan.summary.versementCible * 3)) * 100} color={colors.violet} size={50} />
+            </View>
+            {dettesImpayees.length > 0 ? (
+              <View style={styles.miniCard}>
+                <Text style={styles.kpiLabel}>Retard de plan</Text>
+                <Text style={[styles.kpiVal, { fontSize: 15, color: colors.red }]}>{fmt(dettesReste)}</Text>
+                <Text style={styles.miniCardSub}>
+                  {dettesImpayees.length} mois impayé{dettesImpayees.length > 1 ? "s" : ""}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {secteursClasses.length > 0 ? (
+            <View style={styles.divBourse}>
+              <Text style={[styles.kpiLabel, { marginBottom: 10 }]}>Répartition par secteur</Text>
+              <View style={{ gap: 10 }}>
+                {secteursClasses.map((s, i) => (
+                  <View key={s.secteur}>
+                    <View style={styles.barHead}>
+                      <Text style={styles.barLabel} numberOfLines={1}>
+                        {s.secteur}
+                      </Text>
+                      <Text style={styles.barVal}>{fmt(s.valeurActuelle)}</Text>
+                    </View>
+                    <SegmentedBar pct={(s.valeurActuelle / maxSecteur) * 100} color={coffreColors[i % coffreColors.length]} />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <Tap style={styles.linkRow} onPress={onOpenBoursePlan}>
+            <Text style={styles.linkRowText}>Voir le Plan Bourse complet</Text>
+            <Feather name="chevron-right" size={16} color={colors.violet} />
+          </Tap>
+        </View>
+      ) : null}
     </>
   );
 }
@@ -532,5 +630,7 @@ function createStyles(colors: ThemeColors) {
     yearBar: { width: "100%", borderRadius: 5 },
     yearLabel: { fontFamily: fonts.sans, fontSize: 9.5, color: colors.muted2 },
     divBourse: { marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineSoft },
+    linkRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineSoft },
+    linkRowText: { fontFamily: fonts.sansSemiBold, fontSize: 13, color: colors.violet },
   });
 }

@@ -111,6 +111,14 @@ body {
   box-shadow: 0 0 0 3px rgba(226, 84, 26, 0.14);
 }
 
+.login-input-pin {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  font-family: var(--font-mono, monospace);
+}
+
 .login-error {
   margin-top: 12px;
   font-size: 13px;

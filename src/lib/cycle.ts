@@ -11,7 +11,13 @@ import type { SeedData } from "./seed";
 export type Position = { code: string; nom?: string; quantite: number; pru: number; coursActuel: number };
 export type PricePoint = { cours: number; date: string; ts: number };
 export type Compte = { nom: string; solde: number; type: string; note?: string; positions?: Position[]; compteEspeces?: string; priceHistory?: Record<string, PricePoint[]> };
-export type Coffre = { nom: string; objectif: number; epargne: number; bloque: boolean; note?: string };
+/**
+ * `nom` est l'identité stable du coffre (matchée par norm() au compte lié, référencée en toutes
+ * lettres par les opérations historiques) — ne JAMAIS l'écraser lors d'un renommage. `displayNom`
+ * est le nom affiché (facultatif, retombe sur `nom`) : un renommage change uniquement ce champ,
+ * donc zéro risque de casser le lien compte/opérations ou le match FLEETOS_INFO.coffre.
+ */
+export type Coffre = { nom: string; displayNom?: string; objectif: number; epargne: number; bloque: boolean; note?: string };
 export type OpType = "dépense" | "revenu" | "virement" | "achat_titre" | "dividende" | "vente_titre";
 export type Operation = {
   date?: string;
@@ -46,6 +52,8 @@ export type Cycles = {
   budgets?: Record<string, number>;
   customComptes?: Compte[];
   customCoffres?: Coffre[];
+  /** Secteur assigné à un titre (code -> secteur), pour l'allocation cible du Plan Bourse — voir boursePlan.ts. */
+  titreSecteurs?: Record<string, string>;
 };
 export type UserDette = {
   id: string;
@@ -61,6 +69,12 @@ export type UserDette = {
 export type Bucket = {
   newOps?: Operation[];
   coffreOverrides?: Record<string, number>;
+  /** Priorité d'affichage : nom interne -> index. Absent = ordre de base (baseCoffres()). */
+  coffreOrder?: Record<string, number>;
+  /** Renommage cosmétique : nom interne -> nom affiché (voir le commentaire sur `Coffre.displayNom`). */
+  coffreDisplayNames?: Record<string, string>;
+  /** Coffres supprimés (soft-delete, par nom interne) — voir deleteCoffre() dans coffres.ts. */
+  coffreDeletes?: string[];
   opOverrides?: Record<string, Operation>;
   opDeletes?: number[];
   dettePaid?: Record<string, boolean>;
@@ -102,6 +116,23 @@ export function resolvedOpsForMonth(seed: SeedData, state: Record<string, unknow
   return [...archived, ...(bucket.newOps ?? [])];
 }
 
+/** Flux net d'un mois résolu vers/depuis un compte donné — mêmes règles que liveComptes(). Partagé par FleetOS et le suivi du Plan Bourse. */
+export function monthlyAccountDelta(ops: Operation[], compteName: string): number {
+  let delta = 0;
+  ops.forEach((o) => {
+    const a = Math.abs(o.montant);
+    if (o.type === "dépense" || o.type === "achat_titre") {
+      if (o.compte === compteName) delta -= a;
+    } else if (o.type === "revenu" || o.type === "dividende" || o.type === "vente_titre") {
+      if (o.compte === compteName) delta += a;
+    } else if (o.type === "virement") {
+      if (o.compte === compteName) delta -= a;
+      if (o.compteDest === compteName) delta += a;
+    }
+  });
+  return delta;
+}
+
 export function resolveCycleContext(seed: SeedData, state: Record<string, unknown>) {
   const cycles = parseState<Cycles>(state, "cycles", defaultCycles());
   const M = cycles.months.find((m) => m.id === cycles.activeId) ?? cycles.months[0];
@@ -110,6 +141,10 @@ export function resolveCycleContext(seed: SeedData, state: Record<string, unknow
   const opOverrides = bucket.opOverrides ?? {};
   const opDeletes = bucket.opDeletes ?? [];
   const coffreOverrides = bucket.coffreOverrides ?? {};
+  const coffreOrder = bucket.coffreOrder ?? {};
+  const coffreDisplayNames = bucket.coffreDisplayNames ?? {};
+  const coffreDeletes = bucket.coffreDeletes ?? [];
+  const deletedCoffreNorms = new Set(coffreDeletes.map(norm));
   const globalPlacements = cycles.placements ?? [];
 
   /*
@@ -132,15 +167,27 @@ export function resolveCycleContext(seed: SeedData, state: Record<string, unknow
     // de baseComptes() (ex. liste de comptes d'operations.ts) n'ont pas de dédup à eux, contrairement à liveComptes().
     const map = new Map<string, Compte>();
     custom.concat(monthComptes, placements).forEach((c) => map.set(c.nom, c));
-    return Array.from(map.values());
+    // le compte lié à un coffre supprimé disparaît avec lui (voir deleteCoffre() : n'autorisé que solde 0).
+    return Array.from(map.values()).filter((c) => !deletedCoffreNorms.has(norm(c.nom)));
   }
   function baseCoffres(): Coffre[] {
     const seeded = (M.seed ? seed.coffres : M.opening?.coffres ?? []).map((c) => ({ ...c }));
     const custom = (cycles.customCoffres ?? []).map((c) => ({ ...c }));
-    // dédoublonne par nom (custom en premier, seeded l'emporte en cas de collision) — voir liveCoffres(), qui ne fait qu'un .map() sans dédup.
+    /*
+     * `cycles.customCoffres` est global (pas borné au mois) : un coffre créé après coup y reste
+     * pour toujours, même une fois baké dans `opening.coffres` du mois suivant (closeActiveCycle,
+     * voir pilot.ts). Un Map indexé par nom, où custom passe en premier pour que seeded l'emporte
+     * en cas de collision, garde par contre l'ordre d'INSERTION d'origine sur .set() d'une clé déjà
+     * présente — un coffre custom resterait donc épinglé en tête pour toujours (priorité 1), quel
+     * que soit l'ordre choisi par l'utilisateur les mois suivants. On sépare donc la RÉSOLUTION DE
+     * VALEUR (seeded gagne) de l'ORDRE DE BASE (seeded/opening d'abord, dans son ordre déjà résolu ;
+     * les coffres purement custom — jamais encore bakés — en fin de liste, pas en tête).
+     */
     const map = new Map<string, Coffre>();
     custom.concat(seeded).forEach((c) => map.set(c.nom, c));
-    return Array.from(map.values());
+    const seededNoms = new Set(seeded.map((c) => c.nom));
+    const order = [...seeded.map((c) => c.nom), ...custom.map((c) => c.nom).filter((n) => !seededNoms.has(n))];
+    return order.map((n) => map.get(n)!).filter((c) => !coffreDeletes.includes(c.nom));
   }
   function archivedOpsRaw(): Operation[] {
     return M.seed ? seed.operations : M.archive ?? [];
@@ -209,12 +256,15 @@ export function resolveCycleContext(seed: SeedData, state: Record<string, unknow
     });
     return Object.values(map);
   }
-  function liveCoffres(): (Coffre & { epargne: number })[] {
+  function liveCoffres(): (Coffre & { epargne: number; displayNom: string })[] {
     const comptes = liveComptes();
-    return baseCoffres().map((c) => {
+    const withOrder = baseCoffres().map((c, i) => ({ c, order: coffreOrder[c.nom] ?? i }));
+    withOrder.sort((a, b) => a.order - b.order);
+    return withOrder.map(({ c }) => {
       const objectif = coffreOverrides[c.nom] > 0 ? coffreOverrides[c.nom] : c.objectif;
       const acct = comptes.find((a) => norm(a.nom) === norm(c.nom));
-      return { ...c, objectif, epargne: acct ? acct.solde : c.epargne };
+      const displayNom = coffreDisplayNames[c.nom] || c.displayNom || c.nom;
+      return { ...c, objectif, epargne: acct ? acct.solde : c.epargne, displayNom };
     });
   }
   function liveCategories(): { label: string; value: number }[] {

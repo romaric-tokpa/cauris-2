@@ -1,15 +1,18 @@
 import { Feather } from "@expo/vector-icons";
 import * as LocalAuthentication from "expo-local-authentication";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import OverlayScreen from "../components/OverlayScreen";
 import PasswordSheet from "../components/PasswordSheet";
+import RecoveryEmailSheet from "../components/RecoveryEmailSheet";
 import SwitchToggle from "../components/Switch";
 import Tap from "../components/Tap";
 import type { Currency } from "../lib/currency";
 import { useAuth } from "../lib/AuthContext";
+import { fetchRecoveryEmail } from "../lib/pinRecovery";
 import { useColors, usePrefs } from "../lib/prefs";
+import { fetchPushRegistrationStatus, registerForPushNotifications, unregisterPushNotifications } from "../lib/pushNotifications";
 import { fonts, type ThemeColors } from "../lib/theme";
 
 const APP_VERSION = "2.1.0";
@@ -26,6 +29,19 @@ export default function ReglagesScreen() {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [pwdOpen, setPwdOpen] = useState(false);
+  const [recoveryEmailOpen, setRecoveryEmailOpen] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [togglingPush, setTogglingPush] = useState(false);
+
+  const loadRecoveryEmail = useCallback(() => {
+    fetchRecoveryEmail().then(setRecoveryEmail);
+  }, []);
+
+  useEffect(() => {
+    loadRecoveryEmail();
+    fetchPushRegistrationStatus().then(setPushEnabled);
+  }, [loadRecoveryEmail]);
 
   async function onToggleBiometric() {
     if (biometric) {
@@ -42,6 +58,34 @@ export default function ReglagesScreen() {
     if (result.success) toggleBiometric();
   }
 
+  async function onTogglePush(next: boolean) {
+    setTogglingPush(true);
+    try {
+      if (next) {
+        const result = await registerForPushNotifications();
+        if (result === "granted") {
+          setPushEnabled(true);
+          Alert.alert("Notifications activées", "Tu recevras une alerte pour le budget, le prêt, FleetOS, les dettes de coffre et le Plan Bourse.");
+        } else if (result === "denied") {
+          Alert.alert("Notifications refusées", "Autorise les notifications pour Cauris dans les réglages de ton téléphone pour les activer.");
+        } else if (result === "unsupported") {
+          Alert.alert(
+            "Indisponible dans cet aperçu",
+            "Les notifications push ne fonctionnent pas dans Expo Go — il faut un build de l'app (APK) pour les activer.",
+          );
+        } else {
+          Alert.alert("Erreur", "Impossible d'activer les notifications. Réessaie dans un instant.");
+        }
+      } else {
+        const ok = await unregisterPushNotifications();
+        if (ok) setPushEnabled(false);
+        else Alert.alert("Erreur", "Impossible de désactiver les notifications. Réessaie dans un instant.");
+      }
+    } finally {
+      setTogglingPush(false);
+    }
+  }
+
   return (
     <OverlayScreen title="Réglages">
       <ScrollView contentContainerStyle={styles.content}>
@@ -52,7 +96,19 @@ export default function ReglagesScreen() {
               <View style={[styles.rowIcon, { backgroundColor: colors.blueBg }]}>
                 <Feather name="lock" size={16} color={colors.blue} />
               </View>
-              <Text style={[styles.rowLabel, { flex: 1 }]}>Changer le mot de passe</Text>
+              <Text style={[styles.rowLabel, { flex: 1 }]}>Changer le code PIN</Text>
+              <Feather name="chevron-right" size={18} color={colors.muted2} />
+            </Tap>
+            <Tap style={styles.row} onPress={() => setRecoveryEmailOpen(true)}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.violetBg }]}>
+                <Feather name="mail" size={16} color={colors.violet} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowLabel}>E-mail de récupération</Text>
+                <Text style={styles.rowSub} numberOfLines={1}>
+                  {recoveryEmail ?? "Non configuré"}
+                </Text>
+              </View>
               <Feather name="chevron-right" size={18} color={colors.muted2} />
             </Tap>
             <View style={[styles.row, styles.rowLast]}>
@@ -61,6 +117,22 @@ export default function ReglagesScreen() {
               </View>
               <Text style={[styles.rowLabel, { flex: 1 }]}>Déverrouillage biométrique</Text>
               <SwitchToggle value={biometric} onValueChange={onToggleBiometric} />
+            </View>
+          </View>
+        </View>
+
+        <View>
+          <Text style={styles.sectionTitle}>Notifications</Text>
+          <View style={styles.card}>
+            <View style={[styles.row, styles.rowLast]}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.orangeBg }]}>
+                <Feather name="bell" size={16} color={colors.orange} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowLabel}>Activer les notifications</Text>
+                <Text style={styles.rowSub}>Budget, prêt, FleetOS, dettes de coffre, Plan Bourse</Text>
+              </View>
+              {togglingPush ? <ActivityIndicator color={colors.orange} /> : <SwitchToggle value={pushEnabled} onValueChange={onTogglePush} />}
             </View>
           </View>
         </View>
@@ -123,6 +195,7 @@ export default function ReglagesScreen() {
       </ScrollView>
 
       <PasswordSheet visible={pwdOpen} onClose={() => setPwdOpen(false)} onUnauthorized={logout} />
+      <RecoveryEmailSheet visible={recoveryEmailOpen} onClose={() => setRecoveryEmailOpen(false)} onSaved={setRecoveryEmail} />
     </OverlayScreen>
   );
 }
@@ -136,6 +209,7 @@ function createStyles(colors: ThemeColors) {
     rowLast: { borderBottomWidth: 0 },
     rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
     rowLabel: { fontFamily: fonts.sans, fontSize: 15, color: colors.ink },
+    rowSub: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted2, marginTop: 2 },
     rowValueMono: { fontFamily: fonts.mono, fontSize: 13, color: colors.muted2 },
     currencyGroup: { flexDirection: "row", gap: 6 },
     currencyPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.fillSoft },

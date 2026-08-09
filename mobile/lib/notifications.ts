@@ -3,7 +3,7 @@ import { apiFetch } from "./api";
 import { currencySymbol } from "./currency";
 import { fmt } from "./format";
 
-export type NotifKind = "budget" | "pret" | "fleetos" | "dette";
+export type NotifKind = "budget" | "pret" | "fleetos" | "dette" | "bourse";
 export type Notif = { id: string; title: string; sub: string; icon: keyof typeof Feather.glyphMap; kind: NotifKind; route: string };
 
 /**
@@ -66,5 +66,18 @@ export async function fetchNotifications(): Promise<Notif[]> {
         route: "/coffres",
       }),
     );
+
+  const bourseCoffre = (coffres.coffres || []).find((c: { id: string }) => c.id === "Épargne Bourse");
+  if (bourseCoffre && bourseCoffre.status === "done") {
+    out.push({
+      id: "bourse-coffre-plein",
+      title: "Coffre Épargne Bourse plein",
+      sub: `${fmt(bourseCoffre.epargne)} ${currencySymbol()} disponibles — direction l'achat des actions`,
+      icon: "trending-up",
+      kind: "bourse",
+      route: "/boursePlan",
+    });
+  }
+
   return out;
 }

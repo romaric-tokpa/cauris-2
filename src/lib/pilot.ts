@@ -281,7 +281,8 @@ export function closeActiveCycle(seed: SeedData, state: Record<string, unknown>)
   }
 
   const closing = ctx.liveComptes();
-  const coffresClose = ctx.liveCoffres().map((c) => ({ nom: c.nom, epargne: round(c.epargne), objectif: c.objectif, bloque: c.bloque, note: "" }));
+  // displayNom se reporte comme objectif/epargne (même mécanisme baked-in) — nom (identité) ne bouge jamais.
+  const coffresClose = ctx.liveCoffres().map((c) => ({ nom: c.nom, displayNom: c.displayNom, epargne: round(c.epargne), objectif: c.objectif, bloque: c.bloque, note: "" }));
 
   const meta: CycleMonth = {
     id,

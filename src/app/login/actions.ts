@@ -7,7 +7,7 @@ export async function login(_prev: { error?: string } | undefined, formData: For
   const password = String(formData.get("password") ?? "");
   try {
     if (!(await checkPassword(password))) {
-      return { error: "Mot de passe incorrect." };
+      return { error: "Code PIN incorrect." };
     }
   } catch (e) {
     if (e instanceof LoginLockedError) return { error: e.message };

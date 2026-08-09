@@ -1,6 +1,6 @@
 import "server-only";
 import type { SeedData } from "./seed";
-import { resolveCycleContext, resolvedOpsForMonth, round, type Operation } from "./cycle";
+import { monthlyAccountDelta, resolveCycleContext, resolvedOpsForMonth, round } from "./cycle";
 
 /**
  * FleetOS — plan d'autofinancement sur 48 mois (achat cash de véhicules,
@@ -111,23 +111,6 @@ export type FleetosResponse = {
   summary: FleetosSummary;
   plan: FleetosPlanRow[];
 };
-
-/** Flux net d'un mois résolu vers/depuis un compte donné — mêmes règles que liveComptes() dans cycle.ts. */
-function monthlyAccountDelta(ops: Operation[], compteName: string): number {
-  let delta = 0;
-  ops.forEach((o) => {
-    const a = Math.abs(o.montant);
-    if (o.type === "dépense" || o.type === "achat_titre") {
-      if (o.compte === compteName) delta -= a;
-    } else if (o.type === "revenu" || o.type === "dividende" || o.type === "vente_titre") {
-      if (o.compte === compteName) delta += a;
-    } else if (o.type === "virement") {
-      if (o.compte === compteName) delta -= a;
-      if (o.compteDest === compteName) delta += a;
-    }
-  });
-  return delta;
-}
 
 /** Épargne réelle = solde live du coffre « Projet FleetOS ». */
 export function computeFleetos(seed: SeedData, state: Record<string, unknown>): FleetosResponse {

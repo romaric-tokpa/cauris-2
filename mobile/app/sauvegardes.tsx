@@ -5,6 +5,7 @@ import OverlayScreen from "../components/OverlayScreen";
 import Tap from "../components/Tap";
 import { apiFetch, UnauthorizedError } from "../lib/api";
 import { useAuth } from "../lib/AuthContext";
+import { connectGoogleDrive, disconnectGoogleDrive, fetchGoogleStatus, type GoogleStatus } from "../lib/google";
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
 
@@ -50,6 +51,8 @@ export default function SauvegardesScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -63,9 +66,18 @@ export default function SauvegardesScreen() {
     }
   }, [logout]);
 
+  const loadGoogleStatus = useCallback(async () => {
+    try {
+      setGoogleStatus(await fetchGoogleStatus());
+    } catch (e) {
+      if (e instanceof UnauthorizedError) logout();
+    }
+  }, [logout]);
+
   useEffect(() => {
     load();
-  }, [load]);
+    loadGoogleStatus();
+  }, [load, loadGoogleStatus]);
 
   async function handleBackupNow() {
     setSaving(true);
@@ -81,6 +93,43 @@ export default function SauvegardesScreen() {
       Alert.alert("Échec de la sauvegarde", "La sauvegarde n'a pas pu être créée. Réessaie dans un instant.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleConnectGoogle() {
+    setGoogleBusy(true);
+    try {
+      const result = await connectGoogleDrive();
+      if (result === "connected") {
+        await loadGoogleStatus();
+        await handleBackupNow(); // preuve immédiate : une sauvegarde part tout de suite vers le Drive fraîchement connecté
+      } else if (result === "error") {
+        Alert.alert("Connexion impossible", "La connexion à Google Drive a échoué. Réessaie dans un instant.");
+      }
+    } catch (e) {
+      if (e instanceof UnauthorizedError) return logout();
+      Alert.alert("Connexion impossible", "La connexion à Google Drive a échoué. Réessaie dans un instant.");
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
+  function confirmDisconnectGoogle() {
+    Alert.alert("Déconnecter Google Drive", "Les prochaines sauvegardes ne seront plus envoyées sur ton Drive.", [
+      { text: "Annuler", style: "cancel" },
+      { text: "Déconnecter", style: "destructive", onPress: handleDisconnectGoogle },
+    ]);
+  }
+
+  async function handleDisconnectGoogle() {
+    setGoogleBusy(true);
+    try {
+      await disconnectGoogleDrive();
+      await loadGoogleStatus();
+    } catch {
+      Alert.alert("Erreur", "La déconnexion a échoué. Réessaie dans un instant.");
+    } finally {
+      setGoogleBusy(false);
     }
   }
 
@@ -129,6 +178,31 @@ export default function SauvegardesScreen() {
   return (
     <OverlayScreen title="Sauvegardes">
       <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.googleCard}>
+          <View style={[styles.rowIcon, { backgroundColor: colors.blueBg }]}>
+            <Feather name="cloud" size={18} color={colors.blue} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Google Drive</Text>
+            <Text style={styles.rowMeta} numberOfLines={1}>
+              {googleStatus?.connected ? `Connecté · ${googleStatus.email}` : "Non connecté — pas de copie externe"}
+            </Text>
+          </View>
+          <Tap
+            style={googleStatus?.connected ? styles.googleDisconnectBtn : styles.googleConnectBtn}
+            onPress={googleStatus?.connected ? confirmDisconnectGoogle : handleConnectGoogle}
+            disabled={googleBusy || googleStatus === null}
+          >
+            {googleBusy ? (
+              <ActivityIndicator size="small" color={googleStatus?.connected ? colors.red : "#fff"} />
+            ) : (
+              <Text style={googleStatus?.connected ? styles.googleDisconnectText : styles.googleConnectText}>
+                {googleStatus?.connected ? "Déconnecter" : "Connecter"}
+              </Text>
+            )}
+          </Tap>
+        </View>
+
         <View style={styles.statsRow}>
           <View style={styles.stat}>
             <View style={styles.statHead}>
@@ -201,6 +275,11 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
   errorText: { fontFamily: fonts.sans, color: colors.ink, padding: 20 },
   content: { paddingHorizontal: 18, paddingBottom: 32, gap: 14 },
+  googleCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 18, padding: 14 },
+  googleConnectBtn: { backgroundColor: colors.anthracite, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, minWidth: 88, alignItems: "center" },
+  googleConnectText: { fontFamily: fonts.sansSemiBold, fontSize: 12, color: "#fff" },
+  googleDisconnectBtn: { paddingHorizontal: 12, paddingVertical: 8, minWidth: 88, alignItems: "center" },
+  googleDisconnectText: { fontFamily: fonts.sansSemiBold, fontSize: 12, color: colors.red },
   statsRow: { flexDirection: "row", gap: 10 },
   stat: { flex: 1, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 16, padding: 13 },
   statHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 5 },

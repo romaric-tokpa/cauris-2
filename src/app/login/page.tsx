@@ -25,18 +25,21 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
-        <p className="login-lead">Vos données personnelles, protégées par mot de passe.</p>
+        <p className="login-lead">Vos données personnelles, protégées par un code PIN.</p>
         <label className="login-label" htmlFor="password">
-          Mot de passe
+          Code PIN
         </label>
         <input
           id="password"
           name="password"
           type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          maxLength={6}
           autoComplete="current-password"
           autoFocus
-          className="login-input"
-          placeholder="••••••••"
+          className="login-input login-input-pin"
+          placeholder="••••••"
         />
         {state?.error ? <div className="login-error">{state.error}</div> : null}
         <button className="login-btn" type="submit" disabled={pending}>

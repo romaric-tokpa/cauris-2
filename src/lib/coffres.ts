@@ -7,6 +7,9 @@ import { bucketKey, resolveCycleContext, round, type Bucket, type UserDette } fr
 type SeedDette = { nom: string; montant: number; retrait?: string; echeance?: string };
 
 export type CoffreItem = {
+  /** Identité interne stable — à utiliser pour les appels PATCH/DELETE, jamais affichée. */
+  id: string;
+  /** Nom affiché (résolu depuis le renommage éventuel) — c'est ce que montrait déjà `nom` avant. */
   nom: string;
   epargne: number;
   objectif: number;
@@ -50,7 +53,8 @@ export function computeCoffres(seed: SeedData, state: Record<string, unknown>): 
     const done = c.objectif > 0 && c.epargne >= c.objectif;
     const rank = c.bloque ? "Épargne bloquée" : `Priorité ${++prio}`;
     return {
-      nom: c.nom,
+      id: c.nom,
+      nom: c.displayNom,
       epargne: round(c.epargne),
       objectif: round(c.objectif),
       bloque: c.bloque,
@@ -118,4 +122,61 @@ export function setDettePaid(seed: SeedData, state: Record<string, unknown>, id:
   const updated = [...userDettes];
   updated[idx] = { ...updated[idx], paid };
   return { ok: true, cycleId: M.id, updatedBucket: { ...rawBucket, userDettes: updated } };
+}
+
+export type CoffreMutationResult = { ok: true; cycleId: string; updatedBucket: Record<string, unknown> } | { ok: false; error: string };
+
+/** Change l'objectif d'un coffre (id = nom interne) — même mécanisme que le web (Bucket.coffreOverrides), enfin exposé côté API. */
+export function updateCoffreObjectif(seed: SeedData, state: Record<string, unknown>, id: string, objectif: number): CoffreMutationResult {
+  if (!Number.isFinite(objectif) || objectif <= 0) return { ok: false, error: "Objectif invalide." };
+  const ctx = resolveCycleContext(seed, state);
+  const { M } = ctx;
+  if (!ctx.baseCoffres().some((c) => c.nom === id)) return { ok: false, error: "Coffre introuvable." };
+
+  const rawBucket = (state[bucketKey(M.id)] as Record<string, unknown>) ?? {};
+  const coffreOverrides: Bucket["coffreOverrides"] = { ...((rawBucket.coffreOverrides as Record<string, number>) ?? {}), [id]: round(objectif) };
+  return { ok: true, cycleId: M.id, updatedBucket: { ...rawBucket, coffreOverrides } };
+}
+
+/**
+ * Renomme l'AFFICHAGE d'un coffre — ne touche jamais `nom` (identité stable matchée au compte lié
+ * et référencée par les opérations historiques). Voir le commentaire sur `Coffre.displayNom` dans cycle.ts.
+ */
+export function renameCoffreDisplay(seed: SeedData, state: Record<string, unknown>, id: string, displayName: string): CoffreMutationResult {
+  const trimmed = (displayName || "").trim();
+  if (!trimmed) return { ok: false, error: "Nom manquant." };
+  const ctx = resolveCycleContext(seed, state);
+  const { M } = ctx;
+  if (!ctx.baseCoffres().some((c) => c.nom === id)) return { ok: false, error: "Coffre introuvable." };
+
+  const rawBucket = (state[bucketKey(M.id)] as Record<string, unknown>) ?? {};
+  const coffreDisplayNames: Bucket["coffreDisplayNames"] = { ...((rawBucket.coffreDisplayNames as Record<string, string>) ?? {}), [id]: trimmed };
+  return { ok: true, cycleId: M.id, updatedBucket: { ...rawBucket, coffreDisplayNames } };
+}
+
+/** Réordonne les coffres — `order` est la liste des id (noms internes) dans l'ordre de priorité voulu. */
+export function reorderCoffres(seed: SeedData, state: Record<string, unknown>, order: string[]): CoffreMutationResult {
+  const ctx = resolveCycleContext(seed, state);
+  const { M } = ctx;
+  const known = new Set(ctx.baseCoffres().map((c) => c.nom));
+  if (order.length === 0 || order.some((id) => !known.has(id))) return { ok: false, error: "Coffre introuvable." };
+
+  const rawBucket = (state[bucketKey(M.id)] as Record<string, unknown>) ?? {};
+  const coffreOrder: Record<string, number> = {};
+  order.forEach((id, i) => (coffreOrder[id] = i));
+  return { ok: true, cycleId: M.id, updatedBucket: { ...rawBucket, coffreOrder } };
+}
+
+/** Supprime un coffre (soft-delete) — refusé tant qu'il reste de l'argent dedans, pour ne jamais faire disparaître un solde réel. */
+export function deleteCoffre(seed: SeedData, state: Record<string, unknown>, id: string): CoffreMutationResult {
+  const ctx = resolveCycleContext(seed, state);
+  const { M } = ctx;
+  const target = ctx.liveCoffres().find((c) => c.nom === id);
+  if (!target) return { ok: false, error: "Coffre introuvable." };
+  if (Math.round(target.epargne) !== 0) return { ok: false, error: "non_vide" };
+
+  const rawBucket = (state[bucketKey(M.id)] as Record<string, unknown>) ?? {};
+  const existing = Array.isArray(rawBucket.coffreDeletes) ? (rawBucket.coffreDeletes as string[]) : [];
+  const coffreDeletes = Array.from(new Set([...existing, id]));
+  return { ok: true, cycleId: M.id, updatedBucket: { ...rawBucket, coffreDeletes } };
 }

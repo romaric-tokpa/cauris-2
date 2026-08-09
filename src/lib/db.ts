@@ -44,6 +44,15 @@ async function ensureSchema(client: Client): Promise<void> {
          data       TEXT NOT NULL    -- JSON { seed, seed_version, state:{key:valueJSON} }
        )`,
       `CREATE INDEX IF NOT EXISTS idx_backups_user_time ON backups(user_id, created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS google_auth (
+         user_id       TEXT PRIMARY KEY,
+         email         TEXT NOT NULL,
+         refresh_token TEXT NOT NULL,
+         access_token  TEXT,
+         expires_at    INTEGER,   -- ms epoch, expiration de access_token
+         folder_id     TEXT,      -- id du dossier Drive "Cauris", mémoïsé après la 1re sauvegarde
+         connected_at  INTEGER NOT NULL
+       )`,
     ],
     "write",
   );
@@ -211,26 +220,47 @@ export async function deleteState(userId: string, key: string): Promise<void> {
 export type BackupKind = "auto" | "manuel" | "pré-restauration";
 
 /** Capture brute des données de l'utilisateur (seed global + tout son état). */
+/**
+ * Clés `meta` globales couvertes par les sauvegardes, en plus de `seed`/`seed_version` — la liste
+ * complète des clés `meta` existantes (grep `_META_KEY` dans src/lib) est volontairement passée en
+ * revue à chaque ajout, pour ne rien oublier. Inclus : uniquement les données que l'utilisateur a
+ * lui-même renseignées ou décidées (statuts année/dette du Plan Bourse, e-mail de récupération).
+ * Exclus, chacun pour une raison précise :
+ * - `password_hash`, `pin_reset`, `login_lockout` : état d'authentification — restaurer un ancien
+ *   mot de passe/code ou un verrouillage de connexion serait au mieux inutile, au pire dangereux.
+ * - `push_token`, `notified_ids` : état d'appareil éphémère — un jeton restauré peut ne plus
+ *   correspondre à l'appareil réel, et le cache de dédup se régénère tout seul au prochain cron.
+ */
+const BACKUP_META_KEYS = ["bourse_plan_years", "bourse_plan_dettes_paid", "recovery_email"];
+
 async function snapshot(userId: string): Promise<string> {
   const db = await getDb();
-  const meta = await db.execute("SELECT key, value FROM meta WHERE key IN ('seed','seed_version')");
+  const meta = await db.execute({
+    sql: `SELECT key, value FROM meta WHERE key IN ('seed','seed_version',${BACKUP_META_KEYS.map(() => "?").join(",")})`,
+    args: BACKUP_META_KEYS,
+  });
   const state = await db.execute({ sql: "SELECT key, value FROM state WHERE user_id = ?", args: [userId] });
   const metaMap: Record<string, string> = {};
   for (const r of meta.rows) metaMap[String(r.key)] = String(r.value);
   const stateMap: Record<string, string> = {};
   for (const r of state.rows) stateMap[String(r.key)] = String(r.value);
+  const extraMeta: Record<string, string> = {};
+  for (const k of BACKUP_META_KEYS) if (metaMap[k] != null) extraMeta[k] = metaMap[k];
   return JSON.stringify({
     v: 1,
     seed: metaMap.seed ?? null,
     seed_version: metaMap.seed_version ?? null,
+    meta: extraMeta,
     state: stateMap,
   });
 }
 
 export type BackupMeta = { id: number; created_at: number; kind: string; bytes: number; cycles: number };
+/** `data` (JSON brut) en plus des métadonnées — usage serveur uniquement (ex. envoi vers Drive), jamais renvoyé tel quel au client. */
+export type BackupMetaWithData = BackupMeta & { data: string };
 
 /** Crée une sauvegarde, puis élague pour ne garder que `keep` sauvegardes 'auto'. */
-export async function createBackup(userId: string, kind: BackupKind, keepAuto = 30): Promise<BackupMeta> {
+export async function createBackup(userId: string, kind: BackupKind, keepAuto = 30): Promise<BackupMetaWithData> {
   const db = await getDb();
   const data = await snapshot(userId);
   const now = Date.now();
@@ -252,7 +282,7 @@ export async function createBackup(userId: string, kind: BackupKind, keepAuto = 
   } catch {
     /* ignore */
   }
-  return { id, created_at: now, kind, bytes: data.length, cycles };
+  return { id, created_at: now, kind, bytes: data.length, cycles, data };
 }
 
 /** Liste les sauvegardes (métadonnées seulement, sans le contenu). */
@@ -294,7 +324,7 @@ export async function restoreBackup(userId: string, id: number): Promise<{ ok: b
   const db = await getDb();
   const raw = await getBackupData(userId, id);
   if (!raw) return null;
-  let parsed: { seed: string | null; seed_version: string | null; state: Record<string, string> };
+  let parsed: { seed: string | null; seed_version: string | null; meta?: Record<string, string>; state: Record<string, string> };
   try {
     parsed = JSON.parse(raw);
   } catch {
@@ -316,6 +346,14 @@ export async function restoreBackup(userId: string, id: number): Promise<{ ok: b
       args: [parsed.seed_version],
     });
   }
+  for (const k of BACKUP_META_KEYS) {
+    const v = parsed.meta?.[k];
+    if (v == null) continue;
+    stmts.push({
+      sql: "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      args: [k, v],
+    });
+  }
   stmts.push({ sql: "DELETE FROM state WHERE user_id = ?", args: [userId] });
   const now = Date.now();
   for (const [key, value] of Object.entries(parsed.state || {})) {
@@ -326,4 +364,70 @@ export async function restoreBackup(userId: string, id: number): Promise<{ ok: b
   }
   await db.batch(stmts, "write");
   return { ok: true, restoredFrom: id, safetyBackup: safety.id };
+}
+
+/* ============================================================
+   GOOGLE DRIVE — connexion OAuth pour l'envoi des sauvegardes
+   ============================================================ */
+
+export type GoogleAuthRow = {
+  email: string;
+  refreshToken: string;
+  accessToken: string | null;
+  expiresAt: number | null;
+  folderId: string | null;
+  connectedAt: number;
+};
+
+export async function getGoogleAuth(userId: string): Promise<GoogleAuthRow | null> {
+  const db = await getDb();
+  const r = await db.execute({
+    sql: "SELECT email, refresh_token, access_token, expires_at, folder_id, connected_at FROM google_auth WHERE user_id = ?",
+    args: [userId],
+  });
+  const row = r.rows[0];
+  if (!row) return null;
+  return {
+    email: String(row.email),
+    refreshToken: String(row.refresh_token),
+    accessToken: row.access_token != null ? String(row.access_token) : null,
+    expiresAt: row.expires_at != null ? Number(row.expires_at) : null,
+    folderId: row.folder_id != null ? String(row.folder_id) : null,
+    connectedAt: Number(row.connected_at),
+  };
+}
+
+/** Upsert : (re)connexion — écrase le refresh_token précédent (Google n'en renvoie un nouveau qu'avec prompt=consent). */
+export async function saveGoogleAuth(
+  userId: string,
+  input: { email: string; refreshToken: string; accessToken: string; expiresAt: number },
+): Promise<void> {
+  const db = await getDb();
+  await db.execute({
+    sql: `INSERT INTO google_auth (user_id, email, refresh_token, access_token, expires_at, folder_id, connected_at)
+          VALUES (?, ?, ?, ?, ?, NULL, ?)
+          ON CONFLICT(user_id) DO UPDATE SET
+            email = excluded.email, refresh_token = excluded.refresh_token,
+            access_token = excluded.access_token, expires_at = excluded.expires_at,
+            connected_at = excluded.connected_at`,
+    args: [userId, input.email, input.refreshToken, input.accessToken, input.expiresAt, Date.now()],
+  });
+}
+
+export async function updateGoogleAccessToken(userId: string, accessToken: string, expiresAt: number): Promise<void> {
+  const db = await getDb();
+  await db.execute({
+    sql: "UPDATE google_auth SET access_token = ?, expires_at = ? WHERE user_id = ?",
+    args: [accessToken, expiresAt, userId],
+  });
+}
+
+export async function updateGoogleFolderId(userId: string, folderId: string): Promise<void> {
+  const db = await getDb();
+  await db.execute({ sql: "UPDATE google_auth SET folder_id = ? WHERE user_id = ?", args: [folderId, userId] });
+}
+
+export async function deleteGoogleAuth(userId: string): Promise<void> {
+  const db = await getDb();
+  await db.execute({ sql: "DELETE FROM google_auth WHERE user_id = ?", args: [userId] });
 }

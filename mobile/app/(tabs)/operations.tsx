@@ -28,6 +28,7 @@ type OperationEntry = {
   montant: number;
   note?: string;
   pendingSync?: boolean;
+  createdAt?: number;
 };
 
 /** Traduit la file d'opérations hors ligne dans le même format que le journal, pour un affichage fusionné. */
@@ -46,6 +47,7 @@ function queueToEntries(queue: QueuedOperation[]): OperationEntry[] {
       cat: q.body.cat ? String(q.body.cat) : undefined,
       montant: type === "dépense" ? -montant : montant,
       pendingSync: true,
+      createdAt: q.createdAt,
     };
   });
 }
@@ -59,6 +61,13 @@ type OperationsFeedResponse = {
 
 type Filter = "Tous" | "Dépenses" | "Revenus" | "Virements" | "Titres";
 const FILTERS: Filter[] = ["Tous", "Dépenses", "Revenus", "Virements", "Titres"];
+
+/** Heure de saisie réelle (HH:MM) — absente pour les opérations historiques importées avant ce suivi. */
+function formatTime(ts?: number): string | null {
+  if (!ts) return null;
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
 
 function kindOf(type: OperationEntry["type"]): Exclude<Filter, "Tous"> {
   if (type === "dépense") return "Dépenses";
@@ -274,6 +283,7 @@ export default function OperationsScreen() {
                           {op.compte}
                           {op.compteDest ? ` → ${op.compteDest}` : ""}
                           {op.cat ? ` · ${op.cat}` : ""}
+                          {formatTime(op.createdAt) ? ` · ${formatTime(op.createdAt)}` : ""}
                         </Text>
                       </View>
                       <Text style={[styles.opAmt, { color: op.montant >= 0 ? colors.green : colors.red }]}>
@@ -327,7 +337,11 @@ function createStyles(colors: ThemeColors) {
   },
   search: { flex: 1, fontFamily: fonts.sans, fontSize: 15, color: colors.ink, paddingVertical: 12 },
   searchRowFocus: { borderColor: colors.orange },
-  filters: { marginTop: 12, flexGrow: 0, height: 40 },
+  // height explicite obligatoire : un ScrollView horizontal sans hauteur fixée s'effondre à une
+  // hauteur ~nulle (le contenu ne la détermine pas automatiquement, contrairement à un View).
+  // 48 (au lieu de 40) pour laisser assez de marge aux métriques de la police custom sur Android
+  // (includeFontPadding rend le texte plus haut que prévu et rognait le haut des lettres à 40).
+  filters: { marginTop: 12, flexGrow: 0, height: 48 },
   filtersContent: { paddingHorizontal: 20, alignItems: "center" },
   statsCard: {
     flexDirection: "row",

@@ -65,6 +65,7 @@ export async function POST(req: Request) {
       compte: String(body.compte ?? ""),
       date: String(body.date ?? ""),
       portefeuille: body.portefeuille ? String(body.portefeuille) : undefined,
+      secteur: body.secteur ? String(body.secteur) : undefined,
     });
   } else if (action === "vente") {
     result = recordVente(seed as SeedData, state, {

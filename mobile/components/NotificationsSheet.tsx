@@ -17,6 +17,7 @@ function kindStyleFor(colors: ThemeColors): Record<NotifKind, { bg: string; c: s
     pret: { bg: colors.blueBg, c: colors.blue },
     fleetos: { bg: colors.orangeBg, c: colors.orange },
     dette: { bg: colors.amberBg, c: colors.amber },
+    bourse: { bg: colors.greenBg, c: colors.green },
   };
 }
 
