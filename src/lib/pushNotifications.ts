@@ -30,10 +30,14 @@ export async function sendPushNotification(title: string, body: string, data?: R
   const token = await getPushToken();
   if (!token) return;
   try {
+    // `priority: "high"` est indispensable sur Android : sans lui, FCM peut accepter le message
+    // (ticket/reçu "ok") tout en le mettant en file d'attente derrière Doze/l'économie de
+    // batterie — l'utilisateur ne voit jamais rien, alors que tout paraît avoir réussi côté
+    // serveur. C'est ce qui expliquait les envois "ok" jamais affichés sur l'appareil.
     const res = await fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ to: token, title, body, data, sound: "default" }),
+      body: JSON.stringify({ to: token, title, body, data, sound: "default", priority: "high", channelId: "default" }),
     });
     const json = await res.json().catch(() => null);
     const ticket = json?.data;
