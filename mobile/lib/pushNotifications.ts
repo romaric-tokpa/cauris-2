@@ -93,3 +93,25 @@ export async function setBadgeCount(count: number): Promise<void> {
     // ignoré — Expo Go, permission refusée, ou plateforme sans support de badge.
   }
 }
+
+/**
+ * Sans ceci, expo-notifications n'affiche RIEN quand un push arrive pendant que l'app est ouverte
+ * au premier plan — c'était la vraie cause des tests "envoyé avec succès côté serveur, jamais vu
+ * sur le téléphone" : l'utilisateur était justement dans l'app pour ajouter l'opération qui
+ * déclenchait l'alerte. À appeler une seule fois, tôt (voir _layout.tsx).
+ */
+export async function configureForegroundNotifications(): Promise<void> {
+  try {
+    const Notifications = await import("expo-notifications");
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+  } catch {
+    // ignoré — Expo Go : pas de push distant de toute façon.
+  }
+}

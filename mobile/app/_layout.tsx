@@ -14,6 +14,7 @@ import { useIsOnline } from "../lib/network";
 import { syncQueue } from "../lib/offlineQueue";
 import { PrefsProvider, useColors, usePrefs } from "../lib/prefs";
 import { ProfileProvider } from "../lib/ProfileContext";
+import { configureForegroundNotifications } from "../lib/pushNotifications";
 
 /** Verrouille de nouveau si l'app est restée en arrière-plan au moins ce délai. */
 const IDLE_LOCK_MS = 60 * 1000;
@@ -94,6 +95,10 @@ export default function RootLayout() {
     SpaceMono_400Regular,
     SpaceMono_700Bold,
   });
+
+  useEffect(() => {
+    configureForegroundNotifications();
+  }, []);
 
   if (!fontsLoaded) {
     return <LoadingScreen />;
