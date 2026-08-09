@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "971915187417",
+    "project_id": "cauris-ff668",
+    "storage_bucket": "cauris-ff668.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:971915187417:android:a1e3d2f722431886c75ac8",
+        "android_client_info": {
+          "package_name": "com.cauris.macaisse"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJ95GvsPCLobRCln7ZsTFmXnYDVMMOV60"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

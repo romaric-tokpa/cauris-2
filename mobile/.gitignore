@@ -18,6 +18,12 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# Firebase — la clé de service (accès programmatique) est un secret, jamais versionnée.
+# google-services.json N'EST PAS un secret (clés restreintes au package Android + empreinte de
+# signature) : Google documente explicitement qu'il est sûr de le committer, et EAS Build en a
+# besoin (n'archive que les fichiers suivis par git).
+firebase-service-account*.json
+
 # Metro
 .metro-health-check*
 

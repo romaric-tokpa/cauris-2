@@ -73,6 +73,11 @@ export default function ReglagesScreen() {
             "Indisponible dans cet aperçu",
             "Les notifications push ne fonctionnent pas dans Expo Go — il faut un build de l'app (APK) pour les activer.",
           );
+        } else if (result === "misconfigured") {
+          Alert.alert(
+            "Configuration manquante",
+            "Le projet Firebase/FCM n'est pas encore configuré pour le push Android — obligatoire depuis peu, même hors Expo Go. À faire côté développeur.",
+          );
         } else {
           Alert.alert("Erreur", "Impossible d'activer les notifications. Réessaie dans un instant.");
         }

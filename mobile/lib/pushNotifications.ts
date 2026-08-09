@@ -13,7 +13,7 @@ import { apiFetch } from "./api";
  * SDK 53) — un import statique ferait planter tout écran qui importe ce fichier, même sans
  * jamais toucher au bouton. Un import dynamique confine l'échec à l'appel de cette fonction.
  */
-export async function registerForPushNotifications(): Promise<"granted" | "denied" | "unsupported" | "error"> {
+export async function registerForPushNotifications(): Promise<"granted" | "denied" | "unsupported" | "misconfigured" | "error"> {
   let Notifications: typeof import("expo-notifications");
   try {
     Notifications = await import("expo-notifications");
@@ -21,28 +21,38 @@ export async function registerForPushNotifications(): Promise<"granted" | "denie
     return "unsupported"; // Expo Go (SDK 53+) : les push distantes n'y sont plus disponibles, il faut un build de développement.
   }
 
-  try {
-    if (Platform.OS === "android") {
+  if (Platform.OS === "android") {
+    try {
       await Notifications.setNotificationChannelAsync("default", {
         name: "Rappels Cauris",
         importance: Notifications.AndroidImportance.DEFAULT,
       });
+    } catch (e) {
+      console.warn("[push] setNotificationChannelAsync a échoué (non bloquant) :", e);
     }
+  }
 
-    const existing = await Notifications.getPermissionsAsync();
-    let status = existing.status;
-    if (status !== "granted") {
-      const requested = await Notifications.requestPermissionsAsync();
-      status = requested.status;
-    }
-    if (status !== "granted") return "denied";
+  const existing = await Notifications.getPermissionsAsync();
+  let status = existing.status;
+  if (status !== "granted") {
+    const requested = await Notifications.requestPermissionsAsync();
+    status = requested.status;
+  }
+  if (status !== "granted") return "denied";
 
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+  // Distinct du bloc précédent : une fois qu'on est dans un vrai build (import réussi) et la
+  // permission accordée, un échec ici n'a plus rien à voir avec Expo Go — le cas le plus probable
+  // sur Android SDK 53+ est l'absence de projet Firebase/FCM (google-services.json), désormais
+  // obligatoire même en build autonome. On le distingue de "unsupported" pour ne pas induire en
+  // erreur, et on logue la cause réelle pour le débogage.
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+  try {
     const tokenResponse = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     const res = await apiFetch("/api/notifications/register", { method: "POST", body: JSON.stringify({ token: tokenResponse.data }) });
     return res.ok ? "granted" : "error";
-  } catch {
-    return "unsupported";
+  } catch (e) {
+    console.warn("[push] getExpoPushTokenAsync a échoué :", e);
+    return "misconfigured";
   }
 }
 

@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.cauris.macaisse",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#1C2025",
         "foregroundImage": "./assets/android-icon-foreground.png",
