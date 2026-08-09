@@ -40,6 +40,10 @@ export async function sendPushNotification(title: string, body: string, data?: R
     if (!res.ok || ticket?.status === "error") {
       console.error("[push] envoi refusé par Expo :", res.status, JSON.stringify(json));
       if (ticket?.details?.error === "DeviceNotRegistered") await clearPushToken();
+    } else {
+      // Le ticket "ok" ne confirme que la réception par Expo, pas la livraison FCM réelle — logué
+      // pour pouvoir vérifier le reçu (/v2/push/getReceipts) après coup en cas de doute.
+      console.log(`[push] ticket ok id=${ticket?.id} title="${title}"`);
     }
   } catch (e) {
     console.error("[push] échec réseau vers l'API Expo Push :", e);
