@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { getAllState, getSeed, putState } from "@/lib/db";
 import { editOperation, deleteOperation, type MutateOperationInput } from "@/lib/operations";
 import { bucketKey } from "@/lib/cycle";
+import { checkAndPushNewNotifications } from "@/lib/notifications";
 import type { SeedData } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   const updatedAt = await putState(session.userId, bucketKey(result.cycleId), JSON.stringify(result.updatedBucket));
+
+  state[bucketKey(result.cycleId)] = result.updatedBucket;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true, updatedAt });
 }
 
@@ -71,5 +76,9 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   const updatedAt = await putState(session.userId, bucketKey(result.cycleId), JSON.stringify(result.updatedBucket));
+
+  state[bucketKey(result.cycleId)] = result.updatedBucket;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true, updatedAt });
 }

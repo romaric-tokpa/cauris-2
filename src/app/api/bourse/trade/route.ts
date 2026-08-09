@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getAllState, getSeed, putState } from "@/lib/db";
 import { recordAchat, recordDividende, recordVente, updateCoursActuel, type BourseTradeResult, type UpdateCoursResult } from "@/lib/bourse";
+import { checkAndPushNewNotifications } from "@/lib/notifications";
 import type { SeedData } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -91,5 +92,12 @@ export async function POST(req: Request) {
 
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
   await persist(session.userId, result);
+
+  // Un achat qui vide le coffre Épargne Bourse (ou une vente/dividende qui le remplit) change
+  // immédiatement l'état "coffre plein" — vérif tout de suite plutôt que d'attendre le cron.
+  state.cycles = result.cycles;
+  state[`m-${result.cycleId}`] = result.updatedBucket;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true });
 }

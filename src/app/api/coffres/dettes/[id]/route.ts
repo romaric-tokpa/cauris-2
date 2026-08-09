@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getAllState, getSeed, putState } from "@/lib/db";
 import { setDettePaid } from "@/lib/coffres";
+import { checkAndPushNewNotifications } from "@/lib/notifications";
 import type { SeedData } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -34,5 +35,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   const updatedAt = await putState(session.userId, `m-${result.cycleId}`, JSON.stringify(result.updatedBucket));
+
+  state[`m-${result.cycleId}`] = result.updatedBucket;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true, updatedAt });
 }

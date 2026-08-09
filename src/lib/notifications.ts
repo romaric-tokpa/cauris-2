@@ -6,6 +6,7 @@ import { computeCoffres } from "./coffres";
 import { computeFleetos } from "./fleetos";
 import { computePret } from "./pret";
 import { getMetaValue, setMetaValue } from "./db";
+import { sendPushNotification } from "./pushNotifications";
 
 /**
  * Port serveur de mobile/lib/notifications.ts (fetchNotifications) — même liste, mêmes ids,
@@ -102,4 +103,22 @@ export async function getNotifiedIds(): Promise<Set<string>> {
 
 export async function setNotifiedIds(ids: Set<string>): Promise<void> {
   await setMetaValue(NOTIFIED_IDS_META_KEY, JSON.stringify([...ids]));
+}
+
+/**
+ * Calcule les notifications actives et pousse celles qui sont nouvelles depuis le dernier appel —
+ * appelée par le cron quotidien (filet de sécurité) ET juste après toute écriture susceptible de
+ * déclencher une alerte (dépense qui dépasse un budget, virement qui remplit un coffre, dette
+ * marquée payée…). Sans ce deuxième appel, une alerte n'arriverait qu'au prochain passage du cron
+ * (8h du matin), au lieu d'arriver dans la seconde qui suit l'action.
+ */
+export async function checkAndPushNewNotifications(seed: SeedData, state: Record<string, unknown>): Promise<void> {
+  const current = computeNotifications(seed, state);
+  const currentIds = new Set(current.map((n) => n.id));
+  const previouslyNotified = await getNotifiedIds();
+  const fresh = current.filter((n) => !previouslyNotified.has(n.id));
+  for (const n of fresh) {
+    await sendPushNotification(n.title, n.sub);
+  }
+  await setNotifiedIds(currentIds);
 }
