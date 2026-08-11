@@ -1,8 +1,19 @@
 import { Feather } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Animated, Dimensions, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Tap from "./Tap";
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
+
+/**
+ * `flex: 1` sur le ScrollView ne marche que si son parent a une hauteur DÉFINIE — ici `sheet` n'a
+ * qu'un `maxHeight` (un plafond, pas une taille), donc `flex: 1` n'avait rien de concret à remplir et
+ * s'effondrait à ~0 (déjà tenté, cassait l'affichage — cf. captures utilisateur). Au lieu de ça, on
+ * donne au ScrollView son propre `maxHeight` numérique, indépendant de la taille (ambiguë) du parent :
+ * le budget réservé au grabber/titre est retranché du plafond global de la feuille.
+ */
+const MAX_SHEET_HEIGHT = Dimensions.get("window").height * 0.9;
+const HEADER_BUDGET = Platform.OS === "ios" ? 130 : 110;
 
 type Props = {
   visible: boolean;
@@ -36,7 +47,7 @@ export default function Sheet({ visible, onClose, title, children, headerRight }
               <Text style={styles.title}>{title}</Text>
               {headerRight ?? <CloseButton onClose={onClose} colors={colors} />}
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {children}
               <View style={{ height: 24 }} />
             </ScrollView>
@@ -49,9 +60,9 @@ export default function Sheet({ visible, onClose, title, children, headerRight }
 
 function CloseButton({ onClose, colors }: { onClose: () => void; colors: ThemeColors }) {
   return (
-    <Pressable style={[styles.closeBtn, { backgroundColor: colors.fillSoft }]} onPress={onClose} hitSlop={8}>
+    <Tap style={[styles.closeBtn, { backgroundColor: colors.fillSoft }]} onPress={onClose} hitSlop={8}>
       <Feather name="x" size={18} color={colors.muted} />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -71,7 +82,9 @@ function createStyles(colors: ThemeColors) {
       paddingHorizontal: 20,
       paddingTop: 10,
       paddingBottom: Platform.OS === "ios" ? 30 : 20,
+      overflow: "hidden",
     },
+    scroll: { maxHeight: MAX_SHEET_HEIGHT - HEADER_BUDGET },
     grabber: { width: 42, height: 5, borderRadius: 999, backgroundColor: colors.line2, alignSelf: "center", marginBottom: 14 },
     headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 },
     title: { fontFamily: fonts.sansBold, fontSize: 20, color: colors.ink, flexShrink: 1 },

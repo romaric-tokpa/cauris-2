@@ -1,6 +1,6 @@
 import "server-only";
 import type { SeedData } from "./seed";
-import { resolveCycleContext, bucketKey, round, type Operation, type OpType, type UserDette } from "./cycle";
+import { resolveCycleContext, resolvedOpsForMonth, parseState, defaultCycles, bucketKey, round, type Cycles, type Operation, type OpType, type UserDette } from "./cycle";
 
 /**
  * Journal des opérations (lecture) et ajout d'une opération (écriture) — voir
@@ -58,10 +58,24 @@ export function computeOperationsFeed(seed: SeedData, state: Record<string, unkn
     createdAt: o._ts,
   }));
 
+  // Fréquence d'utilisation de chaque compte sur tout l'historique (tous les cycles, pas
+  // seulement le mois actif) — sert à classer les comptes du plus utilisé au moins utilisé dans
+  // les formulaires de saisie (dépense/revenu/virement), pour accélérer la sélection.
+  const cycles = parseState<Cycles>(state, "cycles", defaultCycles());
+  const usageCount = new Map<string, number>();
+  cycles.months.forEach((meta) => {
+    const ops = meta.id === M.id ? merged : resolvedOpsForMonth(seed, state, meta);
+    ops.forEach((o) => {
+      usageCount.set(o.compte, (usageCount.get(o.compte) ?? 0) + 1);
+      if (o.compteDest) usageCount.set(o.compteDest, (usageCount.get(o.compteDest) ?? 0) + 1);
+    });
+  });
+
   const accounts = ctx
     .baseComptes()
     .filter((c) => c.type !== "placement")
-    .map((c) => ({ nom: c.nom, type: c.type }));
+    .map((c) => ({ nom: c.nom, type: c.type }))
+    .sort((a, b) => (usageCount.get(b.nom) ?? 0) - (usageCount.get(a.nom) ?? 0));
 
   return { cycleLabel: M.label, activeMonthMm: M.mm, accounts, operations };
 }

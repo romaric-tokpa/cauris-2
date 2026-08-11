@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getAllState, getSeed, putState } from "@/lib/db";
 import { computeBudget, upsertBudget, deleteBudget } from "@/lib/budget";
+import { checkAndPushNewNotifications } from "@/lib/notifications";
 import type { SeedData } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -40,11 +41,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "bad_json" }, { status: 400 });
   }
 
-  const state = await loadState(session.userId);
+  const [seed, state] = await Promise.all([getSeed(), loadState(session.userId)]);
   const result = upsertBudget(state, String(body.cat ?? ""), Number(body.montant));
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   const updatedAt = await putState(session.userId, "cycles", JSON.stringify(result.cycles));
+
+  // Un nouveau plafond peut immédiatement faire passer une catégorie sous/au-dessus de la limite.
+  state.cycles = result.cycles;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true, updatedAt });
 }
 
@@ -57,10 +63,14 @@ export async function DELETE(req: Request) {
   const cat = searchParams.get("cat") ?? "";
   if (!cat) return NextResponse.json({ error: "bad_cat" }, { status: 400 });
 
-  const state = await loadState(session.userId);
+  const [seed, state] = await Promise.all([getSeed(), loadState(session.userId)]);
   const result = deleteBudget(state, cat);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   const updatedAt = await putState(session.userId, "cycles", JSON.stringify(result.cycles));
+
+  state.cycles = result.cycles;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true, updatedAt });
 }

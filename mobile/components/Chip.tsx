@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
+import Tap from "./Tap";
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
 
@@ -12,12 +13,12 @@ export default function Chip({ label, active, onPress, accent, icon }: Props) {
   const activeAccent = accent ?? colors.anthracite;
 
   return (
-    <Pressable style={[styles.chip, active && { backgroundColor: activeAccent, borderColor: activeAccent }]} onPress={onPress}>
+    <Tap style={[styles.chip, active && { backgroundColor: activeAccent, borderColor: activeAccent }]} onPress={onPress}>
       {icon ? <Feather name={icon} size={13} color={active ? "#fff" : colors.muted} /> : null}
       <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </Tap>
   );
 }
 

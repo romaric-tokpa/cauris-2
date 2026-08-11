@@ -9,6 +9,9 @@ import { resolveCycleContext, round, norm } from "./cycle";
 
 export type DashboardResponse = {
   monthLabel: string;
+  /** Année et mois (1-12) du cycle actif — sert par exemple à calculer sa progression côté client (jours écoulés/restants selon le nombre réel de jours du mois). */
+  year: number;
+  mm: string;
   asOfLabel: string;
   kpis: {
     patrimoine: number;
@@ -103,6 +106,8 @@ export function computeDashboard(seed: SeedData, state: Record<string, unknown>)
 
   return {
     monthLabel: M.seed ? seed.asOf.split(" ").slice(1).join(" ") : M.label,
+    year: M.year,
+    mm: M.mm,
     asOfLabel,
     kpis: {
       patrimoine: round(patrimoine),

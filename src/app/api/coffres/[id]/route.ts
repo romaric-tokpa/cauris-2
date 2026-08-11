@@ -3,6 +3,7 @@ import { bucketKey } from "@/lib/cycle";
 import { deleteCoffre, renameCoffreDisplay, updateCoffreObjectif } from "@/lib/coffres";
 import { getAllState, getSeed, putState } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { checkAndPushNewNotifications } from "@/lib/notifications";
 import type { SeedData } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,11 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const result = renameCoffreDisplay(seed, state, id, body.displayName);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
     updatedAt = await putState(session.userId, bucketKey(result.cycleId), JSON.stringify(result.updatedBucket));
+    state = { ...state, [bucketKey(result.cycleId)]: result.updatedBucket };
   }
+
+  // L'objectif d'un coffre change directement son statut "plein" (ex. Épargne Bourse) — à revérifier.
+  await checkAndPushNewNotifications(seed, state);
 
   return NextResponse.json({ ok: true, updatedAt });
 }
@@ -65,5 +70,9 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   const updatedAt = await putState(session.userId, bucketKey(result.cycleId), JSON.stringify(result.updatedBucket));
+
+  state[bucketKey(result.cycleId)] = result.updatedBucket;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true, updatedAt });
 }

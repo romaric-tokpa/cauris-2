@@ -221,25 +221,54 @@ export type BackupKind = "auto" | "manuel" | "pré-restauration";
 
 /** Capture brute des données de l'utilisateur (seed global + tout son état). */
 /**
- * Clés `meta` globales couvertes par les sauvegardes, en plus de `seed`/`seed_version` — la liste
- * complète des clés `meta` existantes (grep `_META_KEY` dans src/lib) est volontairement passée en
- * revue à chaque ajout, pour ne rien oublier. Inclus : uniquement les données que l'utilisateur a
- * lui-même renseignées ou décidées (statuts année/dette du Plan Bourse, e-mail de récupération).
- * Exclus, chacun pour une raison précise :
- * - `password_hash`, `pin_reset`, `login_lockout` : état d'authentification — restaurer un ancien
- *   mot de passe/code ou un verrouillage de connexion serait au mieux inutile, au pire dangereux.
- * - `push_token`, `notified_ids` : état d'appareil éphémère — un jeton restauré peut ne plus
- *   correspondre à l'appareil réel, et le cache de dédup se régénère tout seul au prochain cron.
+ * Toutes les clés `meta` connues de l'app et leur statut de sauvegarde — recensées via
+ * `grep getMetaValue\|setMetaValue src/lib`. `snapshot()` compare cette liste aux clés réellement
+ * présentes en base à chaque sauvegarde et logue un avertissement si une clé inconnue apparaît
+ * (ex. nouvelle fonctionnalité qui appelle setMetaValue sans être passée en revue ici), pour que
+ * l'oubli se voie tout seul au lieu de dépendre uniquement d'une relecture manuelle du code.
+ *
+ * `state` (table séparée : cycles, buckets mensuels, recrutements…) n'a pas ce problème — elle est
+ * intégralement sauvegardée sans liste à maintenir (voir `SELECT * FROM state` plus bas), donc une
+ * nouvelle fonctionnalité qui y stocke ses données (comme les commissions de recrutement) est
+ * automatiquement couverte sans rien ajouter ici.
+ *
+ * "backup" : donnée que l'utilisateur a lui-même renseignée ou décidée (statuts année/dette du Plan
+ * Bourse, e-mail de récupération) — a sa place dans une sauvegarde/restauration.
+ * "exclude" : état d'authentification ou d'appareil, jamais à restaurer.
  */
-const BACKUP_META_KEYS = ["bourse_plan_years", "bourse_plan_dettes_paid", "recovery_email"];
+const KNOWN_META_KEYS: Record<string, "backup" | "exclude"> = {
+  bourse_plan_years: "backup",
+  bourse_plan_dettes_paid: "backup",
+  recovery_email: "backup",
+  // état d'authentification — restaurer un ancien mot de passe/code ou un verrouillage de connexion serait au mieux inutile, au pire dangereux.
+  password_hash: "exclude",
+  login_lockout: "exclude",
+  pin_reset: "exclude",
+  // état d'appareil éphémère — un jeton restauré peut ne plus correspondre à l'appareil réel, et le cache de dédup se régénère tout seul.
+  push_token: "exclude",
+  notified_ids: "exclude",
+};
+const BACKUP_META_KEYS = Object.entries(KNOWN_META_KEYS)
+  .filter(([, status]) => status === "backup")
+  .map(([key]) => key);
 
 async function snapshot(userId: string): Promise<string> {
   const db = await getDb();
-  const meta = await db.execute({
-    sql: `SELECT key, value FROM meta WHERE key IN ('seed','seed_version',${BACKUP_META_KEYS.map(() => "?").join(",")})`,
-    args: BACKUP_META_KEYS,
-  });
-  const state = await db.execute({ sql: "SELECT key, value FROM state WHERE user_id = ?", args: [userId] });
+  const [meta, allMetaKeys, state] = await Promise.all([
+    db.execute({
+      sql: `SELECT key, value FROM meta WHERE key IN ('seed','seed_version',${BACKUP_META_KEYS.map(() => "?").join(",")})`,
+      args: BACKUP_META_KEYS,
+    }),
+    db.execute("SELECT key FROM meta"),
+    db.execute({ sql: "SELECT key, value FROM state WHERE user_id = ?", args: [userId] }),
+  ]);
+
+  const knownKeys = new Set(["seed", "seed_version", ...Object.keys(KNOWN_META_KEYS)]);
+  const unknown = allMetaKeys.rows.map((r) => String(r.key)).filter((k) => !knownKeys.has(k));
+  if (unknown.length) {
+    console.warn(`[backup] clé(s) meta non classée(s) (ni sauvegardée ni explicitement exclue) : ${unknown.join(", ")} — à passer en revue dans KNOWN_META_KEYS (src/lib/db.ts).`);
+  }
+
   const metaMap: Record<string, string> = {};
   for (const r of meta.rows) metaMap[String(r.key)] = String(r.value);
   const stateMap: Record<string, string> = {};
@@ -255,7 +284,19 @@ async function snapshot(userId: string): Promise<string> {
   });
 }
 
-export type BackupMeta = { id: number; created_at: number; kind: string; bytes: number; cycles: number };
+/** Compte quelques indicateurs de contenu d'une sauvegarde, pour l'affichage dans la liste (voir BackupMeta). */
+function summarizeBackupData(data: string): { cycles: number; recrutements: number } {
+  try {
+    const parsed = JSON.parse(data);
+    const cycles = (JSON.parse(parsed.state?.cycles ?? "null")?.months ?? []).length;
+    const recrutements = (JSON.parse(parsed.state?.recrutements ?? "null") ?? []).length;
+    return { cycles, recrutements };
+  } catch {
+    return { cycles: 0, recrutements: 0 };
+  }
+}
+
+export type BackupMeta = { id: number; created_at: number; kind: string; bytes: number; cycles: number; recrutements: number };
 /** `data` (JSON brut) en plus des métadonnées — usage serveur uniquement (ex. envoi vers Drive), jamais renvoyé tel quel au client. */
 export type BackupMetaWithData = BackupMeta & { data: string };
 
@@ -276,13 +317,8 @@ export async function createBackup(userId: string, kind: BackupKind, keepAuto = 
           )`,
     args: [userId, userId, keepAuto],
   });
-  let cycles = 0;
-  try {
-    cycles = (JSON.parse(JSON.parse(data).state?.cycles ?? "null")?.months ?? []).length;
-  } catch {
-    /* ignore */
-  }
-  return { id, created_at: now, kind, bytes: data.length, cycles, data };
+  const { cycles, recrutements } = summarizeBackupData(data);
+  return { id, created_at: now, kind, bytes: data.length, cycles, recrutements, data };
 }
 
 /** Liste les sauvegardes (métadonnées seulement, sans le contenu). */
@@ -293,18 +329,14 @@ export async function listBackups(userId: string): Promise<BackupMeta[]> {
     args: [userId],
   });
   return r.rows.map((row) => {
-    let cycles = 0;
-    try {
-      cycles = (JSON.parse(JSON.parse(String(row.data)).state?.cycles ?? "null")?.months ?? []).length;
-    } catch {
-      /* ignore */
-    }
+    const { cycles, recrutements } = summarizeBackupData(String(row.data));
     return {
       id: Number(row.id),
       created_at: Number(row.created_at),
       kind: String(row.kind),
       bytes: Number(row.bytes),
       cycles,
+      recrutements,
     };
   });
 }

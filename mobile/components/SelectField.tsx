@@ -1,7 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, StyleSheet, Text, View } from "react-native";
 import Sheet from "./Sheet";
+import Tap from "./Tap";
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
 
@@ -21,7 +22,7 @@ export default function SelectField({ fieldLabel, value, options, onSelect, plac
 
   return (
     <>
-      <Pressable style={styles.box} onPress={() => setOpen(true)}>
+      <Tap style={styles.box} onPress={() => setOpen(true)}>
         <View style={{ flex: 1 }}>
           <Text style={styles.label}>{fieldLabel}</Text>
           <Text style={[styles.value, !value && styles.placeholder]} numberOfLines={1}>
@@ -29,7 +30,7 @@ export default function SelectField({ fieldLabel, value, options, onSelect, plac
           </Text>
         </View>
         <Feather name="chevron-down" size={18} color={colors.muted2} />
-      </Pressable>
+      </Tap>
 
       <Sheet visible={open} onClose={() => setOpen(false)} title={fieldLabel}>
         <FlatList
@@ -39,7 +40,7 @@ export default function SelectField({ fieldLabel, value, options, onSelect, plac
           renderItem={({ item }) => {
             const active = item === value;
             return (
-              <Pressable
+              <Tap
                 style={[styles.option, active && styles.optionActive]}
                 onPress={() => {
                   onSelect(item);
@@ -48,7 +49,7 @@ export default function SelectField({ fieldLabel, value, options, onSelect, plac
               >
                 <Text style={[styles.optionText, active && styles.optionTextActive]}>{item}</Text>
                 {active ? <Feather name="check" size={18} color={colors.orange} /> : null}
-              </Pressable>
+              </Tap>
             );
           }}
         />

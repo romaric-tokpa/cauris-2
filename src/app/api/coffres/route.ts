@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { getAllState, getSeed, putState } from "@/lib/db";
 import { computeCoffres } from "@/lib/coffres";
 import { createCoffre } from "@/lib/cycle";
+import { checkAndPushNewNotifications } from "@/lib/notifications";
 import type { SeedData } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -50,5 +51,9 @@ export async function POST(req: Request) {
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
   const updatedAt = await putState(session.userId, "cycles", JSON.stringify(result.cycles));
+
+  state.cycles = result.cycles;
+  await checkAndPushNewNotifications(seed as SeedData, state);
+
   return NextResponse.json({ ok: true, updatedAt });
 }

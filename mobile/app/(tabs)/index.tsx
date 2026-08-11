@@ -3,20 +3,21 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import NotificationsSheet from "../../components/NotificationsSheet";
+import ClotureSheet from "../../components/ClotureSheet";
 import OperationSheet from "../../components/OperationSheet";
-import PulseDot from "../../components/PulseDot";
 import ScreenFade from "../../components/ScreenFade";
 import MultiSegmentedBar from "../../components/MultiSegmentedBar";
+import RingProgress from "../../components/RingProgress";
 import SegmentedBar from "../../components/SegmentedBar";
 import Tap from "../../components/Tap";
 import OfflineBanner from "../../components/OfflineBanner";
 import { apiFetch, UnauthorizedError } from "../../lib/api";
 import { useAuth } from "../../lib/AuthContext";
+import { autoCloseCycles } from "../../lib/cycleAutoClose";
+import { computeCycleProgress } from "../../lib/cycleProgress";
 import { currencySymbol } from "../../lib/currency";
 import { fmt } from "../../lib/format";
-import { fetchNotifications, type Notif } from "../../lib/notifications";
-import { useReadIds } from "../../lib/notificationsRead";
+import { fetchNotifications } from "../../lib/notifications";
 import { cacheGet, cacheSet } from "../../lib/offlineCache";
 import { useQueueLength } from "../../lib/offlineQueue";
 import { maskAmount, useColors, usePrefs } from "../../lib/prefs";
@@ -27,6 +28,8 @@ import { useCountUp } from "../../lib/useCountUp";
 
 type DashboardResponse = {
   monthLabel: string;
+  year: number;
+  mm: string;
   kpis: { disponible: number };
   accountGroups: { title: string; subtotal: number; pctOfPatrimoine: number; accounts: { nom: string; solde: number; note?: string }[] }[];
 };
@@ -34,7 +37,7 @@ type CoffreItem = { nom: string; epargne: number; objectif: number; pct: number 
 type CoffresResponse = { coffres: CoffreItem[] };
 type OperationsFeedResponse = { activeMonthMm: string; accounts: { nom: string; type: string }[] };
 
-type Action = { label: string; icon: keyof typeof Feather.glyphMap; onPress: () => void };
+type Action = { label: string; icon: keyof typeof Feather.glyphMap; bg: string; c: string; onPress: () => void };
 
 function greetingFor(): string {
   const h = new Date().getHours();
@@ -57,22 +60,26 @@ export default function AccueilScreen() {
   const [ops, setOps] = useState<OperationsFeedResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [notifs, setNotifs] = useState<Notif[]>([]);
-  const readIds = useReadIds();
-  const notifCount = notifs.filter((n) => !readIds.has(n.id)).length;
+  const [notifCount, setNotifCount] = useState(0);
   useEffect(() => {
     setBadgeCount(notifCount);
   }, [notifCount]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetType, setSheetType] = useState<"dépense" | "revenu" | "virement">("dépense");
+  const [clotureOpen, setClotureOpen] = useState(false);
   const displayBalance = useCountUp(dashboard?.kpis.disponible ?? 0);
   const queueLength = useQueueLength();
 
   const load = useCallback(async () => {
     try {
-      const [dRes, cRes, oRes] = await Promise.all([apiFetch("/api/dashboard"), apiFetch("/api/coffres"), apiFetch("/api/operations")]);
-      const [d, c, o] = await Promise.all([dRes.json(), cRes.json(), oRes.json()]);
+      const fetchDashboard = async (): Promise<DashboardResponse> => {
+        const r = await apiFetch("/api/dashboard");
+        return r.json();
+      };
+      let d = await fetchDashboard();
+      d = await autoCloseCycles(d, fetchDashboard);
+      const [cRes, oRes] = await Promise.all([apiFetch("/api/coffres"), apiFetch("/api/operations")]);
+      const [c, o] = await Promise.all([cRes.json(), oRes.json()]);
       setDashboard(d);
       setCoffres(c);
       setOps(o);
@@ -97,8 +104,8 @@ export default function AccueilScreen() {
       }
     }
     fetchNotifications()
-      .then(setNotifs)
-      .catch(() => setNotifs([]));
+      .then((n) => setNotifCount(n.length))
+      .catch(() => setNotifCount(0));
   }, [logout]);
 
   useFocusEffect(
@@ -139,18 +146,19 @@ export default function AccueilScreen() {
   }
 
   const actions: Action[] = [
-    { label: "Dépense", icon: "arrow-down", onPress: () => openSheet("dépense") },
-    { label: "Revenu", icon: "arrow-up", onPress: () => openSheet("revenu") },
-    { label: "Virement", icon: "repeat", onPress: () => openSheet("virement") },
-    { label: "Coffres", icon: "lock", onPress: () => router.push("/coffres") },
-    { label: "Bourse", icon: "trending-up", onPress: () => router.push("/bourse") },
-    { label: "Budget", icon: "pie-chart", onPress: () => router.push("/budget") },
-    { label: "Prêt", icon: "credit-card", onPress: () => router.push("/pret") },
-    { label: "Analyse", icon: "bar-chart-2", onPress: () => router.push("/analyse") },
+    { label: "Dépense", icon: "arrow-down", bg: colors.redBg, c: colors.red, onPress: () => openSheet("dépense") },
+    { label: "Revenu", icon: "arrow-up", bg: colors.greenBg, c: colors.green, onPress: () => openSheet("revenu") },
+    { label: "Virement", icon: "repeat", bg: colors.blueBg, c: colors.blue, onPress: () => openSheet("virement") },
+    { label: "Coffres", icon: "lock", bg: colors.orangeBg, c: colors.orange, onPress: () => router.push("/coffres") },
+    { label: "Bourse", icon: "trending-up", bg: colors.violetBg, c: colors.violet, onPress: () => router.push("/bourse") },
+    { label: "Budget", icon: "pie-chart", bg: colors.amberBg, c: colors.amber, onPress: () => router.push("/budget") },
+    { label: "Prêt", icon: "credit-card", bg: colors.fillSoft, c: colors.acier, onPress: () => router.push("/pret") },
+    { label: "Analyse", icon: "bar-chart-2", bg: colors.violetBg, c: colors.violet, onPress: () => router.push("/analyse") },
   ];
 
   const dispoGroup = dashboard.accountGroups.find((g) => g.title === "Comptes disponibles");
   const dispoAccounts = dispoGroup ? [...dispoGroup.accounts].sort((a, b) => b.solde - a.solde) : [];
+  const cycleProgress = computeCycleProgress(dashboard.year, dashboard.mm);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -170,20 +178,14 @@ export default function AccueilScreen() {
             </View>
           </View>
           <View style={styles.headerActions}>
-            <Tap style={styles.cyclePill} onPress={() => router.push("/plus")}>
-              <PulseDot size={8} />
+            <Tap style={styles.cyclePill} onPress={() => setClotureOpen(true)}>
+              <RingProgress pct={cycleProgress.pct} color={colors.blue} size={40} />
               <View>
-                <Text style={styles.cycleLabelSmall}>Cycle actif</Text>
                 <Text style={styles.cycleLabel}>{dashboard.monthLabel}</Text>
+                <Text style={styles.cycleMeta}>
+                  {cycleProgress.elapsedDays}/{cycleProgress.daysInMonth}j
+                </Text>
               </View>
-            </Tap>
-            <Tap style={styles.bellBtn} onPress={() => setNotifOpen(true)}>
-              <Feather name="bell" size={18} color={colors.ink} />
-              {notifCount > 0 ? (
-                <View style={styles.notifBadge}>
-                  <Text style={styles.notifBadgeText}>{notifCount}</Text>
-                </View>
-              ) : null}
             </Tap>
           </View>
         </View>
@@ -201,6 +203,7 @@ export default function AccueilScreen() {
 
           {dispoAccounts.length ? (
             <View style={styles.compositionWrap}>
+              <View style={styles.balanceDivider} />
               <MultiSegmentedBar parts={dispoAccounts.map((a, i) => ({ value: a.solde, color: coffreColors[i % coffreColors.length] }))} />
               <View style={styles.compositionList}>
                 {dispoAccounts.map((a, i) => (
@@ -221,7 +224,12 @@ export default function AccueilScreen() {
 
         <View>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Coffres actifs</Text>
+            <View style={styles.sectionTitleRow}>
+              <View style={[styles.sectionIcon, { backgroundColor: colors.orangeBg }]}>
+                <Feather name="lock" size={12} color={colors.orange} />
+              </View>
+              <Text style={styles.sectionTitle}>Coffres actifs</Text>
+            </View>
             <Tap onPress={() => router.push("/coffres")}>
               <Text style={styles.sectionLink}>Voir tout</Text>
             </Tap>
@@ -230,9 +238,12 @@ export default function AccueilScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.coffresScroll} contentContainerStyle={styles.coffresContent}>
               {coffres.coffres.map((c, i) => (
                 <Tap key={c.nom} style={styles.coffreCard} onPress={() => router.push("/coffres")}>
-                  <Text style={styles.coffreNom} numberOfLines={1}>
-                    {c.nom}
-                  </Text>
+                  <View style={styles.coffreCardHead}>
+                    <View style={[styles.coffreDot, { backgroundColor: coffreColors[i % coffreColors.length] }]} />
+                    <Text style={styles.coffreNom} numberOfLines={1}>
+                      {c.nom}
+                    </Text>
+                  </View>
                   <View style={styles.coffreValRow}>
                     <Text style={styles.coffreVal} numberOfLines={1}>
                       <Text style={{ fontWeight: "700" }}>{maskAmount(fmt(c.epargne), hideAmounts)}</Text>
@@ -261,12 +272,17 @@ export default function AccueilScreen() {
         </View>
 
         <View>
-          <Text style={[styles.sectionTitle, { marginBottom: 12 }]}>Actions rapides</Text>
+          <View style={[styles.sectionTitleRow, { marginBottom: 12 }]}>
+            <View style={[styles.sectionIcon, { backgroundColor: colors.blueBg }]}>
+              <Feather name="zap" size={12} color={colors.blue} />
+            </View>
+            <Text style={styles.sectionTitle}>Actions rapides</Text>
+          </View>
           <View style={styles.actionsGrid}>
             {actions.map((a) => (
               <Tap key={a.label} style={styles.actionItem} onPress={a.onPress}>
-                <View style={styles.actionIcon}>
-                  <Feather name={a.icon} size={20} color={colors.ink} />
+                <View style={[styles.actionIcon, { backgroundColor: a.bg }]}>
+                  <Feather name={a.icon} size={20} color={a.c} />
                 </View>
                 <Text style={styles.actionLabel}>{a.label}</Text>
               </Tap>
@@ -289,14 +305,14 @@ export default function AccueilScreen() {
         editing={null}
         initialType={sheetType}
       />
-      <NotificationsSheet
-        visible={notifOpen}
-        onClose={() => {
-          setNotifOpen(false);
-          fetchNotifications()
-            .then(setNotifs)
-            .catch(() => {});
+      <ClotureSheet
+        visible={clotureOpen}
+        onClose={() => setClotureOpen(false)}
+        onClosed={() => {
+          setClotureOpen(false);
+          load();
         }}
+        onUnauthorized={logout}
       />
     </SafeAreaView>
   );
@@ -316,31 +332,16 @@ function createStyles(colors: ThemeColors) {
   greeting: { fontFamily: fonts.sansMedium, fontSize: 14, color: colors.muted },
   name: { fontFamily: fonts.sansBold, fontSize: 20, color: colors.ink, letterSpacing: -0.3 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  cyclePill: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
-  cycleLabelSmall: { fontFamily: fonts.sans, fontSize: 9, color: colors.muted2, textTransform: "uppercase", letterSpacing: 0.5 },
+  cyclePill: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
   cycleLabel: { fontFamily: fonts.monoBold, fontSize: 12, color: colors.ink },
-  bellBtn: { width: 44, height: 44, borderRadius: 999, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, alignItems: "center", justifyContent: "center" },
-  notifBadge: {
-    position: "absolute",
-    top: 5,
-    right: 6,
-    minWidth: 17,
-    height: 17,
-    paddingHorizontal: 4,
-    borderRadius: 999,
-    backgroundColor: colors.orange,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: colors.screenBg,
-  },
-  notifBadgeText: { fontFamily: fonts.monoBold, fontSize: 10, color: "#fff" },
+  cycleMeta: { fontFamily: fonts.sans, fontSize: 10, color: colors.muted2, marginTop: 1 },
   balanceCard: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 26, paddingHorizontal: 22, paddingTop: 20, paddingBottom: 16 },
   balanceToggle: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
   balanceLabel: { fontFamily: fonts.sansMedium, fontSize: 14, color: colors.muted },
   balanceValue: { fontFamily: fonts.monoBold, fontSize: 38, color: colors.ink, textAlign: "center", letterSpacing: -1.5, marginTop: 8, marginBottom: 18 },
   balanceUnit: { fontFamily: fonts.sans, fontSize: 20, color: colors.muted },
   compositionWrap: { gap: 12 },
+  balanceDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.lineSoft },
   compositionList: { gap: 9 },
   compositionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   compositionLeft: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 },
@@ -348,12 +349,16 @@ function createStyles(colors: ThemeColors) {
   compositionNom: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 13, color: colors.ink },
   compositionVal: { fontFamily: fonts.mono, fontSize: 13, color: colors.muted },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionIcon: { width: 22, height: 22, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   sectionTitle: { fontFamily: fonts.sansBold, fontSize: 17, color: colors.ink },
   sectionLink: { fontFamily: fonts.sansSemiBold, fontSize: 14, color: colors.orange },
   coffresScroll: { marginHorizontal: -20 },
   coffresContent: { paddingHorizontal: 20, gap: 12 },
   coffreCard: { minWidth: 210, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 20, padding: 16 },
-  coffreNom: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: colors.ink, marginBottom: 10 },
+  coffreCardHead: { flexDirection: "row", alignItems: "center", gap: 7, marginBottom: 10 },
+  coffreDot: { width: 8, height: 8, borderRadius: 4 },
+  coffreNom: { fontFamily: fonts.sansSemiBold, fontSize: 15, color: colors.ink, flexShrink: 1 },
   coffreValRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 6, marginBottom: 12 },
   coffreVal: { fontFamily: fonts.mono, fontSize: 15, color: colors.ink, flexShrink: 1 },
   coffreValMuted: { color: colors.muted2 },
@@ -373,7 +378,7 @@ function createStyles(colors: ThemeColors) {
   coffresEmptySub: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted2, marginTop: 2 },
   actionsGrid: { flexDirection: "row", flexWrap: "wrap", backgroundColor: colors.fillSoft, borderRadius: 24, paddingVertical: 14, paddingHorizontal: 6 },
   actionItem: { width: "25%", alignItems: "center", gap: 8, marginBottom: 10 },
-  actionIcon: { width: 54, height: 54, borderRadius: 999, backgroundColor: colors.paper, alignItems: "center", justifyContent: "center" },
+  actionIcon: { width: 54, height: 54, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   actionLabel: { fontFamily: fonts.sansMedium, fontSize: 11.5, color: colors.ink, textAlign: "center" },
   });
 }

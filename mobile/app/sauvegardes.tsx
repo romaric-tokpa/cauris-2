@@ -9,7 +9,7 @@ import { connectGoogleDrive, disconnectGoogleDrive, fetchGoogleStatus, type Goog
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
 
-type BackupMeta = { id: number; created_at: number; kind: string; bytes: number; cycles: number };
+type BackupMeta = { id: number; created_at: number; kind: string; bytes: number; cycles: number; recrutements: number };
 
 const KIND_LABEL: Record<string, string> = { auto: "Automatique", manuel: "Manuelle", "pré-restauration": "Pré-restauration" };
 function kindStyleFor(colors: ThemeColors): Record<string, { bg: string; c: string; icon: keyof typeof Feather.glyphMap }> {
@@ -256,6 +256,7 @@ export default function SauvegardesScreen() {
                     <Text style={styles.rowTitle}>{KIND_LABEL[b.kind] ?? b.kind}</Text>
                     <Text style={styles.rowMeta}>
                       {formatDate(b.created_at)} · {formatBytes(b.bytes)} · {b.cycles} cycle{b.cycles > 1 ? "s" : ""}
+                      {b.recrutements > 0 ? ` · ${b.recrutements} recrutement${b.recrutements > 1 ? "s" : ""}` : ""}
                     </Text>
                   </View>
                   <Tap style={styles.restoreBtn} onPress={() => confirmRestore(b)} disabled={restoringId === b.id}>

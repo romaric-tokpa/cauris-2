@@ -73,6 +73,7 @@ function RootNavigator() {
           <Stack.Screen name="boursePlan" />
           <Stack.Screen name="pret" />
           <Stack.Screen name="fleetos" />
+          <Stack.Screen name="recrutements" />
           <Stack.Screen name="sauvegardes" />
           <Stack.Screen name="reglages" />
           <Stack.Screen name="analyse" />

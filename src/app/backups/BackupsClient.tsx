@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-type Backup = { id: number; created_at: number; kind: string; bytes: number; cycles: number };
+type Backup = { id: number; created_at: number; kind: string; bytes: number; cycles: number; recrutements: number };
 
 const KIND_LABEL: Record<string, string> = {
   auto: "Automatique",
@@ -185,7 +185,9 @@ export default function BackupsClient() {
                         <span className="bk-when">{fmtRel(b.created_at)}</span>
                       </div>
                       <div className="bk-date">{fmtDate(b.created_at)}</div>
-                      <div className="bk-info">{b.cycles} mois · {fmtSize(b.bytes)}</div>
+                      <div className="bk-info">
+                        {b.cycles} mois{b.recrutements > 0 ? ` · ${b.recrutements} recrutement${b.recrutements > 1 ? "s" : ""}` : ""} · {fmtSize(b.bytes)}
+                      </div>
                     </div>
                     <div className="bk-item-actions">
                       <a className="bk-btn ghost" href={`/api/backups/${b.id}`}>Télécharger</a>

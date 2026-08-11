@@ -8,9 +8,9 @@ export type Notif = { id: string; title: string; sub: string; icon: keyof typeof
 
 /**
  * Notifications calculées à partir des données déjà exposées (budget, coffres,
- * prêt, FleetOS) — pas de backend dédié. Pas de couleur ici : `kind` sert à
- * choisir bg/c au rendu (voir NotificationsSheet), pour rester réactif au
- * thème clair/sombre — cette fonction n'a pas accès à useColors().
+ * prêt, FleetOS) — pas de backend dédié. Le centre de notifications in-app a
+ * été retiré (tout passe désormais par le push, voir pushNotifications.ts) ;
+ * cette liste ne sert plus qu'à alimenter le badge sur l'icône de l'app.
  */
 export async function fetchNotifications(): Promise<Notif[]> {
   const [budgetRes, coffresRes, pretRes, fleetosRes] = await Promise.all([
