@@ -72,6 +72,7 @@ export default function PlusScreen() {
   }
 
   const gestion: MenuItem[] = [
+    { label: "Tokpa Intelligence", icon: "cpu", bg: colors.greenBg, c: colors.green, onPress: () => router.push("/chat") },
     { label: "FleetOS", icon: "truck", bg: colors.orangeBg, c: colors.orange, onPress: () => router.push("/fleetos") },
     { label: "Plan Bourse", icon: "trending-up", bg: colors.violetBg, c: colors.violet, onPress: () => router.push("/boursePlan") },
     { label: "Commissions recrutement", icon: "briefcase", bg: colors.blueBg, c: colors.blue, onPress: () => router.push("/recrutements") },

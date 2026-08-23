@@ -18,7 +18,35 @@ import { coffreColorsFor, fonts, type ThemeColors } from "../lib/theme";
 import { useCountUp } from "../lib/useCountUp";
 
 type Cat = { label: string; value: number };
-type PilotMonth = { id: string; label: string; isActive: boolean; revenu: number; depense: number; net: number; tauxPct: number; depCategories: Cat[]; revCategories: Cat[] };
+type AdvancedStats = {
+  nbDepenses: number;
+  ticketMoyen: number;
+  ticketMedian: number;
+  plusGrosseDepense: { lib: string; cat?: string; montant: number } | null;
+  concentrationTop3Pct: number;
+  microPct: number;
+  microCount: number;
+  grosPct: number;
+  grosCount: number;
+  repartitionPeriodePct: { debut: number; milieu: number; fin: number };
+  fraisPct: number;
+  compteLePlusUtilise: { nom: string; montant: number } | null;
+  joursActifs: number;
+  depensesParJourActif: number;
+};
+type PilotMonth = {
+  id: string;
+  label: string;
+  isActive: boolean;
+  revenu: number;
+  depense: number;
+  net: number;
+  tauxPct: number;
+  depCategories: Cat[];
+  revCategories: Cat[];
+  epargneReelTauxPct: number;
+  advanced: AdvancedStats;
+};
 type PilotResponse = { months: PilotMonth[] };
 type CoffresResponse = { coffres: { nom: string; pct: number }[] };
 
@@ -31,7 +59,19 @@ type BoursePlanResponse = {
   allocationCible: { contribution: number; nonClasse: number; secteurs: AllocationSecteur[] };
 };
 
-type AnnualMonth = { mm: string; monthName: string; label: string; hasData: boolean; revenu: number; depense: number; net: number; tauxPct: number; epargneFin: number };
+type AnnualMonth = {
+  mm: string;
+  monthName: string;
+  label: string;
+  hasData: boolean;
+  revenu: number;
+  depense: number;
+  net: number;
+  tauxPct: number;
+  epargneFin: number;
+  epargneCroissance: number;
+  tauxReelPct: number;
+};
 type AnnualCat = { label: string; value: number; pct: number };
 type AnnualResponse = {
   year: number;
@@ -45,6 +85,7 @@ type AnnualResponse = {
   bestMonth: AnnualMonth | null;
   worstMonth: AnnualMonth | null;
   monthsWithData: number;
+  advanced: AdvancedStats;
 };
 
 const MOIS_ABBR: Record<string, string> = {
@@ -109,6 +150,146 @@ function Bars({ items, color, colors, styles }: { items: Cat[]; color: string; c
           <SegmentedBar pct={(c.value / max) * 100} color={color} />
         </View>
       ))}
+    </View>
+  );
+}
+
+function StackedBar({ segments, styles }: { segments: { pct: number; color: string }[]; styles: ReturnType<typeof createStyles> }) {
+  return (
+    <View style={styles.stackedBar}>
+      {segments.map((s, i) => (s.pct > 0 ? <View key={i} style={{ flex: Math.max(s.pct, 0.6), backgroundColor: s.color, borderRadius: 3 }} /> : null))}
+    </View>
+  );
+}
+
+function LegendDot({ color, label, styles }: { color: string; label: string; styles: ReturnType<typeof createStyles> }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.legendDot, { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
+
+function AdvancedStatsCard({ stats, colors, styles }: { stats: AdvancedStats; colors: ThemeColors; styles: ReturnType<typeof createStyles> }) {
+  const restePct = Math.max(0, Math.round((100 - stats.microPct - stats.grosPct) * 10) / 10);
+  const fraisHigh = stats.fraisPct >= 2;
+  const concentrationHigh = stats.concentrationTop3Pct >= 50;
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.advHead}>
+        <View style={[styles.kpiIcon, { width: 26, height: 26, borderRadius: 9, backgroundColor: colors.fillSoft }]}>
+          <Feather name="bar-chart-2" size={13} color={colors.acier} />
+        </View>
+        <Text style={[styles.cardTitle, { marginBottom: 0 }]}>Indicateurs avancés</Text>
+      </View>
+
+      <View style={styles.kpiGrid}>
+        <View style={styles.kpi}>
+          <View style={styles.kpiHead}>
+            <Text style={styles.kpiLabel}>Ticket moyen</Text>
+            <View style={[styles.kpiIcon, { backgroundColor: colors.blueBg }]}>
+              <Feather name="credit-card" size={12} color={colors.blue} />
+            </View>
+          </View>
+          <Text style={styles.kpiVal}>{fmt(stats.ticketMoyen)}</Text>
+        </View>
+        <View style={styles.kpi}>
+          <View style={styles.kpiHead}>
+            <Text style={styles.kpiLabel}>Ticket médian</Text>
+            <View style={[styles.kpiIcon, { backgroundColor: colors.fillSoft }]}>
+              <Feather name="minus" size={12} color={colors.acier} />
+            </View>
+          </View>
+          <Text style={styles.kpiVal}>{fmt(stats.ticketMedian)}</Text>
+        </View>
+        <View style={styles.kpi}>
+          <View style={styles.kpiHead}>
+            <Text style={styles.kpiLabel}>Concentration top 3</Text>
+            <View style={[styles.kpiIcon, { backgroundColor: concentrationHigh ? colors.orangeBg : colors.greenBg }]}>
+              <Feather name="pie-chart" size={12} color={concentrationHigh ? colors.orange : colors.green} />
+            </View>
+          </View>
+          <Text style={[styles.kpiVal, { color: concentrationHigh ? colors.orange : colors.ink }]}>{stats.concentrationTop3Pct}%</Text>
+        </View>
+        <View style={styles.kpi}>
+          <View style={styles.kpiHead}>
+            <Text style={styles.kpiLabel}>Frais de transfert</Text>
+            <View style={[styles.kpiIcon, { backgroundColor: fraisHigh ? colors.redBg : colors.greenBg }]}>
+              <Feather name="repeat" size={12} color={fraisHigh ? colors.red : colors.green} />
+            </View>
+          </View>
+          <Text style={[styles.kpiVal, { color: fraisHigh ? colors.red : colors.green }]}>{stats.fraisPct}%</Text>
+        </View>
+      </View>
+
+      <View style={styles.advSection}>
+        <Text style={styles.advSectionTitle}>Structure des dépenses</Text>
+        <StackedBar
+          styles={styles}
+          segments={[
+            { pct: stats.microPct, color: colors.blue },
+            { pct: restePct, color: colors.acier },
+            { pct: stats.grosPct, color: colors.orange },
+          ]}
+        />
+        <View style={styles.legendRow}>
+          <LegendDot styles={styles} color={colors.blue} label={`Micro <2000F · ${stats.microCount}tx · ${stats.microPct}%`} />
+          <LegendDot styles={styles} color={colors.orange} label={`Gros ≥20000F · ${stats.grosCount}tx · ${stats.grosPct}%`} />
+        </View>
+      </View>
+
+      <View style={styles.advSection}>
+        <Text style={styles.advSectionTitle}>Rythme du mois</Text>
+        <StackedBar
+          styles={styles}
+          segments={[
+            { pct: stats.repartitionPeriodePct.debut, color: colors.orange },
+            { pct: stats.repartitionPeriodePct.milieu, color: colors.blue },
+            { pct: stats.repartitionPeriodePct.fin, color: colors.violet },
+          ]}
+        />
+        <View style={styles.legendRow}>
+          <LegendDot styles={styles} color={colors.orange} label={`1-10 · ${stats.repartitionPeriodePct.debut}%`} />
+          <LegendDot styles={styles} color={colors.blue} label={`11-20 · ${stats.repartitionPeriodePct.milieu}%`} />
+          <LegendDot styles={styles} color={colors.violet} label={`21-fin · ${stats.repartitionPeriodePct.fin}%`} />
+        </View>
+      </View>
+
+      <View style={[styles.row, styles.advSection]}>
+        <View style={styles.miniCard}>
+          <View style={[styles.kpiIcon, { backgroundColor: colors.violetBg, marginBottom: 8 }]}>
+            <Feather name="credit-card" size={12} color={colors.violet} />
+          </View>
+          <Text style={styles.kpiLabel}>Compte le plus sollicité</Text>
+          <Text style={[styles.kpiVal, { fontSize: 15, marginTop: 4 }]} numberOfLines={1}>
+            {stats.compteLePlusUtilise?.nom ?? "—"}
+          </Text>
+          <Text style={styles.miniCardSub}>{stats.compteLePlusUtilise ? fmt(stats.compteLePlusUtilise.montant) : ""}</Text>
+        </View>
+        {stats.plusGrosseDepense ? (
+          <View style={styles.miniCard}>
+            <View style={[styles.kpiIcon, { backgroundColor: colors.redBg, marginBottom: 8 }]}>
+              <Feather name="trending-up" size={12} color={colors.red} />
+            </View>
+            <Text style={styles.kpiLabel}>Plus grosse dépense</Text>
+            <Text style={[styles.kpiVal, { fontSize: 15, marginTop: 4 }]} numberOfLines={1}>
+              {stats.plusGrosseDepense.lib}
+            </Text>
+            <Text style={styles.miniCardSub}>
+              {fmt(stats.plusGrosseDepense.montant)} {currencySymbol()} · {stats.plusGrosseDepense.cat ?? "Divers"}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.advFooter}>
+        <Feather name="calendar" size={11} color={colors.muted2} />
+        <Text style={styles.statLineMuted}>
+          {stats.joursActifs} jours actifs · {stats.depensesParJourActif} dépenses/jour actif
+        </Text>
+      </View>
     </View>
   );
 }
@@ -250,7 +431,7 @@ export default function AnalyseScreen() {
               </View>
               <View style={styles.kpi}>
                 <View style={styles.kpiHead}>
-                  <Text style={styles.kpiLabel}>Épargne nette</Text>
+                  <Text style={styles.kpiLabel}>Flux net</Text>
                   <View style={[styles.kpiIcon, { backgroundColor: (active?.net ?? 0) >= 0 ? colors.greenBg : colors.redBg }]}>
                     <Feather name="activity" size={12} color={(active?.net ?? 0) >= 0 ? colors.green : colors.red} />
                   </View>
@@ -262,12 +443,12 @@ export default function AnalyseScreen() {
               </View>
               <View style={styles.kpi}>
                 <View style={styles.kpiHead}>
-                  <Text style={styles.kpiLabel}>Taux d&apos;épargne</Text>
-                  <View style={[styles.kpiIcon, { backgroundColor: colors.greenBg }]}>
-                    <Feather name="percent" size={12} color={colors.green} />
+                  <Text style={styles.kpiLabel}>Taux d&apos;épargne réel</Text>
+                  <View style={[styles.kpiIcon, { backgroundColor: (active?.epargneReelTauxPct ?? 0) >= 0 ? colors.greenBg : colors.redBg }]}>
+                    <Feather name="percent" size={12} color={(active?.epargneReelTauxPct ?? 0) >= 0 ? colors.green : colors.red} />
                   </View>
                 </View>
-                <Text style={[styles.kpiVal, { color: colors.green }]}>{(active?.tauxPct ?? 0).toFixed(0)}%</Text>
+                <Text style={[styles.kpiVal, { color: (active?.epargneReelTauxPct ?? 0) >= 0 ? colors.green : colors.red }]}>{(active?.epargneReelTauxPct ?? 0).toFixed(0)}%</Text>
               </View>
             </View>
 
@@ -314,6 +495,8 @@ export default function AnalyseScreen() {
                 ))}
               </View>
             </View>
+
+            {active ? <AdvancedStatsCard stats={active.advanced} colors={colors} styles={styles} /> : null}
           </>
         ) : !annual ? (
           <ActivityIndicator color={colors.anthracite} style={{ marginTop: 40 }} />
@@ -364,6 +547,7 @@ function AnnualView({
   styles: ReturnType<typeof createStyles>;
 }) {
   const maxMonth = Math.max(...annual.months.map((m) => m.epargneFin), 1);
+  const maxTauxReel = Math.max(...annual.months.map((m) => Math.abs(m.tauxReelPct)), 1);
   const displayTotale = useCountUp(annual.epargne.totale);
   const coffreColors = useMemo(() => coffreColorsFor(colors), [colors]);
   const dettesImpayees = boursePlan?.dettes.filter((d) => !d.paid) ?? [];
@@ -466,6 +650,24 @@ function AnnualView({
           })}
         </View>
       </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Taux d&apos;épargne réel · mois par mois</Text>
+        <View style={styles.yearRow}>
+          {annual.months.map((m) => {
+            const barColor = !m.hasData ? colors.lineSoft : m.tauxReelPct >= 0 ? colors.green : colors.red;
+            return (
+              <View key={m.mm} style={styles.yearCol}>
+                <View style={[styles.yearBar, { height: m.hasData ? Math.max((Math.abs(m.tauxReelPct) / maxTauxReel) * 90, 6) : 4, backgroundColor: barColor }]} />
+                <Text style={styles.yearLabel}>{MOIS_ABBR[m.mm]}</Text>
+              </View>
+            );
+          })}
+        </View>
+        <Text style={styles.miniCardSub}>Vert : argent effectivement mis de côté ce mois-ci. Rouge : puisé dans l&apos;épargne.</Text>
+      </View>
+
+      <AdvancedStatsCard stats={annual.advanced} colors={colors} styles={styles} />
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Dépenses par catégorie · cumul {annual.year}</Text>
@@ -625,6 +827,16 @@ function createStyles(colors: ThemeColors) {
     heroUnit: { fontFamily: fonts.sans, fontSize: 14, color: colors.muted2 },
     miniCard: { flex: 1, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 16, padding: 14 },
     miniCardSub: { fontFamily: fonts.sans, fontSize: 11, color: colors.muted2, marginTop: 2 },
+    statLineMuted: { fontFamily: fonts.sans, fontSize: 11.5, color: colors.muted2 },
+    advHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 },
+    advSection: { marginTop: 16 },
+    advSectionTitle: { fontFamily: fonts.sansSemiBold, fontSize: 12.5, color: colors.ink, marginBottom: 8 },
+    stackedBar: { flexDirection: "row", gap: 3, height: 10, borderRadius: 5, overflow: "hidden" },
+    legendRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 8 },
+    legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+    legendDot: { width: 8, height: 8, borderRadius: 4 },
+    legendText: { fontFamily: fonts.sans, fontSize: 11.5, color: colors.muted },
+    advFooter: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 16, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineSoft },
     yearRow: { flexDirection: "row", alignItems: "flex-end", gap: 4, height: 110 },
     yearCol: { flex: 1, alignItems: "center", gap: 5, justifyContent: "flex-end" },
     yearBar: { width: "100%", borderRadius: 5 },

@@ -8,6 +8,7 @@ import PasswordSheet from "../components/PasswordSheet";
 import RecoveryEmailSheet from "../components/RecoveryEmailSheet";
 import SwitchToggle from "../components/Switch";
 import Tap from "../components/Tap";
+import { apiFetch, UnauthorizedError } from "../lib/api";
 import type { Currency } from "../lib/currency";
 import { useAuth } from "../lib/AuthContext";
 import { fetchRecoveryEmail } from "../lib/pinRecovery";
@@ -33,6 +34,7 @@ export default function ReglagesScreen() {
   const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [togglingPush, setTogglingPush] = useState(false);
+  const [checkingBalances, setCheckingBalances] = useState(false);
 
   const loadRecoveryEmail = useCallback(() => {
     fetchRecoveryEmail().then(setRecoveryEmail);
@@ -88,6 +90,28 @@ export default function ReglagesScreen() {
       }
     } finally {
       setTogglingPush(false);
+    }
+  }
+
+  async function checkBalances() {
+    setCheckingBalances(true);
+    try {
+      const res = await apiFetch("/api/pilot/reconcile", { method: "POST" });
+      if (!res.ok) {
+        Alert.alert("Erreur", "Vérification impossible. Réessaie dans un instant.");
+        return;
+      }
+      const data: { changedMonths: string[] } = await res.json();
+      if (data.changedMonths.length) {
+        Alert.alert("Soldes corrigés", `Une dérive a été trouvée et corrigée sur : ${data.changedMonths.join(", ")}.`);
+      } else {
+        Alert.alert("Tout est cohérent", "Aucune dérive détectée sur les soldes reportés.");
+      }
+    } catch (e) {
+      if (e instanceof UnauthorizedError) return logout();
+      Alert.alert("Erreur", "Vérification impossible — vérifie ta connexion.");
+    } finally {
+      setCheckingBalances(false);
     }
   }
 
@@ -172,12 +196,29 @@ export default function ReglagesScreen() {
                 ))}
               </View>
             </View>
-            <Tap style={[styles.row, styles.rowLast]} onPress={() => router.push("/sauvegardes")}>
+            <Tap style={styles.row} onPress={() => router.push("/categories")}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.amberBg }]}>
+                <Feather name="grid" size={16} color={colors.amber} />
+              </View>
+              <Text style={[styles.rowLabel, { flex: 1 }]}>Catégories</Text>
+              <Feather name="chevron-right" size={18} color={colors.muted2} />
+            </Tap>
+            <Tap style={styles.row} onPress={() => router.push("/sauvegardes")}>
               <View style={[styles.rowIcon, { backgroundColor: colors.blueBg }]}>
                 <Feather name="database" size={16} color={colors.blue} />
               </View>
               <Text style={[styles.rowLabel, { flex: 1 }]}>Sauvegardes & restauration</Text>
               <Feather name="chevron-right" size={18} color={colors.muted2} />
+            </Tap>
+            <Tap style={[styles.row, styles.rowLast]} onPress={checkBalances} disabled={checkingBalances}>
+              <View style={[styles.rowIcon, { backgroundColor: colors.violetBg }]}>
+                <Feather name="check-circle" size={16} color={colors.violet} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowLabel}>Vérifier la cohérence des soldes</Text>
+                <Text style={styles.rowSub}>Recalcule et corrige une éventuelle dérive entre mois</Text>
+              </View>
+              {checkingBalances ? <ActivityIndicator color={colors.violet} /> : <Feather name="chevron-right" size={18} color={colors.muted2} />}
             </Tap>
           </View>
         </View>

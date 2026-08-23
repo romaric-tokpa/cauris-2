@@ -1,7 +1,7 @@
 import "server-only";
 import type { SeedData } from "./seed";
 import { computeBourse } from "./bourse";
-import { bucketKey, defaultCycles, parseState, resolveCycleContext, resolvedOpsForMonth, round, type Bucket, type Compte, type CycleMonth, type Cycles, type Operation } from "./cycle";
+import { balanceOpsForMonth, bucketKey, defaultCycles, parseState, resolveCycleContext, resolvedOpsForMonth, round, type Bucket, type Compte, type CycleMonth, type Cycles, type Operation } from "./cycle";
 
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -21,6 +21,112 @@ function categoriesFrom(ops: Operation[], type: "dépense" | "revenu"): { label:
     .sort((a, b) => b.value - a.value);
 }
 
+function dayOfMonth(date?: string): number | null {
+  const m = (date || "").match(/(\d+)\//);
+  return m ? Number(m[1]) : null;
+}
+
+const MICRO_SEUIL = 2000;
+const GROS_SEUIL = 20000;
+
+export type AdvancedStats = {
+  nbDepenses: number;
+  ticketMoyen: number;
+  ticketMedian: number;
+  plusGrosseDepense: { lib: string; cat?: string; montant: number } | null;
+  /** Part des 3 catégories les plus lourdes dans le total dépensé — mesure la concentration du budget. */
+  concentrationTop3Pct: number;
+  /** Dépenses < 2000 FCFA (quotidien : transport, nourriture...) — nombre et part du VOLUME (pas du nombre de tx). */
+  microPct: number;
+  microCount: number;
+  /** Dépenses >= 20 000 FCFA (loyer, prêt, aide famille...) — nombre et part du volume. */
+  grosPct: number;
+  grosCount: number;
+  /** Répartition du volume dépensé selon le jour du mois — montre si le budget part surtout en début de mois. */
+  repartitionPeriodePct: { debut: number; milieu: number; fin: number };
+  /** Frais de transfert/transaction en % du volume dépensé — coût "bancaire" pur. */
+  fraisPct: number;
+  compteLePlusUtilise: { nom: string; montant: number } | null;
+  /** Nombre de jours distincts avec au moins une dépense saisie — régularité du suivi. */
+  joursActifs: number;
+  depensesParJourActif: number;
+};
+
+/**
+ * Statistiques avancées calculées transaction par transaction sur un ensemble de dépenses (un
+ * mois, ou l'ensemble d'une année) : concentration du budget, structure Pareto micro/gros, rythme
+ * temporel dans le mois, coût des transferts, compte le plus sollicité. Complète les
+ * revenu/dépense/catégories déjà calculés par ailleurs — jamais un doublon, un niveau de détail en plus.
+ */
+export function computeAdvancedStats(depOps: Operation[]): AdvancedStats {
+  const n = depOps.length;
+  const montants = depOps.map((o) => round(Math.abs(o.montant)));
+  const total = montants.reduce((s, v) => s + v, 0);
+  const sorted = [...montants].sort((a, b) => a - b);
+  const ticketMedian = n ? (n % 2 ? sorted[(n - 1) / 2] : round((sorted[n / 2 - 1] + sorted[n / 2]) / 2)) : 0;
+
+  const catTotals: Record<string, number> = {};
+  depOps.forEach((o) => {
+    const c = o.cat || "Divers";
+    catTotals[c] = (catTotals[c] || 0) + Math.abs(o.montant);
+  });
+  const top3Sum = Object.values(catTotals)
+    .sort((a, b) => b - a)
+    .slice(0, 3)
+    .reduce((s, v) => s + v, 0);
+
+  const micro = depOps.filter((o) => Math.abs(o.montant) < MICRO_SEUIL);
+  const gros = depOps.filter((o) => Math.abs(o.montant) >= GROS_SEUIL);
+  const microTotal = micro.reduce((s, o) => s + Math.abs(o.montant), 0);
+  const grosTotal = gros.reduce((s, o) => s + Math.abs(o.montant), 0);
+
+  let debut = 0,
+    milieu = 0,
+    fin = 0;
+  depOps.forEach((o) => {
+    const d = dayOfMonth(o.date);
+    if (d == null) return;
+    const a = Math.abs(o.montant);
+    if (d <= 10) debut += a;
+    else if (d <= 20) milieu += a;
+    else fin += a;
+  });
+
+  const frais = depOps.filter((o) => o.cat === "Frais" || o.cat === "Frais de transfert");
+  const fraisTotal = frais.reduce((s, o) => s + Math.abs(o.montant), 0);
+
+  const compteTotals: Record<string, number> = {};
+  depOps.forEach((o) => {
+    compteTotals[o.compte] = (compteTotals[o.compte] || 0) + Math.abs(o.montant);
+  });
+  const compteEntries = Object.entries(compteTotals).sort((a, b) => b[1] - a[1]);
+  const compteLePlusUtilise = compteEntries.length ? { nom: compteEntries[0][0], montant: round(compteEntries[0][1]) } : null;
+
+  const joursActifs = new Set(depOps.map((o) => o.date)).size;
+  const plusGrosse = [...depOps].sort((a, b) => Math.abs(b.montant) - Math.abs(a.montant))[0];
+
+  return {
+    nbDepenses: n,
+    ticketMoyen: n ? round(total / n) : 0,
+    ticketMedian,
+    plusGrosseDepense: plusGrosse ? { lib: plusGrosse.lib || "", cat: plusGrosse.cat, montant: round(Math.abs(plusGrosse.montant)) } : null,
+    concentrationTop3Pct: total > 0 ? Math.round((top3Sum / total) * 1000) / 10 : 0,
+    microPct: total > 0 ? Math.round((microTotal / total) * 1000) / 10 : 0,
+    microCount: micro.length,
+    grosPct: total > 0 ? Math.round((grosTotal / total) * 1000) / 10 : 0,
+    grosCount: gros.length,
+    repartitionPeriodePct: {
+      debut: total > 0 ? Math.round((debut / total) * 1000) / 10 : 0,
+      milieu: total > 0 ? Math.round((milieu / total) * 1000) / 10 : 0,
+      fin: total > 0 ? Math.round((fin / total) * 1000) / 10 : 0,
+    },
+    fraisPct: total > 0 ? Math.round((fraisTotal / total) * 1000) / 10 : 0,
+    compteLePlusUtilise,
+    joursActifs,
+    depensesParJourActif: joursActifs > 0 ? Math.round((n / joursActifs) * 10) / 10 : 0,
+  };
+}
+
 export type SavingsMovement = { compte: string; montant: number };
 
 export type PilotMonth = {
@@ -35,6 +141,11 @@ export type PilotMonth = {
   revCategories: { label: string; value: number }[];
   epargneMois: number;
   epargneMouvements: SavingsMovement[];
+  /** Taux d'épargne RÉEL du mois = argent effectivement déplacé vers un compte épargne/bloqué
+   * (epargneMois) rapporté aux revenus — contrairement à `tauxPct` (net/revenu), qui mesure un
+   * flux de trésorerie théorique et peut rester positif même si aucun argent n'a été mis de côté. */
+  epargneReelTauxPct: number;
+  advanced: AdvancedStats;
 };
 
 export type PilotResponse = {
@@ -63,7 +174,10 @@ export function computePilot(seed: SeedData, state: Record<string, unknown>): Pi
     const net = revenu - depense;
 
     const baseAccounts = accountsSnapshotForMonth(seed, cycles, meta);
-    const endingAccounts = applyOpsDeltas(baseAccounts, ops);
+    // Pour le delta de solde (épargne), on ne rejoue QUE ce qui n'est pas déjà reflété dans
+    // baseAccounts (newOps + correctifs d'archive) — jamais l'archive/seed elle-même, déjà
+    // incluse dans le solde d'ouverture. Voir balanceOpsForMonth().
+    const endingAccounts = applyOpsDeltas(baseAccounts, balanceOpsForMonth(seed, state, meta));
     const epargneMois = round(savingsTotal(endingAccounts) - savingsTotal(baseAccounts));
     const epargneMouvements = savingsMovements(baseAccounts, endingAccounts);
 
@@ -79,6 +193,8 @@ export function computePilot(seed: SeedData, state: Record<string, unknown>): Pi
       revCategories: categoriesFrom(ops, "revenu"),
       epargneMois,
       epargneMouvements,
+      epargneReelTauxPct: revenu > 0 ? Math.round((epargneMois / revenu) * 1000) / 10 : 0,
+      advanced: computeAdvancedStats(ops.filter((o) => o.type === "dépense")),
     };
   });
 
@@ -100,6 +216,10 @@ export type AnnualMonth = {
   net: number;
   tauxPct: number;
   epargneFin: number;
+  /** Croissance de l'épargne SUR CE MOIS (epargneFin − solde d'ouverture du mois) — voir epargneMois dans computePilot(). */
+  epargneCroissance: number;
+  /** Taux d'épargne RÉEL du mois (epargneCroissance / revenu) — voir epargneReelTauxPct dans PilotMonth. */
+  tauxReelPct: number;
 };
 
 export type AnnualCategory = { label: string; value: number; pct: number };
@@ -116,6 +236,7 @@ export type AnnualResponse = {
   bestMonth: AnnualMonth | null;
   worstMonth: AnnualMonth | null;
   monthsWithData: number;
+  advanced: AdvancedStats;
 };
 
 function toAnnualCategories(totals: Record<string, number>): AnnualCategory[] {
@@ -177,17 +298,31 @@ export function computeAnnualAnalysis(seed: SeedData, state: Record<string, unkn
   let achatsAnnee = 0;
   let ventesAnnee = 0;
   let dividendesAnnee = 0;
+  const allDepOpsAnnee: Operation[] = [];
 
   const months: AnnualMonth[] = MONTHS.map((monthName, i) => {
     const mm = String(i + 1).padStart(2, "0");
     const meta = cycles.months.find((m) => m.year === year && m.mm === mm);
     if (!meta) {
-      return { mm, monthName, label: `${cap(monthName)} ${year}`, hasData: false, revenu: 0, depense: 0, net: 0, tauxPct: 0, epargneFin: 0 };
+      return {
+        mm,
+        monthName,
+        label: `${cap(monthName)} ${year}`,
+        hasData: false,
+        revenu: 0,
+        depense: 0,
+        net: 0,
+        tauxPct: 0,
+        epargneFin: 0,
+        epargneCroissance: 0,
+        tauxReelPct: 0,
+      };
     }
     const ops = resolvedOpsForMonth(seed, state, meta);
     const depense = round(ops.filter((o) => o.type === "dépense").reduce((s, o) => s + Math.abs(o.montant), 0));
     const revenu = round(ops.filter((o) => o.type === "revenu" || o.type === "dividende").reduce((s, o) => s + Math.abs(o.montant), 0));
     const net = revenu - depense;
+    allDepOpsAnnee.push(...ops.filter((o) => o.type === "dépense"));
     categoriesFrom(ops, "dépense").forEach((c) => {
       depCatTotals[c.label] = (depCatTotals[c.label] || 0) + c.value;
     });
@@ -204,11 +339,27 @@ export function computeAnnualAnalysis(seed: SeedData, state: Record<string, unkn
     });
 
     const baseAccounts = accountsSnapshotForMonth(seed, cycles, meta);
-    if (epargneDebutAnnee == null) epargneDebutAnnee = round(savingsTotal(baseAccounts));
-    const epargneFin = round(savingsTotal(applyOpsDeltas(baseAccounts, ops)));
+    const baseEpargne = savingsTotal(baseAccounts);
+    if (epargneDebutAnnee == null) epargneDebutAnnee = round(baseEpargne);
+    // Comme dans computePilot() : le delta de solde ne rejoue que newOps + correctifs d'archive,
+    // jamais l'archive/seed elle-même (déjà incluse dans baseAccounts). Voir balanceOpsForMonth().
+    const epargneFin = round(savingsTotal(applyOpsDeltas(baseAccounts, balanceOpsForMonth(seed, state, meta))));
+    const epargneCroissance = round(epargneFin - baseEpargne);
     epargneTotale = epargneFin;
 
-    return { mm, monthName, label: meta.label, hasData: true, revenu, depense, net, tauxPct: revenu > 0 ? Math.round((net / revenu) * 1000) / 10 : 0, epargneFin };
+    return {
+      mm,
+      monthName,
+      label: meta.label,
+      hasData: true,
+      revenu,
+      depense,
+      net,
+      tauxPct: revenu > 0 ? Math.round((net / revenu) * 1000) / 10 : 0,
+      epargneFin,
+      epargneCroissance,
+      tauxReelPct: revenu > 0 ? Math.round((epargneCroissance / revenu) * 1000) / 10 : 0,
+    };
   });
 
   const totalNet = totalRevenu - totalDepense;
@@ -230,8 +381,10 @@ export function computeAnnualAnalysis(seed: SeedData, state: Record<string, unkn
       totale: round(epargneTotale),
       debutAnnee: round(epargneDebutAnnee ?? 0),
       croissance: round(epargneTotale - (epargneDebutAnnee ?? 0)),
-      // Solde total actuel de l'épargne rapporté aux revenus de l'année (pas juste la croissance de la période).
-      tauxPct: totalRevenu > 0 ? Math.round((epargneTotale / totalRevenu) * 1000) / 10 : 0,
+      // Croissance de l'épargne PENDANT l'année rapportée aux revenus DE l'année — pas le solde total
+      // accumulé (qui inclut des années précédentes et peut dépasser 100% des revenus annuels sans
+      // rien dire du taux d'épargne réel de l'année en cours).
+      tauxPct: totalRevenu > 0 ? Math.round(((epargneTotale - (epargneDebutAnnee ?? 0)) / totalRevenu) * 1000) / 10 : 0,
     },
     bourse: (() => {
       const b = computeBourse(seed, state);
@@ -250,7 +403,68 @@ export function computeAnnualAnalysis(seed: SeedData, state: Record<string, unkn
     bestMonth,
     worstMonth,
     monthsWithData: withData.length,
+    advanced: computeAdvancedStats(allDepOpsAnnee),
   };
+}
+
+export type ReconcileResult = { ok: true; changedMonths: string[]; cycles: Cycles };
+
+/**
+ * Recalcule le solde d'ouverture (comptes + épargne des coffres) de chaque mois, en chaînant
+ * balanceOpsForMonth() de proche en proche depuis le premier mois suivi jusqu'au mois actif inclus
+ * — corrige toute dérive entre le solde reporté d'un mois et ce qu'il DEVRAIT être si une opération
+ * d'un mois antérieur déjà clos a été ajoutée/modifiée/supprimée après que le mois suivant avait
+ * déjà été baké (le solde reporté n'est alors jamais remis à jour automatiquement par défaut).
+ * Idempotent : ne réécrit que ce qui a effectivement dérivé, sans effet si tout est déjà cohérent —
+ * peut donc être relancé à tout moment sans risque, y compris en routine.
+ */
+export function reconcileOpeningBalances(seed: SeedData, state: Record<string, unknown>): ReconcileResult {
+  const cycles = parseState<Cycles>(state, "cycles", defaultCycles());
+  const sorted = [...cycles.months].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const activeIdx = sorted.findIndex((m) => m.id === cycles.activeId);
+  if (activeIdx <= 0) return { ok: true, changedMonths: [], cycles };
+
+  const changedMonths: string[] = [];
+  const updatedMonths = sorted.map((m) => ({
+    ...m,
+    opening: m.opening ? { comptes: [...(m.opening.comptes ?? [])], coffres: [...(m.opening.coffres ?? [])] } : m.opening,
+  }));
+
+  for (let i = 0; i < activeIdx; i++) {
+    const meta = updatedMonths[i];
+    const next = updatedMonths[i + 1];
+    if (!next?.opening) continue;
+
+    const baseAccounts = accountsSnapshotForMonth(seed, cycles, meta);
+    const endingAccounts = applyOpsDeltas(baseAccounts, balanceOpsForMonth(seed, state, meta));
+    const endingByName = new Map(endingAccounts.filter((c) => c.type !== "placement").map((c) => [c.nom, round(c.solde)]));
+
+    let touched = false;
+    const nextComptes = (next.opening.comptes ?? []).map((c) => {
+      const correct = endingByName.get(c.nom);
+      if (correct != null && correct !== c.solde) {
+        touched = true;
+        return { ...c, solde: correct };
+      }
+      return c;
+    });
+    const nextCoffres = (next.opening.coffres ?? []).map((c) => {
+      const correct = endingByName.get(c.nom);
+      if (correct != null && correct !== c.epargne) {
+        touched = true;
+        return { ...c, epargne: correct };
+      }
+      return c;
+    });
+
+    if (touched) {
+      updatedMonths[i + 1] = { ...next, opening: { comptes: nextComptes, coffres: nextCoffres } };
+      changedMonths.push(next.id);
+    }
+  }
+
+  if (!changedMonths.length) return { ok: true, changedMonths: [], cycles };
+  return { ok: true, changedMonths, cycles: { ...cycles, months: updatedMonths } };
 }
 
 export type CloseCycleResult =
@@ -298,7 +512,7 @@ export function closeActiveCycle(seed: SeedData, state: Record<string, unknown>)
   };
 
   const updatedCycles: Cycles = { ...cycles, months: [...cycles.months, meta], activeId: id };
-  const newBucket: Bucket = { newOps: [], dettePaid: {}, coffreOverrides: { ...ctx.coffreOverrides } };
+  const newBucket: Bucket = { newOps: [], dettePaid: {}, coffreOverrides: { ...ctx.coffreOverrides }, coffreBloqueOverrides: { ...ctx.coffreBloqueOverrides } };
   return { ok: true, cycles: updatedCycles, newCycleId: id, newBucket, alreadyExists: false };
 }
 

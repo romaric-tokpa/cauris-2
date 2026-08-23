@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -59,6 +59,7 @@ function typeForGroup(title: string): string {
 
 export default function PatrimoineScreen() {
   const { logout } = useAuth();
+  const router = useRouter();
   const { hideAmounts, toggleHideAmounts } = usePrefs();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -166,13 +167,18 @@ export default function PatrimoineScreen() {
               </Text>
             </View>
             {g.accounts.map((a) => (
-              <View key={a.nom} style={styles.acctRow}>
+              <Tap
+                key={a.nom}
+                style={styles.acctRow}
+                onPress={() => router.push({ pathname: "/operations", params: { compte: a.nom } })}
+              >
                 <AccountLogo nom={a.nom} type={typeForGroup(g.title)} size={36} />
                 <Text style={styles.acctNom} numberOfLines={1}>
                   {a.nom}
                 </Text>
                 <Text style={[styles.acctSolde, a.solde < 0 && { color: colors.red }]}>{maskAmount(fmt(a.solde), hideAmounts)}</Text>
-              </View>
+                <Feather name="chevron-right" size={16} color={colors.muted2} />
+              </Tap>
             ))}
           </View>
         ))}

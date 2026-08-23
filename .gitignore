@@ -21,3 +21,8 @@ next-env.d.ts
 *.xlsx
 *.xls
 build/
+
+# Artefacts de build
+.expo/
+*.apk
+tsconfig.tsbuildinfo

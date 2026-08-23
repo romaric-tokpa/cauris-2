@@ -138,6 +138,17 @@ export function updateCoffreObjectif(seed: SeedData, state: Record<string, unkno
   return { ok: true, cycleId: M.id, updatedBucket: { ...rawBucket, coffreOverrides } };
 }
 
+/** Change le statut bloqué/accessible d'un coffre (épargne mise de côté pour une échéance/un objectif précis, pas disponible au quotidien) — même mécanisme d'override que updateCoffreObjectif(). */
+export function updateCoffreBloque(seed: SeedData, state: Record<string, unknown>, id: string, bloque: boolean): CoffreMutationResult {
+  const ctx = resolveCycleContext(seed, state);
+  const { M } = ctx;
+  if (!ctx.baseCoffres().some((c) => c.nom === id)) return { ok: false, error: "Coffre introuvable." };
+
+  const rawBucket = (state[bucketKey(M.id)] as Record<string, unknown>) ?? {};
+  const coffreBloqueOverrides: Bucket["coffreBloqueOverrides"] = { ...((rawBucket.coffreBloqueOverrides as Record<string, boolean>) ?? {}), [id]: bloque };
+  return { ok: true, cycleId: M.id, updatedBucket: { ...rawBucket, coffreBloqueOverrides } };
+}
+
 /**
  * Renomme l'AFFICHAGE d'un coffre — ne touche jamais `nom` (identité stable matchée au compte lié
  * et référencée par les opérations historiques). Voir le commentaire sur `Coffre.displayNom` dans cycle.ts.

@@ -54,6 +54,10 @@ export type Cycles = {
   customCoffres?: Coffre[];
   /** Secteur assigné à un titre (code -> secteur), pour l'allocation cible du Plan Bourse — voir boursePlan.ts. */
   titreSecteurs?: Record<string, string>;
+  /** Catégories ajoutées par l'utilisateur, en plus des catégories par défaut — voir categories.ts. */
+  customCategories?: { "dépense": { label: string; icon: string; color: string }[]; "revenu": { label: string; icon: string; color: string }[] };
+  /** Icône/couleur personnalisées pour une catégorie (par défaut ou personnalisée), par libellé — voir categories.ts. */
+  categoryStyleOverrides?: Record<string, { icon: string; color: string }>;
 };
 export type UserDette = {
   id: string;
@@ -69,6 +73,8 @@ export type UserDette = {
 export type Bucket = {
   newOps?: Operation[];
   coffreOverrides?: Record<string, number>;
+  /** Statut bloqué/accessible d'un coffre (nom interne -> bloque) — écrase la valeur de base (opening/seed/custom). Voir updateCoffreBloque() dans coffres.ts. */
+  coffreBloqueOverrides?: Record<string, boolean>;
   /** Priorité d'affichage : nom interne -> index. Absent = ordre de base (baseCoffres()). */
   coffreOrder?: Record<string, number>;
   /** Renommage cosmétique : nom interne -> nom affiché (voir le commentaire sur `Coffre.displayNom`). */
@@ -99,6 +105,42 @@ export function defaultCycles(): Cycles {
 
 export function bucketKey(cycleId: string): string {
   return `m-${cycleId}`;
+}
+
+function reverseOp(o: Operation): Operation {
+  if (o.type === "virement") return { type: "virement", compte: o.compteDest ?? "", compteDest: o.compte, montant: Math.abs(o.montant), cat: "", date: o.date, lib: o.lib };
+  if (o.type === "dépense") return { type: "revenu", compte: o.compte, montant: Math.abs(o.montant), cat: o.cat, date: o.date, lib: o.lib };
+  if (o.type === "revenu") return { type: "dépense", compte: o.compte, montant: -Math.abs(o.montant), cat: o.cat, date: o.date, lib: o.lib };
+  return { type: o.type, compte: o.compte, montant: 0, cat: o.cat, date: o.date, lib: o.lib };
+}
+
+/**
+ * Opérations d'un mois donné qui affectent RÉELLEMENT le solde reporté au mois suivant : les
+ * opérations saisies en direct (`newOps`) et les correctifs à l'archive/seed (édition/suppression
+ * d'une entrée déjà archivée). Ne comprend PAS l'archive/seed elle-même : son effet est déjà
+ * reflété dans le solde d'ouverture du mois (voir baseComptes()/accountsSnapshotForMonth() dans
+ * pilot.ts) — la rejouer en plus la compterait deux fois. À réserver à tout calcul de DELTA DE
+ * SOLDE (épargne réelle...) ; pour des totaux revenus/dépenses/catégories, qui eux veulent tout
+ * l'historique, utiliser resolvedOpsForMonth().
+ */
+export function balanceOpsForMonth(seed: SeedData, state: Record<string, unknown>, meta: CycleMonth): Operation[] {
+  const bucket = parseState<Bucket>(state, bucketKey(meta.id), {});
+  const opOverrides = bucket.opOverrides ?? {};
+  const opDeletes = bucket.opDeletes ?? [];
+  const raw = meta.seed ? seed.operations : meta.archive ?? [];
+  const adj: Operation[] = [];
+  opDeletes.forEach((i) => {
+    const o = raw[i];
+    if (o) adj.push(reverseOp(o));
+  });
+  Object.keys(opOverrides).forEach((k) => {
+    const o = raw[Number(k)];
+    if (o) {
+      adj.push(reverseOp(o));
+      adj.push(opOverrides[k]);
+    }
+  });
+  return [...(bucket.newOps ?? []), ...adj];
 }
 
 /** Opérations résolues (archivées + overrides/deletes + ajoutées) d'un mois donné, actif ou non — voir monthOps() côté client. */
@@ -141,6 +183,7 @@ export function resolveCycleContext(seed: SeedData, state: Record<string, unknow
   const opOverrides = bucket.opOverrides ?? {};
   const opDeletes = bucket.opDeletes ?? [];
   const coffreOverrides = bucket.coffreOverrides ?? {};
+  const coffreBloqueOverrides = bucket.coffreBloqueOverrides ?? {};
   const coffreOrder = bucket.coffreOrder ?? {};
   const coffreDisplayNames = bucket.coffreDisplayNames ?? {};
   const coffreDeletes = bucket.coffreDeletes ?? [];
@@ -262,9 +305,10 @@ export function resolveCycleContext(seed: SeedData, state: Record<string, unknow
     withOrder.sort((a, b) => a.order - b.order);
     return withOrder.map(({ c }) => {
       const objectif = coffreOverrides[c.nom] > 0 ? coffreOverrides[c.nom] : c.objectif;
+      const bloque = coffreBloqueOverrides[c.nom] ?? c.bloque;
       const acct = comptes.find((a) => norm(a.nom) === norm(c.nom));
       const displayNom = coffreDisplayNames[c.nom] || c.displayNom || c.nom;
-      return { ...c, objectif, epargne: acct ? acct.solde : c.epargne, displayNom };
+      return { ...c, objectif, bloque, epargne: acct ? acct.solde : c.epargne, displayNom };
     });
   }
   function liveCategories(): { label: string; value: number }[] {
@@ -289,6 +333,7 @@ export function resolveCycleContext(seed: SeedData, state: Record<string, unknow
     opOverrides,
     opDeletes,
     coffreOverrides,
+    coffreBloqueOverrides,
     globalPlacements,
     baseComptes,
     baseCoffres,

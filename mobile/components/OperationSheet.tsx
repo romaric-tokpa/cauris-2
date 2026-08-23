@@ -1,14 +1,14 @@
 import { Feather } from "@expo/vector-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import CategorySheet from "./CategorySheet";
 import Chip from "./Chip";
 import DateField from "./DateField";
 import { AmountField, ChipScroller, TextField } from "./FormField";
-import SelectField from "./SelectField";
 import Sheet from "./Sheet";
 import Switch from "./Switch";
 import { apiFetch, UnauthorizedError } from "../lib/api";
-import { CATEGORIES_DEPENSE, CATEGORIES_REVENU } from "../lib/categories";
+import { categoryColorTokens, fetchCategories, type CategoriesResponse } from "../lib/categories";
 import { enqueueOperation } from "../lib/offlineQueue";
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
@@ -68,9 +68,20 @@ export default function OperationSheet({ visible, onClose, onSaved, onUnauthoriz
   const [detteEcheance, setDetteEcheance] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<CategoriesResponse | null>(null);
+  const [catSheetOpen, setCatSheetOpen] = useState(false);
+  const [suggestion, setSuggestion] = useState<{ cat: string; compte?: string } | null>(null);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  // Ref (pas de state) : lue en temps réel dans le callback async de la suggestion, sans le
+  // redéclencher à chaque sélection manuelle de compte.
+  const compteTouchedRef = useRef(false);
 
   useEffect(() => {
     if (!visible) return;
+    fetchCategories()
+      .then(setCategories)
+      .catch(() => {});
+    compteTouchedRef.current = false;
     if (editing) {
       setType(normalizeType(editing.type));
       setAmount(String(Math.abs(editing.montant)));
@@ -94,8 +105,53 @@ export default function OperationSheet({ visible, onClose, onSaved, onUnauthoriz
     setError(null);
   }, [visible, editing, activeMonthMm, accounts, initialType]);
 
-  const categories = type === "revenu" ? CATEGORIES_REVENU : CATEGORIES_DEPENSE;
+  const catType = type === "revenu" ? "revenu" : "dépense";
+  const catList = categories ? categories[catType] : [];
   const isVir = type === "virement";
+
+  // Suggestion de Tokpa (catégorie + compte) à partir du libellé tapé — se tait dès qu'une catégorie
+  // est déjà choisie (manuellement ou via la suggestion elle-même), pour ne jamais interrompre
+  // une saisie déjà faite.
+  useEffect(() => {
+    if (editing || isVir) return;
+    const trimmed = lib.trim();
+    if (trimmed.length < 2 || cat) {
+      setSuggestion(null);
+      setSuggestLoading(false);
+      return;
+    }
+    setSuggestLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch("/api/operations/suggest", { method: "POST", body: JSON.stringify({ type: catType, lib: trimmed }) });
+        if (!res.ok) return;
+        const data: { cat: string | null; compte: string | null } = await res.json();
+        // Si l'utilisateur a déjà choisi son compte à la main, on ne le propose plus dans la
+        // suggestion — inutile de lui refourguer un compte qu'il vient sciemment d'écarter.
+        const suggestCompte = !compteTouchedRef.current && data.compte ? data.compte : undefined;
+        setSuggestion(data.cat ? { cat: data.cat, compte: suggestCompte } : null);
+      } catch {
+        // Une suggestion ratée n'empêche pas la saisie manuelle.
+      } finally {
+        setSuggestLoading(false);
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [lib, catType, editing, isVir, cat]);
+
+  function applySuggestion() {
+    if (!suggestion) return;
+    setCat(suggestion.cat);
+    if (suggestion.compte) setCompte(suggestion.compte);
+    setSuggestion(null);
+  }
+
+  function selectCompte(nom: string) {
+    setCompte(nom);
+    compteTouchedRef.current = true;
+    // Retire le compte d'une suggestion déjà affichée (la catégorie reste proposable).
+    setSuggestion((s) => (s?.compte ? { cat: s.cat } : s));
+  }
 
   async function handleSave() {
     setError(null);
@@ -177,6 +233,7 @@ export default function OperationSheet({ visible, onClose, onSaved, onUnauthoriz
   }
 
   return (
+    <>
     <Sheet visible={visible} onClose={onClose} title={editing ? "Modifier l'opération" : isVir ? "Nouveau virement" : type === "revenu" ? "Nouveau revenu" : "Nouvelle dépense"}>
       <ChipScroller>
         {(["dépense", "revenu", "virement"] as OpType[]).map((t) => (
@@ -202,10 +259,29 @@ export default function OperationSheet({ visible, onClose, onSaved, onUnauthoriz
         </View>
       </View>
 
+      {!editing && !isVir && !cat && (suggestion || suggestLoading) ? (
+        <View style={styles.aiBox}>
+          <View style={styles.aiIcon}>
+            <Feather name="cpu" size={14} color={colors.green} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.fraisTitle}>Tokpa suggère</Text>
+            <Text style={styles.fraisSub}>{suggestion ? (suggestion.compte ? `${suggestion.cat} · ${suggestion.compte}` : suggestion.cat) : "Analyse du libellé…"}</Text>
+          </View>
+          {suggestion ? (
+            <Pressable style={styles.aiApply} onPress={applySuggestion}>
+              <Text style={styles.aiApplyText}>Appliquer</Text>
+            </Pressable>
+          ) : (
+            <ActivityIndicator size="small" color={colors.green} />
+          )}
+        </View>
+      ) : null}
+
       <Text style={styles.label}>Compte {isVir ? "source" : ""}</Text>
       <ChipScroller>
         {accounts.map((a) => (
-          <Chip key={a.nom} label={a.nom} active={compte === a.nom} onPress={() => setCompte(a.nom)} accent={colors.orange} />
+          <Chip key={a.nom} label={a.nom} active={compte === a.nom} onPress={() => selectCompte(a.nom)} accent={colors.orange} />
         ))}
       </ChipScroller>
 
@@ -221,7 +297,25 @@ export default function OperationSheet({ visible, onClose, onSaved, onUnauthoriz
           </ChipScroller>
         </>
       ) : (
-        <SelectField fieldLabel="Catégorie" value={cat} options={categories} onSelect={setCat} placeholder="Choisir une catégorie…" />
+        <>
+          <Text style={styles.label}>Catégorie</Text>
+          <ChipScroller>
+            {catList.map((c) => {
+              const tokens = categoryColorTokens(colors, c.color);
+              return (
+                <Chip
+                  key={c.label}
+                  label={c.label}
+                  icon={c.icon as keyof typeof Feather.glyphMap}
+                  active={cat === c.label}
+                  onPress={() => setCat(c.label)}
+                  accent={tokens.c}
+                />
+              );
+            })}
+            <Chip label="Nouvelle…" icon="plus" onPress={() => setCatSheetOpen(true)} accent={colors.acier} />
+          </ChipScroller>
+        </>
       )}
 
       {!editing ? (
@@ -267,7 +361,22 @@ export default function OperationSheet({ visible, onClose, onSaved, onUnauthoriz
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Enregistrer</Text>}
         </Pressable>
       </View>
-    </Sheet>
+      </Sheet>
+
+      <CategorySheet
+        visible={catSheetOpen}
+        onClose={() => setCatSheetOpen(false)}
+        onSaved={() => {
+          setCatSheetOpen(false);
+          fetchCategories()
+            .then(setCategories)
+            .catch(() => {});
+        }}
+        onUnauthorized={onUnauthorized}
+        type={catType}
+        editing={null}
+      />
+    </>
   );
 }
 
@@ -300,6 +409,20 @@ function createStyles(colors: ThemeColors) {
     gap: 12,
   },
   fraisIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.fillSoft, alignItems: "center", justifyContent: "center" },
+  aiBox: {
+    backgroundColor: colors.greenBg,
+    borderWidth: 1,
+    borderColor: colors.green + "33",
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  aiIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.paper, alignItems: "center", justifyContent: "center" },
+  aiApply: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.green },
+  aiApplyText: { fontFamily: fonts.sansSemiBold, fontSize: 12.5, color: "#fff" },
   fraisTitle: { fontFamily: fonts.sansSemiBold, fontSize: 13, color: colors.ink },
   fraisSub: { fontFamily: fonts.sans, fontSize: 11, color: colors.muted2, marginTop: 2 },
   fraisInput: { width: 100, marginBottom: 0 },

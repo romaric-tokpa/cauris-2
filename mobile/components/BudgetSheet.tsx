@@ -1,11 +1,12 @@
 import { Feather } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import CategorySheet from "./CategorySheet";
 import Chip from "./Chip";
 import { AmountField, ChipScroller } from "./FormField";
 import Sheet from "./Sheet";
 import { apiFetch, UnauthorizedError } from "../lib/api";
-import { CATEGORIES_DEPENSE } from "../lib/categories";
+import { categoryColorTokens, fetchCategories, type CategoryDef } from "../lib/categories";
 import { useColors } from "../lib/prefs";
 import { fonts, type ThemeColors } from "../lib/theme";
 
@@ -16,18 +17,27 @@ type Props = { visible: boolean; onClose: () => void; onSaved: () => void; onUna
 export default function BudgetSheet({ visible, onClose, onSaved, onUnauthorized, editing }: Props) {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [cat, setCat] = useState(CATEGORIES_DEPENSE[0]);
+  const [categories, setCategories] = useState<CategoryDef[]>([]);
+  const [catSheetOpen, setCatSheetOpen] = useState(false);
+  const [cat, setCat] = useState("");
   const [amount, setAmount] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
-      setCat(editing?.cat || CATEGORIES_DEPENSE[0]);
+      fetchCategories()
+        .then((data) => setCategories(data["dépense"]))
+        .catch(() => {});
+      setCat(editing?.cat || "");
       setAmount(editing ? String(editing.budget) : "");
       setError(null);
     }
   }, [visible, editing]);
+
+  useEffect(() => {
+    if (!editing && !cat && categories.length) setCat(categories[0].label);
+  }, [editing, cat, categories]);
 
   async function handleSave() {
     if (!amount || Number(amount) <= 0) return setError("Renseigne un montant.");
@@ -70,12 +80,24 @@ export default function BudgetSheet({ visible, onClose, onSaved, onUnauthorized,
   }
 
   return (
+    <>
     <Sheet visible={visible} onClose={onClose} title={editing ? "Modifier le budget" : "Nouveau budget"}>
       <Text style={styles.label}>Catégorie</Text>
       <ChipScroller>
-        {CATEGORIES_DEPENSE.map((c) => (
-          <Chip key={c} label={c} active={cat === c} onPress={() => setCat(c)} accent={colors.orange} />
-        ))}
+        {categories.map((c) => {
+          const tokens = categoryColorTokens(colors, c.color);
+          return (
+            <Chip
+              key={c.label}
+              label={c.label}
+              icon={c.icon as keyof typeof Feather.glyphMap}
+              active={cat === c.label}
+              onPress={() => setCat(c.label)}
+              accent={tokens.c}
+            />
+          );
+        })}
+        <Chip label="Nouvelle…" icon="plus" onPress={() => setCatSheetOpen(true)} accent={colors.acier} />
       </ChipScroller>
       <AmountField fieldLabel="Budget mensuel" value={amount} onChangeText={setAmount} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -89,7 +111,22 @@ export default function BudgetSheet({ visible, onClose, onSaved, onUnauthorized,
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Enregistrer</Text>}
         </Pressable>
       </View>
-    </Sheet>
+      </Sheet>
+
+      <CategorySheet
+        visible={catSheetOpen}
+        onClose={() => setCatSheetOpen(false)}
+        onSaved={() => {
+          setCatSheetOpen(false);
+          fetchCategories()
+            .then((data) => setCategories(data["dépense"]))
+            .catch(() => {});
+        }}
+        onUnauthorized={onUnauthorized}
+        type="dépense"
+        editing={null}
+      />
+    </>
   );
 }
 

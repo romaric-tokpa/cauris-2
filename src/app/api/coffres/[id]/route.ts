@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bucketKey } from "@/lib/cycle";
-import { deleteCoffre, renameCoffreDisplay, updateCoffreObjectif } from "@/lib/coffres";
+import { deleteCoffre, renameCoffreDisplay, updateCoffreBloque, updateCoffreObjectif } from "@/lib/coffres";
 import { getAllState, getSeed, putState } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { checkAndPushNewNotifications } from "@/lib/notifications";
@@ -27,7 +27,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const { id } = await ctx.params;
-  let body: { objectif?: unknown; displayName?: unknown };
+  let body: { objectif?: unknown; displayName?: unknown; bloque?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -47,6 +47,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   if (typeof body.displayName === "string" && body.displayName.trim()) {
     const result = renameCoffreDisplay(seed, state, id, body.displayName);
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+    updatedAt = await putState(session.userId, bucketKey(result.cycleId), JSON.stringify(result.updatedBucket));
+    state = { ...state, [bucketKey(result.cycleId)]: result.updatedBucket };
+  }
+
+  if (typeof body.bloque === "boolean") {
+    const result = updateCoffreBloque(seed, state, id, body.bloque);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
     updatedAt = await putState(session.userId, bucketKey(result.cycleId), JSON.stringify(result.updatedBucket));
     state = { ...state, [bucketKey(result.cycleId)]: result.updatedBucket };

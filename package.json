@@ -10,11 +10,14 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@ai-sdk/mistral": "^4.0.32",
     "@libsql/client": "^0.14.0",
+    "ai": "^7.0.77",
     "next": "^15.5.20",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

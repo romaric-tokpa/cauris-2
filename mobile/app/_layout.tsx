@@ -74,7 +74,9 @@ function RootNavigator() {
           <Stack.Screen name="pret" />
           <Stack.Screen name="fleetos" />
           <Stack.Screen name="recrutements" />
+          <Stack.Screen name="chat" />
           <Stack.Screen name="sauvegardes" />
+          <Stack.Screen name="categories" />
           <Stack.Screen name="reglages" />
           <Stack.Screen name="analyse" />
         </Stack.Protected>
