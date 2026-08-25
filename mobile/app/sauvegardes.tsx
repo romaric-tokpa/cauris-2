@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import OverlayScreen from "../components/OverlayScreen";
+import Reveal from "../components/Reveal";
 import Tap from "../components/Tap";
 import { apiFetch, UnauthorizedError } from "../lib/api";
 import { useAuth } from "../lib/AuthContext";
@@ -11,17 +12,22 @@ import { fonts, type ThemeColors } from "../lib/theme";
 
 type BackupMeta = { id: number; created_at: number; kind: string; bytes: number; cycles: number; recrutements: number };
 
-const KIND_LABEL: Record<string, string> = { auto: "Automatique", manuel: "Manuelle", "pré-restauration": "Pré-restauration" };
-function kindStyleFor(colors: ThemeColors): Record<string, { bg: string; c: string; icon: keyof typeof Feather.glyphMap }> {
-  return {
-    auto: { bg: colors.greenBg, c: colors.green, icon: "refresh-cw" },
-    manuel: { bg: colors.blueBg, c: colors.blue, icon: "download" },
-    "pré-restauration": { bg: colors.amberBg, c: colors.amber, icon: "clock" },
-  };
-}
-/** Filet pour les anciens `kind` ponctuels (ex. sauvegardes prises avant une migration ad hoc, absentes des trois catégories ci-dessus). */
-function defaultKindStyle(colors: ThemeColors): { bg: string; c: string; icon: keyof typeof Feather.glyphMap } {
-  return { bg: colors.fillSoft, c: colors.acier, icon: "archive" };
+const PRE_KIND_LABEL: Record<string, string> = { restauration: "avant restauration", brvm: "avant maj BRVM", pricehist: "avant historique des cours" };
+
+/**
+ * Style + libellé d'un genre de sauvegarde. `pré-*` regroupe tous les instantanés de sécurité pris
+ * avant une opération qui écrase des données (restauration, mise à jour BRVM, historique des cours,
+ * et tout futur cas similaire) — reconnus par préfixe plutôt que listés un par un, pour ne jamais
+ * retomber sur le générique dès qu'un nouveau `pré-X` apparaît côté serveur.
+ */
+function kindDisplay(kind: string, colors: ThemeColors): { label: string; bg: string; c: string; icon: keyof typeof Feather.glyphMap } {
+  if (kind === "auto") return { label: "Automatique", bg: colors.greenBg, c: colors.green, icon: "refresh-cw" };
+  if (kind === "manuel") return { label: "Manuelle", bg: colors.blueBg, c: colors.blue, icon: "download" };
+  if (kind.startsWith("pré-")) {
+    const suffix = kind.slice(4);
+    return { label: `Sécurité · ${PRE_KIND_LABEL[suffix] ?? suffix}`, bg: colors.amberBg, c: colors.amber, icon: "shield" };
+  }
+  return { label: kind, bg: colors.fillSoft, c: colors.acier, icon: "archive" };
 }
 
 function timeAgo(ts: number): string {
@@ -32,21 +38,28 @@ function timeAgo(ts: number): string {
   return `il y a ${Math.round(diffH / 24)} j`;
 }
 
+function freshnessColor(ts: number, colors: ThemeColors): string {
+  const diffH = (Date.now() - ts) / 3600000;
+  if (diffH < 24) return colors.green;
+  if (diffH < 24 * 7) return colors.amber;
+  return colors.red;
+}
+
 function formatDate(ts: number): string {
   const d = new Date(ts);
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function formatBytes(n: number): string {
-  return n > 1024 ? `${(n / 1024).toFixed(1)} Ko` : `${n} o`;
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} Mo`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} Ko`;
+  return `${n} o`;
 }
 
 export default function SauvegardesScreen() {
   const { logout } = useAuth();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const KIND_STYLE = useMemo(() => kindStyleFor(colors), [colors]);
-  const FALLBACK_STYLE = useMemo(() => defaultKindStyle(colors), [colors]);
   const [backups, setBackups] = useState<BackupMeta[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -178,95 +191,105 @@ export default function SauvegardesScreen() {
   return (
     <OverlayScreen title="Sauvegardes">
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.googleCard}>
-          <View style={[styles.rowIcon, { backgroundColor: colors.blueBg }]}>
-            <Feather name="cloud" size={18} color={colors.blue} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Google Drive</Text>
-            <Text style={styles.rowMeta} numberOfLines={1}>
-              {googleStatus?.connected ? `Connecté · ${googleStatus.email}` : "Non connecté — pas de copie externe"}
-            </Text>
-          </View>
-          <Tap
-            style={googleStatus?.connected ? styles.googleDisconnectBtn : styles.googleConnectBtn}
-            onPress={googleStatus?.connected ? confirmDisconnectGoogle : handleConnectGoogle}
-            disabled={googleBusy || googleStatus === null}
-          >
-            {googleBusy ? (
-              <ActivityIndicator size="small" color={googleStatus?.connected ? colors.red : "#fff"} />
-            ) : (
-              <Text style={googleStatus?.connected ? styles.googleDisconnectText : styles.googleConnectText}>
-                {googleStatus?.connected ? "Déconnecter" : "Connecter"}
+        <Reveal>
+          <View style={styles.googleCard}>
+            <View style={[styles.rowIcon, { backgroundColor: colors.blueBg }]}>
+              <Feather name="cloud" size={18} color={colors.blue} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Google Drive</Text>
+              <Text style={styles.rowMeta} numberOfLines={1}>
+                {googleStatus?.connected ? `Connecté · ${googleStatus.email}` : "Non connecté — pas de copie externe"}
               </Text>
+            </View>
+            <Tap
+              style={googleStatus?.connected ? styles.googleDisconnectBtn : styles.googleConnectBtn}
+              onPress={googleStatus?.connected ? confirmDisconnectGoogle : handleConnectGoogle}
+              disabled={googleBusy || googleStatus === null}
+            >
+              {googleBusy ? (
+                <ActivityIndicator size="small" color={googleStatus?.connected ? colors.red : "#fff"} />
+              ) : (
+                <Text style={googleStatus?.connected ? styles.googleDisconnectText : styles.googleConnectText}>
+                  {googleStatus?.connected ? "Déconnecter" : "Connecter"}
+                </Text>
+              )}
+            </Tap>
+          </View>
+        </Reveal>
+
+        <Reveal delay={70}>
+          <View style={styles.statsRow}>
+            <View style={styles.stat}>
+              <View style={styles.statHead}>
+                <Text style={styles.statLabel}>Sauvegardes</Text>
+                <Feather name="archive" size={12} color={colors.muted2} />
+              </View>
+              <Text style={styles.statVal}>{backups.length}</Text>
+            </View>
+            <View style={styles.stat}>
+              <View style={styles.statHead}>
+                <Text style={styles.statLabel}>Dernière</Text>
+                <Feather name="clock" size={12} color={colors.muted2} />
+              </View>
+              <Text style={[styles.statVal, backups[0] && { color: freshnessColor(backups[0].created_at, colors) }]}>
+                {backups[0] ? timeAgo(backups[0].created_at) : "—"}
+              </Text>
+            </View>
+            <View style={styles.stat}>
+              <View style={styles.statHead}>
+                <Text style={styles.statLabel}>Espace</Text>
+                <Feather name="hard-drive" size={12} color={colors.muted2} />
+              </View>
+              <Text style={styles.statVal}>{formatBytes(totalBytes)}</Text>
+            </View>
+          </View>
+        </Reveal>
+
+        <Reveal delay={130}>
+          <Tap style={styles.backupBtn} onPress={handleBackupNow} disabled={saving}>
+            {saving ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Feather name="save" size={16} color="#fff" />
+                <Text style={styles.backupBtnText}>Sauvegarder maintenant</Text>
+              </>
             )}
           </Tap>
-        </View>
+        </Reveal>
 
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <View style={styles.statHead}>
-              <Text style={styles.statLabel}>Sauvegardes</Text>
-              <Feather name="archive" size={12} color={colors.muted2} />
+        <Reveal delay={190}>
+          {backups.length === 0 ? (
+            <View style={styles.emptyWrap}>
+              <Feather name="archive" size={26} color={colors.muted2} />
+              <Text style={styles.empty}>Aucune sauvegarde pour l&apos;instant.</Text>
             </View>
-            <Text style={styles.statVal}>{backups.length}</Text>
-          </View>
-          <View style={styles.stat}>
-            <View style={styles.statHead}>
-              <Text style={styles.statLabel}>Dernière</Text>
-              <Feather name="clock" size={12} color={colors.muted2} />
-            </View>
-            <Text style={styles.statVal}>{backups[0] ? timeAgo(backups[0].created_at) : "—"}</Text>
-          </View>
-          <View style={styles.stat}>
-            <View style={styles.statHead}>
-              <Text style={styles.statLabel}>Espace</Text>
-              <Feather name="hard-drive" size={12} color={colors.muted2} />
-            </View>
-            <Text style={styles.statVal}>{formatBytes(totalBytes)}</Text>
-          </View>
-        </View>
-
-        <Tap style={styles.backupBtn} onPress={handleBackupNow} disabled={saving}>
-          {saving ? (
-            <ActivityIndicator color="#fff" />
           ) : (
-            <>
-              <Feather name="save" size={16} color="#fff" />
-              <Text style={styles.backupBtnText}>Sauvegarder maintenant</Text>
-            </>
+            <View style={styles.card}>
+              {backups.map((b) => {
+                const kd = kindDisplay(b.kind, colors);
+                return (
+                  <View key={b.id} style={styles.row}>
+                    <View style={[styles.rowIcon, { backgroundColor: kd.bg }]}>
+                      <Feather name={kd.icon} size={16} color={kd.c} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>{kd.label}</Text>
+                      <Text style={styles.rowMeta}>
+                        {formatDate(b.created_at)} · {formatBytes(b.bytes)} · {b.cycles} cycle{b.cycles > 1 ? "s" : ""}
+                        {b.recrutements > 0 ? ` · ${b.recrutements} recrutement${b.recrutements > 1 ? "s" : ""}` : ""}
+                      </Text>
+                    </View>
+                    <Tap style={styles.restoreBtn} onPress={() => confirmRestore(b)} disabled={restoringId === b.id}>
+                      {restoringId === b.id ? <ActivityIndicator size="small" color={colors.orange} /> : <Text style={styles.restoreBtnText}>Restaurer</Text>}
+                    </Tap>
+                  </View>
+                );
+              })}
+            </View>
           )}
-        </Tap>
-
-        {backups.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <Feather name="archive" size={26} color={colors.muted2} />
-            <Text style={styles.empty}>Aucune sauvegarde pour l&apos;instant.</Text>
-          </View>
-        ) : (
-          <View style={styles.card}>
-            {backups.map((b) => {
-              const st = KIND_STYLE[b.kind] ?? FALLBACK_STYLE;
-              return (
-                <View key={b.id} style={styles.row}>
-                  <View style={[styles.rowIcon, { backgroundColor: st.bg }]}>
-                    <Feather name={st.icon} size={16} color={st.c} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{KIND_LABEL[b.kind] ?? b.kind}</Text>
-                    <Text style={styles.rowMeta}>
-                      {formatDate(b.created_at)} · {formatBytes(b.bytes)} · {b.cycles} cycle{b.cycles > 1 ? "s" : ""}
-                      {b.recrutements > 0 ? ` · ${b.recrutements} recrutement${b.recrutements > 1 ? "s" : ""}` : ""}
-                    </Text>
-                  </View>
-                  <Tap style={styles.restoreBtn} onPress={() => confirmRestore(b)} disabled={restoringId === b.id}>
-                    {restoringId === b.id ? <ActivityIndicator size="small" color={colors.orange} /> : <Text style={styles.restoreBtnText}>Restaurer</Text>}
-                  </Tap>
-                </View>
-              );
-            })}
-          </View>
-        )}
+        </Reveal>
       </ScrollView>
     </OverlayScreen>
   );

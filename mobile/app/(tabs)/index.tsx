@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import ClotureSheet from "../../components/ClotureSheet";
 import OperationSheet from "../../components/OperationSheet";
 import ScreenFade from "../../components/ScreenFade";
+import Reveal from "../../components/Reveal";
 import MultiSegmentedBar from "../../components/MultiSegmentedBar";
 import RingProgress from "../../components/RingProgress";
 import SegmentedBar from "../../components/SegmentedBar";
@@ -167,62 +168,66 @@ export default function AccueilScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.anthracite} />}
       >
-        <View style={styles.headerRow}>
-          <View style={styles.identity}>
-            <View style={styles.avatar}>
-              {photo ? <Image source={{ uri: photo }} style={styles.avatarImg} /> : <Text style={styles.avatarText}>RT</Text>}
-            </View>
-            <View>
-              <Text style={styles.greeting}>{greetingFor()}</Text>
-              <Text style={styles.name}>Romaric</Text>
-            </View>
-          </View>
-          <View style={styles.headerActions}>
-            <Tap style={styles.cyclePill} onPress={() => setClotureOpen(true)}>
-              <RingProgress pct={cycleProgress.pct} color={colors.blue} size={40} />
-              <View>
-                <Text style={styles.cycleLabel}>{dashboard.monthLabel}</Text>
-                <Text style={styles.cycleMeta}>
-                  {cycleProgress.elapsedDays}/{cycleProgress.daysInMonth}j
-                </Text>
+        <Reveal>
+          <View style={styles.headerRow}>
+            <View style={styles.identity}>
+              <View style={styles.avatar}>
+                {photo ? <Image source={{ uri: photo }} style={styles.avatarImg} /> : <Text style={styles.avatarText}>RT</Text>}
               </View>
-            </Tap>
+              <View>
+                <Text style={styles.greeting}>{greetingFor()}</Text>
+                <Text style={styles.name}>Romaric</Text>
+              </View>
+            </View>
+            <View style={styles.headerActions}>
+              <Tap style={styles.cyclePill} onPress={() => setClotureOpen(true)}>
+                <RingProgress pct={cycleProgress.pct} color={colors.blue} size={40} />
+                <View>
+                  <Text style={styles.cycleLabel}>{dashboard.monthLabel}</Text>
+                  <Text style={styles.cycleMeta}>
+                    {cycleProgress.elapsedDays}/{cycleProgress.daysInMonth}j
+                  </Text>
+                </View>
+              </Tap>
+            </View>
           </View>
-        </View>
+        </Reveal>
 
         <OfflineBanner />
 
-        <View style={styles.balanceCard}>
-          <Tap style={styles.balanceToggle} onPress={toggleHideAmounts}>
-            <Text style={styles.balanceLabel}>Comptes disponibles</Text>
-            <Feather name={hideAmounts ? "eye-off" : "eye"} size={15} color={colors.muted} />
-          </Tap>
-          <Text style={styles.balanceValue}>
-            {maskAmount(fmt(displayBalance), hideAmounts)} <Text style={styles.balanceUnit}>{currencySymbol()}</Text>
-          </Text>
+        <Reveal delay={70}>
+          <View style={styles.balanceCard}>
+            <Tap style={styles.balanceToggle} onPress={toggleHideAmounts}>
+              <Text style={styles.balanceLabel}>Comptes disponibles</Text>
+              <Feather name={hideAmounts ? "eye-off" : "eye"} size={15} color={colors.muted} />
+            </Tap>
+            <Text style={styles.balanceValue}>
+              {maskAmount(fmt(displayBalance), hideAmounts)} <Text style={styles.balanceUnit}>{currencySymbol()}</Text>
+            </Text>
 
-          {dispoAccounts.length ? (
-            <View style={styles.compositionWrap}>
-              <View style={styles.balanceDivider} />
-              <MultiSegmentedBar parts={dispoAccounts.map((a, i) => ({ value: a.solde, color: coffreColors[i % coffreColors.length] }))} />
-              <View style={styles.compositionList}>
-                {dispoAccounts.map((a, i) => (
-                  <View key={a.nom} style={styles.compositionRow}>
-                    <View style={styles.compositionLeft}>
-                      <View style={[styles.compositionDot, { backgroundColor: coffreColors[i % coffreColors.length] }]} />
-                      <Text style={styles.compositionNom} numberOfLines={1}>
-                        {a.nom}
-                      </Text>
+            {dispoAccounts.length ? (
+              <View style={styles.compositionWrap}>
+                <View style={styles.balanceDivider} />
+                <MultiSegmentedBar parts={dispoAccounts.map((a, i) => ({ value: a.solde, color: coffreColors[i % coffreColors.length] }))} />
+                <View style={styles.compositionList}>
+                  {dispoAccounts.map((a, i) => (
+                    <View key={a.nom} style={styles.compositionRow}>
+                      <View style={styles.compositionLeft}>
+                        <View style={[styles.compositionDot, { backgroundColor: coffreColors[i % coffreColors.length] }]} />
+                        <Text style={styles.compositionNom} numberOfLines={1}>
+                          {a.nom}
+                        </Text>
+                      </View>
+                      <Text style={styles.compositionVal}>{maskAmount(fmt(a.solde), hideAmounts)}</Text>
                     </View>
-                    <Text style={styles.compositionVal}>{maskAmount(fmt(a.solde), hideAmounts)}</Text>
-                  </View>
-                ))}
+                  ))}
+                </View>
               </View>
-            </View>
-          ) : null}
-        </View>
+            ) : null}
+          </View>
+        </Reveal>
 
-        <View>
+        <Reveal delay={140}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleRow}>
               <View style={[styles.sectionIcon, { backgroundColor: colors.orangeBg }]}>
@@ -235,7 +240,15 @@ export default function AccueilScreen() {
             </Tap>
           </View>
           {coffres.coffres.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.coffresScroll} contentContainerStyle={styles.coffresContent}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.coffresScroll}
+              contentContainerStyle={styles.coffresContent}
+              snapToInterval={222}
+              decelerationRate="fast"
+              snapToAlignment="start"
+            >
               {coffres.coffres.map((c, i) => (
                 <Tap key={c.nom} style={styles.coffreCard} onPress={() => router.push("/coffres")}>
                   <View style={styles.coffreCardHead}>
@@ -269,9 +282,9 @@ export default function AccueilScreen() {
               <Feather name="chevron-right" size={18} color={colors.muted2} />
             </Tap>
           )}
-        </View>
+        </Reveal>
 
-        <View>
+        <Reveal delay={210}>
           <View style={[styles.sectionTitleRow, { marginBottom: 12 }]}>
             <View style={[styles.sectionIcon, { backgroundColor: colors.blueBg }]}>
               <Feather name="zap" size={12} color={colors.blue} />
@@ -288,7 +301,7 @@ export default function AccueilScreen() {
               </Tap>
             ))}
           </View>
-        </View>
+        </Reveal>
       </ScrollView>
       </ScreenFade>
 

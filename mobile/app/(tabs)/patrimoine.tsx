@@ -17,8 +17,10 @@ import { fonts, type ThemeColors } from "../../lib/theme";
 import { useCountUp } from "../../lib/useCountUp";
 
 type DashboardResponse = {
+  asOfLabel: string;
   kpis: { patrimoine: number; disponible: number; coffres: number; bloque: number; placement: number };
   accountGroups: { title: string; subtotal: number; pctOfPatrimoine: number; accounts: { nom: string; solde: number; note?: string }[] }[];
+  coherence: { ok: boolean; checks: { ok: boolean; label: string }[] };
 };
 
 type RepartIcon = keyof typeof Feather.glyphMap;
@@ -116,7 +118,12 @@ export default function PatrimoineScreen() {
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScreenFade>
       <View style={styles.header}>
-        <Text style={styles.title}>Patrimoine</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.title}>Patrimoine</Text>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {data.asOfLabel}
+          </Text>
+        </View>
         <Tap style={styles.addBtn} onPress={() => setSheetOpen(true)}>
           <Feather name="plus" size={14} color="#fff" />
           <Text style={styles.addBtnText}>Compte</Text>
@@ -136,6 +143,30 @@ export default function PatrimoineScreen() {
           </Text>
           <MultiSegmentedBar parts={parts.map((p) => ({ value: p.val, color: p.color }))} />
         </View>
+
+        {data.coherence.ok ? (
+          <View style={styles.coherenceOk}>
+            <Feather name="check-circle" size={13} color={colors.green} />
+            <Text style={styles.coherenceOkText}>Données cohérentes — comptes et coffres alignés</Text>
+          </View>
+        ) : (
+          <View style={styles.coherenceWarn}>
+            <View style={styles.coherenceHead}>
+              <Feather name="alert-triangle" size={15} color={colors.amber} />
+              <Text style={styles.coherenceTitle}>Vérifications à faire</Text>
+            </View>
+            <View style={{ gap: 6, marginTop: 8 }}>
+              {data.coherence.checks
+                .filter((c) => !c.ok)
+                .map((c, i) => (
+                  <View key={i} style={styles.coherenceRow}>
+                    <Feather name="x-circle" size={12} color={colors.red} />
+                    <Text style={styles.coherenceRowText}>{c.label}</Text>
+                  </View>
+                ))}
+            </View>
+          </View>
+        )}
 
         <View style={styles.repartGrid}>
           {parts.map((p) => (
@@ -162,9 +193,12 @@ export default function PatrimoineScreen() {
                 <Feather name={GROUP_ICON[g.title] ?? "circle"} size={13} color={GROUP_ACCENT[g.title] ?? colors.acier} />
               </View>
               <Text style={styles.acctGroupTitle}>{g.title}</Text>
-              <Text style={styles.acctGroupTotal}>
-                {maskAmount(fmt(g.subtotal), hideAmounts)} {currencySymbol()}
-              </Text>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.acctGroupTotal}>
+                  {maskAmount(fmt(g.subtotal), hideAmounts)} {currencySymbol()}
+                </Text>
+                <Text style={styles.acctGroupPct}>{g.pctOfPatrimoine}%</Text>
+              </View>
             </View>
             {g.accounts.map((a) => (
               <Tap
@@ -204,6 +238,7 @@ function createStyles(colors: ThemeColors) {
   centered: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.screenBg },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10 },
   title: { fontFamily: fonts.sansBold, fontSize: 24, color: colors.ink, letterSpacing: -0.5 },
+  subtitle: { fontFamily: fonts.sans, fontSize: 12.5, color: colors.muted2, marginTop: 2 },
   addBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.anthracite, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999 },
   addBtnText: { fontFamily: fonts.sansSemiBold, fontSize: 13, color: "#fff" },
   content: { paddingHorizontal: 20, paddingBottom: 32, gap: 16 },
@@ -231,7 +266,14 @@ function createStyles(colors: ThemeColors) {
   repartLabel: { flex: 1, fontFamily: fonts.sans, fontSize: 12, color: colors.muted },
   repartPct: { fontFamily: fonts.monoBold, fontSize: 11, color: colors.muted2 },
   repartVal: { fontFamily: fonts.monoBold, fontSize: 16, color: colors.ink },
-  sectionTitle: { fontFamily: fonts.sans, fontSize: 12, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase", color: colors.muted2, marginTop: 4 },
+  coherenceOk: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4 },
+  coherenceOkText: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted },
+  coherenceWarn: { backgroundColor: colors.amberBg, borderWidth: 1, borderColor: colors.hivis, borderRadius: 16, padding: 14 },
+  coherenceHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  coherenceTitle: { fontFamily: fonts.sansSemiBold, fontSize: 13, color: colors.ink },
+  coherenceRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  coherenceRowText: { flex: 1, fontFamily: fonts.sans, fontSize: 12, color: colors.muted },
+  sectionTitle: { fontFamily: fonts.sansSemiBold, fontSize: 11.5, letterSpacing: 0.6, textTransform: "uppercase", color: colors.muted2, marginTop: 4 },
   acctGroup: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 18, overflow: "hidden" },
   acctGroupHead: {
     flexDirection: "row",
@@ -247,6 +289,7 @@ function createStyles(colors: ThemeColors) {
   acctGroupIcon: { width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   acctGroupTitle: { flex: 1, fontFamily: fonts.sansBold, fontSize: 13, color: colors.ink },
   acctGroupTotal: { fontFamily: fonts.monoBold, fontSize: 13, color: colors.muted },
+  acctGroupPct: { fontFamily: fonts.sans, fontSize: 10.5, color: colors.muted2, marginTop: 1 },
   acctRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineSoft },
   acctNom: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 15, color: colors.ink },
   acctSolde: { fontFamily: fonts.monoBold, fontSize: 15, color: colors.ink },

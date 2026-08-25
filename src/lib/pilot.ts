@@ -407,6 +407,82 @@ export function computeAnnualAnalysis(seed: SeedData, state: Record<string, unkn
   };
 }
 
+export type SavingsRatePoint = { key: string; label: string; revenuCumule: number; epargneTotale: number; tauxPct: number };
+export type SavingsRateSeries = {
+  mensuel: SavingsRatePoint[];
+  trimestriel: SavingsRatePoint[];
+  semestriel: SavingsRatePoint[];
+  annuel: SavingsRatePoint[];
+};
+
+type MonthPoint = { id: string; label: string; year: number; mm: string; revenuCumule: number; epargneTotale: number; tauxPct: number };
+
+/**
+ * Taux d'épargne CUMULATIF, mois par mois depuis le tout premier mois suivi : quelle part de
+ * TOUT ce que l'utilisateur a jamais gagné se retrouve, à date, dans ses comptes épargne/bloqué.
+ * Différent de epargneReelTauxPct (PilotMonth) et epargne.tauxPct (AnnualResponse), qui mesurent
+ * eux une CROISSANCE sur une période donnée — celui-ci est un ratio stock/flux cumulé, pas un taux
+ * de variation. epargneTotale répond ici à "quelle part de mes soldes actuels de comptes est de
+ * l'épargne", cumulée exactement comme accountsSnapshotForMonth()/balanceOpsForMonth() partout
+ * ailleurs (voir reconcileOpeningBalances()) — jamais de double comptage de l'archive/seed.
+ */
+function buildMonthlyPoints(seed: SeedData, state: Record<string, unknown>): MonthPoint[] {
+  const cycles = parseState<Cycles>(state, "cycles", defaultCycles());
+  const sorted = [...cycles.months].sort((a, b) => (a.id < b.id ? -1 : 1));
+
+  let revenuCumule = 0;
+  return sorted.map((meta) => {
+    const ops = resolvedOpsForMonth(seed, state, meta);
+    const revenu = ops.filter((o) => o.type === "revenu" || o.type === "dividende").reduce((s, o) => s + Math.abs(o.montant), 0);
+    revenuCumule += revenu;
+
+    const baseAccounts = accountsSnapshotForMonth(seed, cycles, meta);
+    const epargneTotale = round(savingsTotal(applyOpsDeltas(baseAccounts, balanceOpsForMonth(seed, state, meta))));
+
+    return {
+      id: meta.id,
+      label: meta.label,
+      year: meta.year,
+      mm: meta.mm,
+      revenuCumule: round(revenuCumule),
+      epargneTotale,
+      tauxPct: revenuCumule > 0 ? Math.round((epargneTotale / revenuCumule) * 1000) / 10 : 0,
+    };
+  });
+}
+
+/** Regroupe les points mensuels par clé de période, en gardant le DERNIER mois de chaque groupe (déjà cumulatif, donc représentatif de toute la période écoulée jusque-là). */
+function groupMonthlyPoints(points: MonthPoint[], keyFn: (p: MonthPoint) => string, labelFn: (p: MonthPoint) => string): SavingsRatePoint[] {
+  const map = new Map<string, MonthPoint>();
+  points.forEach((p) => map.set(keyFn(p), p));
+  return Array.from(map.entries()).map(([key, p]) => ({ key, label: labelFn(p), revenuCumule: p.revenuCumule, epargneTotale: p.epargneTotale, tauxPct: p.tauxPct }));
+}
+
+export function computeSavingsRateSeries(seed: SeedData, state: Record<string, unknown>): SavingsRateSeries {
+  const points = buildMonthlyPoints(seed, state);
+  const trimestreOf = (p: MonthPoint) => Math.floor((Number(p.mm) - 1) / 3) + 1;
+  const semestreOf = (p: MonthPoint) => (Number(p.mm) <= 6 ? 1 : 2);
+
+  return {
+    mensuel: points.map((p) => ({ key: p.id, label: p.label, revenuCumule: p.revenuCumule, epargneTotale: p.epargneTotale, tauxPct: p.tauxPct })),
+    trimestriel: groupMonthlyPoints(
+      points,
+      (p) => `${p.year}-T${trimestreOf(p)}`,
+      (p) => `T${trimestreOf(p)} ${p.year}`,
+    ),
+    semestriel: groupMonthlyPoints(
+      points,
+      (p) => `${p.year}-S${semestreOf(p)}`,
+      (p) => `S${semestreOf(p)} ${p.year}`,
+    ),
+    annuel: groupMonthlyPoints(
+      points,
+      (p) => `${p.year}`,
+      (p) => `${p.year}`,
+    ),
+  };
+}
+
 export type ReconcileResult = { ok: true; changedMonths: string[]; cycles: Cycles };
 
 /**

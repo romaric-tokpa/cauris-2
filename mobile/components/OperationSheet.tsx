@@ -339,7 +339,7 @@ export default function OperationSheet({ visible, onClose, onSaved, onUnauthoriz
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.fraisTitle}>Dette à rembourser</Text>
-              <Text style={styles.fraisSub}>L'argent vient d'un coffre — à suivre dans Coffres</Text>
+              <Text style={styles.fraisSub}>Un prêt à toi-même — une fois remboursée dans Coffres, l'argent revient sur ce compte</Text>
             </View>
             <Switch value={asDette} onValueChange={setAsDette} />
           </View>

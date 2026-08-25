@@ -34,6 +34,8 @@ export type Operation = {
   _t?: string;
   _xlink?: string;
   _pretNo?: number;
+  /** Lien vers l'id d'une UserDette (cycle.ts) : marque la vraie opération de remboursement générée quand la dette est cochée payée — voir setDettePaid() dans coffres.ts. */
+  _detteRepay?: string;
 };
 export type CycleMonth = {
   id: string;

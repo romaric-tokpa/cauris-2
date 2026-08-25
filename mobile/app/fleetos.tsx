@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import OverlayScreen from "../components/OverlayScreen";
 import RingProgress from "../components/RingProgress";
+import Tap from "../components/Tap";
 import { apiFetch, UnauthorizedError } from "../lib/api";
 import { useAuth } from "../lib/AuthContext";
 import { currencySymbol } from "../lib/currency";
@@ -29,12 +30,16 @@ type FleetosResponse = {
   plan: FleetosRow[];
 };
 
+const PLAN_WINDOW_BEFORE = 2;
+const PLAN_WINDOW_AFTER = 3;
+
 export default function FleetosScreen() {
   const { logout } = useAuth();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [data, setData] = useState<FleetosResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [planExpanded, setPlanExpanded] = useState(false);
   const displayVivant = useCountUp(data?.summary.vivant ?? 0);
 
   const load = useCallback(async () => {
@@ -70,6 +75,10 @@ export default function FleetosScreen() {
   const { info, summary, plan } = data;
   const enAvance = summary.ecart >= 0;
   const objPct = Math.max(0, Math.min(100, (summary.vivant / info.prixVehicule) * 100));
+  const nextVehNum = summary.nextAchat?.vehFin ?? summary.cur.vehFin + 1;
+  const windowStart = Math.max(0, summary.n - 1 - PLAN_WINDOW_BEFORE);
+  const windowEnd = Math.min(plan.length, summary.n + PLAN_WINDOW_AFTER);
+  const visiblePlan = planExpanded ? plan : plan.slice(windowStart, windowEnd);
 
   return (
     <OverlayScreen title="FleetOS">
@@ -117,7 +126,7 @@ export default function FleetosScreen() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>
-            Vers le 1er véhicule ({fmt(info.prixVehicule)} {currencySymbol()})
+            {summary.nextAchat ? `Vers le véhicule n°${nextVehNum}` : "Flotte complète"} ({fmt(info.prixVehicule)} {currencySymbol()})
           </Text>
           <View style={styles.gaugeRow}>
             <RingProgress pct={objPct} color={colors.orange} sub="épargné" size={84} />
@@ -134,15 +143,22 @@ export default function FleetosScreen() {
                   {fmt(Math.max(0, info.prixVehicule - displayVivant))} {currencySymbol()}
                 </Text>
               </View>
+              <View style={styles.gm}>
+                <Text style={styles.gmLabel}>Patrimoine prévu ({summary.cur.label})</Text>
+                <Text style={styles.gmVal}>
+                  {fmt(summary.cur.patrimoine)} {currencySymbol()}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
 
         <Text style={styles.sectionTitle}>Épargne prévue · {plan.length} mois</Text>
         <View style={styles.listCard}>
-          {plan.map((r) => {
+          {visiblePlan.map((r) => {
             const cur = r.n === summary.n;
             const passe = r.n < summary.n;
+            const isAchat = r.achats > 0;
             const statut = passe ? "Passé" : cur ? "En cours" : "À venir";
             const statutColor = passe ? colors.muted2 : cur ? colors.orange : colors.blue;
             const statutIcon = passe ? "check" : cur ? "clock" : "calendar";
@@ -150,8 +166,8 @@ export default function FleetosScreen() {
             const reelColor = r.epargneReelle == null ? colors.muted2 : r.epargneReelle >= r.epargne ? colors.green : colors.red;
             return (
               <View key={r.n} style={[styles.planRow, cur && { backgroundColor: colors.fillSoft }]}>
-                <View style={[styles.planIcon, { backgroundColor: statutBg }]}>
-                  <Feather name={statutIcon} size={13} color={statutColor} />
+                <View style={[styles.planIcon, { backgroundColor: isAchat ? colors.violetBg : statutBg }]}>
+                  <Feather name={isAchat ? "truck" : statutIcon} size={13} color={isAchat ? colors.violet : statutColor} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={styles.planLabelRow}>
@@ -163,10 +179,20 @@ export default function FleetosScreen() {
                         <Text style={styles.planCurPillText}>En cours</Text>
                       </View>
                     ) : null}
+                    {isAchat ? (
+                      <View style={styles.planAchatPill}>
+                        <Text style={styles.planAchatPillText}>Véhicule n°{r.vehFin}</Text>
+                      </View>
+                    ) : null}
                   </View>
                   <Text style={styles.planCumul}>
                     Cumul prévu {fmt(r.epargneCumulPrevue)} {currencySymbol()}
                   </Text>
+                  {r.revenuFlotte > 0 ? (
+                    <Text style={styles.planRevenu}>
+                      + {fmt(r.revenuFlotte)} {currencySymbol()} revenu flotte
+                    </Text>
+                  ) : null}
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={styles.planEpargne}>
@@ -178,6 +204,10 @@ export default function FleetosScreen() {
               </View>
             );
           })}
+          <Tap style={styles.planMoreBtn} onPress={() => setPlanExpanded((v) => !v)}>
+            <Text style={styles.planMoreText}>{planExpanded ? "Réduire à la période en cours" : `Voir le plan complet (${plan.length} mois)`}</Text>
+            <Feather name={planExpanded ? "chevron-up" : "chevron-down"} size={14} color={colors.muted2} />
+          </Tap>
         </View>
       </ScrollView>
     </OverlayScreen>
@@ -205,16 +235,21 @@ function createStyles(colors: ThemeColors) {
   gm: { flexDirection: "row", justifyContent: "space-between" },
   gmLabel: { fontFamily: fonts.sans, fontSize: 11.5, color: colors.muted },
   gmVal: { fontFamily: fonts.monoBold, fontSize: 12.5, color: colors.ink },
-  sectionTitle: { fontFamily: fonts.sans, fontSize: 12, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase", color: colors.muted2, marginBottom: -4 },
+  sectionTitle: { fontFamily: fonts.sansSemiBold, fontSize: 11.5, letterSpacing: 0.6, textTransform: "uppercase", color: colors.muted2, marginBottom: -4 },
   planRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.lineSoft },
   planIcon: { width: 28, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   planLabelRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   planLabel: { flexShrink: 1, fontFamily: fonts.sansSemiBold, fontSize: 13.5, color: colors.ink },
   planCurPill: { backgroundColor: colors.amberBg, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
   planCurPillText: { fontFamily: fonts.sansSemiBold, fontSize: 8.5, color: colors.amber, textTransform: "uppercase", letterSpacing: 0.3 },
+  planAchatPill: { backgroundColor: colors.violetBg, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
+  planAchatPillText: { fontFamily: fonts.sansSemiBold, fontSize: 8.5, color: colors.violet, textTransform: "uppercase", letterSpacing: 0.3 },
   planCumul: { fontFamily: fonts.sans, fontSize: 10.5, color: colors.muted2, marginTop: 1 },
+  planRevenu: { fontFamily: fonts.sansMedium, fontSize: 10.5, color: colors.green, marginTop: 1 },
   planEpargne: { fontFamily: fonts.monoBold, fontSize: 12.5, color: colors.ink },
   planReel: { fontFamily: fonts.monoBold, fontSize: 11, marginTop: 1 },
   planStat: { fontFamily: fonts.sans, fontSize: 10.5, marginTop: 1 },
+  planMoreBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 12 },
+  planMoreText: { fontFamily: fonts.sansSemiBold, fontSize: 12.5, color: colors.muted2 },
   });
 }

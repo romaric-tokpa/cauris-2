@@ -1,7 +1,9 @@
+import { Feather } from "@expo/vector-icons";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Ellipse } from "react-native-svg";
+import PinPad from "./PinPad";
 import { useAuth } from "../lib/AuthContext";
 import { fonts, type ThemeColors } from "../lib/theme";
 
@@ -19,13 +21,14 @@ function CauriMark({ size = 46 }: { size?: number }) {
 }
 
 /**
- * Verrou biométrique au lancement de l'app quand le réglage est actif (voir
- * reglages.tsx). Rendu à la place de la Stack tant qu'il n'est pas franchi —
- * sans ça, le réglage "Déverrouillage biométrique" ne servait à rien : il
- * s'activait/désactivait mais n'était jamais vérifié nulle part.
+ * Verrou biométrique au lancement de l'app quand le réglage est actif (voir reglages.tsx). Rendu à
+ * la place de la Stack tant qu'il n'est pas franchi. La saisie du code PIN reste toujours visible en
+ * repli (PinPad) — avant, un échec ou une annulation de Face/Touch ID (mauvais éclairage, visage
+ * couvert...) laissait l'utilisateur bloqué entre « Réessayer » la biométrie et « Se déconnecter »,
+ * sans aucun moyen de rentrer simplement dans l'app avec son code.
  */
 export default function BiometricGate({ colors, onUnlock }: Props) {
-  const { logout } = useAuth();
+  const { login, logout } = useAuth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +45,7 @@ export default function BiometricGate({ colors, onUnlock }: Props) {
         onUnlock();
         return;
       }
-      const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Déverrouiller Cauris", cancelLabel: "Annuler" });
+      const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Déverrouiller Cauris", cancelLabel: "Utiliser le code" });
       if (result.success) {
         onUnlock();
       } else {
@@ -57,26 +60,44 @@ export default function BiometricGate({ colors, onUnlock }: Props) {
     attempt();
   }, [attempt]);
 
+  async function handlePinSubmit(pin: string) {
+    await login(pin);
+    onUnlock();
+  }
+
   return (
     <View style={styles.shell}>
       <CauriMark />
       <Text style={styles.title}>Cauris</Text>
       <Text style={styles.subtitle}>Déverrouillage biométrique requis</Text>
 
-      {checking ? (
-        <ActivityIndicator color="#fff" style={{ marginTop: 24 }} />
-      ) : (
-        <>
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-          <Pressable style={styles.button} onPress={attempt}>
-            <Text style={styles.buttonText}>Réessayer</Text>
-          </Pressable>
-        </>
-      )}
+      <View style={styles.content}>
+        <View style={styles.bioStatus}>
+          {checking ? (
+            <ActivityIndicator color="#fff" style={{ marginTop: 24 }} />
+          ) : (
+            <>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              <Pressable style={styles.retryBtn} onPress={attempt}>
+                <Feather name="unlock" size={15} color="#fff" />
+                <Text style={styles.retryBtnText}>Réessayer Face/Touch ID</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
 
-      <Pressable onPress={logout} hitSlop={10} style={{ marginTop: 22 }}>
-        <Text style={styles.logoutText}>Se déconnecter</Text>
-      </Pressable>
+        <View style={styles.divider}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>ou entrer le code</Text>
+          <View style={styles.dividerLine} />
+        </View>
+
+        <PinPad colors={colors} onSubmit={handlePinSubmit} autoFocus={false} />
+
+        <Pressable onPress={logout} hitSlop={10} style={{ marginTop: 18 }}>
+          <Text style={styles.logoutText}>Se déconnecter</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -84,11 +105,16 @@ export default function BiometricGate({ colors, onUnlock }: Props) {
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     shell: { flex: 1, alignItems: "center", justifyContent: "center", padding: 34, backgroundColor: colors.anthracite },
+    content: { width: "100%", maxWidth: 380, alignItems: "center" },
     title: { fontFamily: fonts.sansBold, fontWeight: "800", fontSize: 26, color: "#fff", letterSpacing: -0.5, marginTop: 14 },
     subtitle: { fontFamily: fonts.sans, fontSize: 14, color: "#8A9098", marginTop: 4 },
-    errorText: { fontFamily: fonts.sans, fontSize: 13, color: colors.onDarkRed, marginTop: 20, marginBottom: 4, textAlign: "center" },
-    button: { marginTop: 16, paddingHorizontal: 22, paddingVertical: 13, borderRadius: 14, backgroundColor: colors.orange },
-    buttonText: { color: "#fff", fontSize: 15, fontFamily: fonts.sansBold },
+    bioStatus: { alignItems: "center", minHeight: 56, justifyContent: "center", marginTop: 18 },
+    errorText: { fontFamily: fonts.sans, fontSize: 13, color: colors.onDarkRed, marginBottom: 10, textAlign: "center" },
+    retryBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.orange },
+    retryBtnText: { color: "#fff", fontSize: 14, fontFamily: fonts.sansBold },
+    divider: { flexDirection: "row", alignItems: "center", gap: 10, width: "100%", maxWidth: 320, marginTop: 20, marginBottom: 20 },
+    dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.15)" },
+    dividerText: { fontFamily: fonts.sans, fontSize: 11.5, color: "#8A9098", textTransform: "uppercase", letterSpacing: 0.5 },
     logoutText: { fontFamily: fonts.sans, fontSize: 13, color: "#8A9098", textDecorationLine: "underline" },
   });
 }

@@ -1,10 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import CoffreSheet, { type EditableCoffre } from "../components/CoffreSheet";
 import OverlayScreen, { OverlayActionButton } from "../components/OverlayScreen";
 import RingProgress from "../components/RingProgress";
+import Sheet from "../components/Sheet";
 import Tap from "../components/Tap";
 import { apiFetch, UnauthorizedError } from "../lib/api";
 import { useAuth } from "../lib/AuthContext";
@@ -23,8 +24,17 @@ function coffreBadgeColors(c: CoffreItem, colors: ThemeColors): { color: string;
   if (c.status === "warn") return { color: colors.amber, backgroundColor: colors.amberBg };
   return { color: colors.acier, backgroundColor: colors.fillSoft };
 }
-type DetteItem = { id: string; nom: string; montant: number; retrait?: string; echeance?: string; paid: boolean; source: "seed" | "manuel" | "auto" };
-type CoffresResponse = { overview: { total: number; accessible: number; bloquee: number }; coffres: CoffreItem[]; detteReste: number; dettes: DetteItem[]; dettesNote?: string };
+type DetteItem = { id: string; nom: string; montant: number; retrait?: string; echeance?: string; paid: boolean; source: "seed" | "manuel" | "auto"; compte?: string; repayCompte?: string };
+type CoffresResponse = {
+  overview: { total: number; accessible: number; bloquee: number };
+  coffres: CoffreItem[];
+  detteReste: number;
+  dettes: DetteItem[];
+  dettesNote?: string;
+  accounts: { nom: string; type: string }[];
+};
+
+const DETTE_HISTORY_LIMIT = 4;
 
 export default function CoffresScreen() {
   const { logout } = useAuth();
@@ -38,6 +48,9 @@ export default function CoffresScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<EditableCoffre | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [payTarget, setPayTarget] = useState<DetteItem | null>(null);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [reordering, setReordering] = useState(false);
   const displayTotal = useCountUp(data?.overview.total ?? 0);
 
@@ -56,7 +69,8 @@ export default function CoffresScreen() {
     load();
   }, [load]);
 
-  async function markPaid(d: DetteItem) {
+  /** Dette seed : purement déclarative, aucun compte de remboursement à choisir. */
+  async function markPaidSeed(d: DetteItem) {
     setPayingId(d.id);
     try {
       const res = await apiFetch(`/api/coffres/dettes/${d.id}`, { method: "PATCH", body: JSON.stringify({ paid: true }) });
@@ -65,6 +79,41 @@ export default function CoffresScreen() {
       if (e instanceof UnauthorizedError) logout();
     } finally {
       setPayingId(null);
+    }
+  }
+
+  /** Dette utilisateur : le remboursement crédite un vrai compte, choisi dans la feuille compte-picker. */
+  async function confirmPaid(compte: string) {
+    if (!payTarget) return;
+    const d = payTarget;
+    setPayTarget(null);
+    setPayingId(d.id);
+    try {
+      const res = await apiFetch(`/api/coffres/dettes/${d.id}`, { method: "PATCH", body: JSON.stringify({ paid: true, compte }) });
+      if (res.ok) await load();
+    } catch (e) {
+      if (e instanceof UnauthorizedError) logout();
+    } finally {
+      setPayingId(null);
+    }
+  }
+
+  function confirmDeleteDette(d: DetteItem) {
+    Alert.alert("Supprimer du historique", `« ${d.nom} » sera retirée de l'historique des remboursements. L'opération elle-même reste dans le journal.`, [
+      { text: "Annuler", style: "cancel" },
+      { text: "Supprimer", style: "destructive", onPress: () => deleteDette(d) },
+    ]);
+  }
+
+  async function deleteDette(d: DetteItem) {
+    setDeletingId(d.id);
+    try {
+      const res = await apiFetch(`/api/coffres/dettes/${d.id}`, { method: "DELETE" });
+      if (res.ok) await load();
+    } catch (e) {
+      if (e instanceof UnauthorizedError) logout();
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -118,6 +167,12 @@ export default function CoffresScreen() {
     );
   }
 
+  const unpaidDettes = data.dettes.filter((d) => !d.paid);
+  const paidDettes = data.dettes.filter((d) => d.paid);
+  const paidVisible = historyExpanded ? paidDettes : paidDettes.slice(0, DETTE_HISTORY_LIMIT);
+  const disponibleAccounts = data.accounts.filter((a) => a.type === "disponible");
+  const epargneAccounts = data.accounts.filter((a) => a.type !== "disponible");
+
   return (
     <OverlayScreen title="Coffres & dettes" action={<OverlayActionButton label="Coffre" onPress={openNew} />}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -136,6 +191,12 @@ export default function CoffresScreen() {
               <Text style={[styles.heroStatValue, { color: colors.onDarkMuted }]}>{maskAmount(fmt(data.overview.bloquee), hideAmounts)}</Text>
             </View>
           </View>
+          {data.overview.total > 0 ? (
+            <View style={styles.heroBar}>
+              <View style={[styles.heroBarSeg, { flex: Math.max(data.overview.accessible, 0.001), backgroundColor: colors.onDarkGreen }]} />
+              <View style={[styles.heroBarSeg, { flex: Math.max(data.overview.bloquee, 0.001), backgroundColor: colors.onDarkMuted }]} />
+            </View>
+          ) : null}
         </View>
 
         <Text style={styles.sectionTitle}>Coffres · {data.coffres.length}</Text>
@@ -157,9 +218,16 @@ export default function CoffresScreen() {
                     / {fmt(c.objectif)} {currencySymbol()}
                   </Text>
                 </Text>
-                <Text style={styles.coffreReste}>
-                  Reste {maskAmount(fmt(Math.max(c.objectif - c.epargne, 0)), hideAmounts)} {currencySymbol()}
-                </Text>
+                {c.status === "done" ? (
+                  <View style={styles.coffreDoneRow}>
+                    <Feather name="check-circle" size={12} color={colors.green} />
+                    <Text style={styles.coffreDoneText}>Objectif atteint</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.coffreReste}>
+                    Reste {maskAmount(fmt(Math.max(c.objectif - c.epargne, 0)), hideAmounts)} {currencySymbol()}
+                  </Text>
+                )}
                 {c.id === "Épargne Bourse" ? (
                   <Tap
                     style={styles.planLink}
@@ -221,35 +289,80 @@ export default function CoffresScreen() {
               <Text style={styles.detteAlertTitle}>
                 {fmt(data.detteReste)} {currencySymbol()} à rembourser
               </Text>
-              <Text style={styles.detteAlertSub}>Échéance la plus proche · {data.dettes.find((d) => !d.paid)?.echeance ?? "—"}</Text>
+              <Text style={styles.detteAlertSub}>Échéance la plus proche · {unpaidDettes[0]?.echeance ?? "—"}</Text>
             </View>
           </View>
         ) : null}
 
-        {data.dettes.length ? (
+        {data.dettesNote ? (
+          <View style={styles.detteNoteBox}>
+            <Feather name="info" size={12} color={colors.muted2} />
+            <Text style={styles.detteNoteText}>{data.dettesNote}</Text>
+          </View>
+        ) : null}
+
+        {unpaidDettes.length ? (
           <View>
-            <Text style={styles.sectionTitle}>Dettes à rembourser</Text>
-            <View style={styles.detteList}>
-              {data.dettes.map((d) => (
-                <View key={d.id} style={styles.detteRow}>
-                  <View style={{ flex: 1 }}>
+            <Text style={styles.sectionTitle}>Dettes à rembourser · {unpaidDettes.length}</Text>
+            <View style={{ gap: 10 }}>
+              {unpaidDettes.map((d) => (
+                <View key={d.id} style={styles.detteCard}>
+                  <View style={styles.detteIconWrap}>
+                    <Feather name="corner-down-left" size={16} color={colors.violet} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.detteNom} numberOfLines={1}>
                       {d.nom}
                     </Text>
-                    <Text style={styles.detteMeta}>Échéance {d.echeance ?? "—"}</Text>
-                  </View>
-                  <Text style={styles.detteMontant}>{fmt(d.montant)}</Text>
-                  {d.paid ? (
-                    <View style={styles.detteDonePill}>
-                      <Text style={styles.detteDoneText}>Payé</Text>
+                    <View style={styles.detteMetaRow}>
+                      <Feather name="calendar" size={11} color={colors.muted2} />
+                      <Text style={styles.detteMeta}>Échéance {d.echeance ?? "—"}</Text>
                     </View>
-                  ) : (
-                    <Tap style={styles.detteBtn} onPress={() => markPaid(d)} disabled={payingId === d.id}>
-                      {payingId === d.id ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.detteBtnText}>Payé</Text>}
+                  </View>
+                  <View style={styles.detteAction}>
+                    <Text style={styles.detteMontant}>{fmt(d.montant)}</Text>
+                    <Tap style={styles.detteBtn} onPress={() => (d.source === "seed" ? markPaidSeed(d) : setPayTarget(d))} disabled={payingId === d.id}>
+                      {payingId === d.id ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.detteBtnText}>Rembourser</Text>}
                     </Tap>
-                  )}
+                  </View>
                 </View>
               ))}
+            </View>
+          </View>
+        ) : null}
+
+        {paidDettes.length ? (
+          <View>
+            <Text style={styles.sectionTitle}>Historique des remboursements · {paidDettes.length}</Text>
+            <View style={{ gap: 10 }}>
+              {paidVisible.map((d) => (
+                <View key={d.id} style={[styles.detteCard, styles.detteCardDone]}>
+                  <View style={[styles.detteIconWrap, { backgroundColor: colors.greenBg }]}>
+                    <Feather name="check" size={16} color={colors.green} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.detteNom, { color: colors.muted }]} numberOfLines={1}>
+                      {d.nom}
+                    </Text>
+                    <View style={styles.detteMetaRow}>
+                      <Feather name="arrow-down-left" size={11} color={colors.muted2} />
+                      <Text style={styles.detteMeta}>{d.repayCompte ? `Sur ${d.repayCompte}` : "Remboursée"}</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.detteMontant, { color: colors.muted2 }]}>{fmt(d.montant)}</Text>
+                  {d.source !== "seed" ? (
+                    <Tap style={styles.detteDeleteBtn} onPress={() => confirmDeleteDette(d)} disabled={deletingId === d.id} hitSlop={6}>
+                      {deletingId === d.id ? <ActivityIndicator color={colors.red} size="small" /> : <Feather name="trash-2" size={15} color={colors.red} />}
+                    </Tap>
+                  ) : null}
+                </View>
+              ))}
+              {paidDettes.length > DETTE_HISTORY_LIMIT ? (
+                <Tap style={styles.historyMoreBtn} onPress={() => setHistoryExpanded((v) => !v)}>
+                  <Text style={styles.historyMoreText}>{historyExpanded ? "Voir moins" : `Voir plus (${paidDettes.length - DETTE_HISTORY_LIMIT})`}</Text>
+                  <Feather name={historyExpanded ? "chevron-up" : "chevron-down"} size={14} color={colors.muted2} />
+                </Tap>
+              ) : null}
             </View>
           </View>
         ) : null}
@@ -269,6 +382,47 @@ export default function CoffresScreen() {
         onUnauthorized={logout}
         editing={editing}
       />
+
+      <Sheet visible={!!payTarget} onClose={() => setPayTarget(null)} title="Rembourser la dette">
+        {payTarget ? (
+          <View style={styles.repaySummary}>
+            <View style={styles.repaySummaryIcon}>
+              <Feather name="corner-down-left" size={16} color={colors.violet} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.repaySummaryNom} numberOfLines={1}>
+                {payTarget.nom}
+              </Text>
+              {payTarget.compte ? <Text style={styles.repaySummarySub}>Dépense d&apos;origine sur {payTarget.compte}</Text> : null}
+            </View>
+            <Text style={styles.repaySummaryMontant}>{fmt(payTarget.montant)}</Text>
+          </View>
+        ) : null}
+
+        {disponibleAccounts.length ? (
+          <>
+            <Text style={styles.acctGroupLabel}>Comptes courants</Text>
+            {disponibleAccounts.map((a) => (
+              <Tap key={a.nom} style={[styles.acctPickRow, a.nom === payTarget?.compte && styles.acctPickRowActive]} onPress={() => confirmPaid(a.nom)}>
+                <Text style={styles.acctPickLabel}>{a.nom}</Text>
+                {a.nom === payTarget?.compte ? <Feather name="check" size={18} color={colors.orange} /> : null}
+              </Tap>
+            ))}
+          </>
+        ) : null}
+
+        {epargneAccounts.length ? (
+          <>
+            <Text style={styles.acctGroupLabel}>Épargne</Text>
+            {epargneAccounts.map((a) => (
+              <Tap key={a.nom} style={[styles.acctPickRow, a.nom === payTarget?.compte && styles.acctPickRowActive]} onPress={() => confirmPaid(a.nom)}>
+                <Text style={styles.acctPickLabel}>{a.nom}</Text>
+                {a.nom === payTarget?.compte ? <Feather name="check" size={18} color={colors.orange} /> : null}
+              </Tap>
+            ))}
+          </>
+        ) : null}
+      </Sheet>
     </OverlayScreen>
   );
 }
@@ -284,6 +438,8 @@ function createStyles(colors: ThemeColors) {
   heroStatsRow: { flexDirection: "row", gap: 24 },
   heroStatLabel: { fontFamily: fonts.sans, fontSize: 11, color: colors.muted2 },
   heroStatValue: { fontFamily: fonts.monoBold, fontSize: 15, marginTop: 2 },
+  heroBar: { flexDirection: "row", height: 6, borderRadius: 3, overflow: "hidden", gap: 3, marginTop: 16 },
+  heroBarSeg: { borderRadius: 3 },
   coffreCard: { flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 20, padding: 16 },
   reorderCol: { gap: 2 },
   reorderBtn: { width: 26, height: 26, alignItems: "center", justifyContent: "center" },
@@ -292,6 +448,8 @@ function createStyles(colors: ThemeColors) {
   coffreRank: { fontFamily: fonts.sansSemiBold, fontSize: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   coffreVal: { fontFamily: fonts.mono, fontSize: 14, color: colors.ink, marginTop: 4 },
   coffreReste: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted2, marginTop: 2 },
+  coffreDoneRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  coffreDoneText: { fontFamily: fonts.sansSemiBold, fontSize: 12, color: colors.green },
   planLink: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", marginTop: 6 },
   planLinkText: { fontFamily: fonts.sansSemiBold, fontSize: 11, color: colors.violet },
   coffresEmpty: {
@@ -311,15 +469,30 @@ function createStyles(colors: ThemeColors) {
   detteAlertIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.hivis, alignItems: "center", justifyContent: "center" },
   detteAlertTitle: { fontFamily: fonts.sansSemiBold, fontSize: 13, color: colors.ink },
   detteAlertSub: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted, marginTop: 2 },
-  sectionTitle: { fontFamily: fonts.sans, fontSize: 12, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase", color: colors.muted2, marginBottom: 6, marginTop: 4 },
-  detteList: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 18, overflow: "hidden" },
-  detteRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.lineSoft },
-  detteNom: { fontFamily: fonts.sansMedium, fontSize: 15, color: colors.ink },
-  detteMeta: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted2, marginTop: 2 },
-  detteMontant: { fontFamily: fonts.monoBold, fontSize: 15, color: colors.ink },
-  detteBtn: { backgroundColor: colors.green, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999, minWidth: 56, alignItems: "center" },
+  sectionTitle: { fontFamily: fonts.sansSemiBold, fontSize: 11.5, letterSpacing: 0.6, textTransform: "uppercase", color: colors.muted2, marginBottom: 6, marginTop: 4 },
+  detteNoteBox: { flexDirection: "row", gap: 8, backgroundColor: colors.fillSoft, borderRadius: 14, padding: 12 },
+  detteNoteText: { flex: 1, fontFamily: fonts.sans, fontSize: 12, color: colors.muted, lineHeight: 17 },
+  detteCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.lineSoft, borderRadius: 18, padding: 14 },
+  detteCardDone: { opacity: 0.85 },
+  detteIconWrap: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.violetBg, alignItems: "center", justifyContent: "center" },
+  detteNom: { fontFamily: fonts.sansSemiBold, fontSize: 14.5, color: colors.ink },
+  detteMetaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 3 },
+  detteMeta: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted2 },
+  detteAction: { alignItems: "flex-end", gap: 7 },
+  detteMontant: { fontFamily: fonts.monoBold, fontSize: 14.5, color: colors.ink },
+  detteBtn: { backgroundColor: colors.violet, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, minWidth: 88, alignItems: "center" },
   detteBtnText: { fontFamily: fonts.sansSemiBold, fontSize: 12, color: "#fff" },
-  detteDonePill: { backgroundColor: colors.greenBg, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
-  detteDoneText: { fontFamily: fonts.sansSemiBold, fontSize: 12, color: colors.green },
+  detteDeleteBtn: { width: 32, height: 32, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.redBg },
+  historyMoreBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 10 },
+  historyMoreText: { fontFamily: fonts.sansSemiBold, fontSize: 12.5, color: colors.muted2 },
+  repaySummary: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.fillSoft, borderRadius: 16, padding: 14, marginBottom: 18 },
+  repaySummaryIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.violetBg, alignItems: "center", justifyContent: "center" },
+  repaySummaryNom: { fontFamily: fonts.sansSemiBold, fontSize: 14.5, color: colors.ink },
+  repaySummarySub: { fontFamily: fonts.sans, fontSize: 11.5, color: colors.muted2, marginTop: 2 },
+  repaySummaryMontant: { fontFamily: fonts.monoBold, fontSize: 16, color: colors.ink },
+  acctGroupLabel: { fontFamily: fonts.sansSemiBold, fontSize: 11.5, letterSpacing: 0.6, textTransform: "uppercase", color: colors.muted2, marginTop: 12, marginBottom: 2 },
+  acctPickRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 13, paddingHorizontal: 4, borderRadius: 12 },
+  acctPickRowActive: { backgroundColor: colors.fillSoft },
+  acctPickLabel: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 15, color: colors.ink },
   });
 }
