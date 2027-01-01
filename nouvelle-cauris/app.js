@@ -80,8 +80,11 @@ const CI = {
 const ci = (c, cls = 'cat') => `<span class="${cls}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CI[c] || CI.Autre}</svg></span>`;
 const WAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 10c3-4 6 4 9 0s6 4 9 0"/><path d="M3 15c3-4 6 4 9 0s6 4 9 0"/></svg>';
 const NOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>';
+const CARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg>';
+const CARD_BG = {wavec:'#1DC3F0', omc:'#FF7900', djamoc:'#111'};
 const logo = (id, sm) => {
   const c = 'lg' + (sm ? ' sm' : '');
+  if (CARD_BG[id]) return `<span class="${c}" style="background:${CARD_BG[id]}${id === 'djamoc' ? ';box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)' : ''}">${CARD}</span>`;
   if (id === 'sg') return `<span class="${c}" style="background:linear-gradient(#E60028 50%,#111 50%)">SG</span>`;
   if (id === 'om') return `<span class="${c}" style="background:#FF7900">OM</span>`;
   if (id === 'wave') return `<span class="${c}" style="background:#1DC3F0">${WAVE}</span>`;
@@ -109,9 +112,12 @@ const DEF = () => ({
   acc: [
     {id:'sg', name:'Compte courant SG', short:'SG', use:'Salaire, retraits', start:0},
     {id:'wave', name:'Wave', short:'Wave', use:'En ligne, factures', start:0},
+    {id:'wavec', name:'Carte Visa Wave', short:'Carte Wave', use:'Paiements par carte', start:0, parent:'wave'},
     {id:'om', name:'Orange Money', short:'O. Money', use:'Loyer, courses', start:0},
+    {id:'omc', name:'Carte Visa Orange', short:'Carte OM', use:'Paiements par carte', start:0, parent:'om'},
     {id:'cash', name:'Espèces', short:'Espèces', use:'Transport, épicerie', start:0},
-    {id:'djamo', name:'Djamo', short:'Djamo', use:'Passage, abonnements', start:0}
+    {id:'djamo', name:'Djamo', short:'Djamo', use:'Passage, abonnements', start:0},
+    {id:'djamoc', name:'Carte Visa Djamo', short:'Carte Djamo', use:'Paiements par carte', start:0, parent:'djamo'}
   ],
   ep: [
     {id:'prec', name:'Précaution', note:'Objectif : 6 mois de charges', start:0, goal:0},
@@ -124,6 +130,14 @@ const DEF = () => ({
 let S, B = {}, E = {};
 let ui = {tab:'accueil', sub:null, aSeg:'mois', jMk:null, unlocked:false}, saisie = null, lastSnap = null, toastT = 0, notifT = 0, pendingQuick = null, hiddenAt = 0;
 
+function migrate() {
+  // ajoute les comptes apparus dans une version plus récente (ex. cartes Visa), sans toucher aux soldes existants
+  DEF().acc.forEach(d => {
+    if (S.acc.some(a => a.id === d.id)) return;
+    const i = d.parent ? S.acc.findIndex(a => a.id === d.parent) : -1;
+    if (i >= 0) S.acc.splice(i + 1, 0, d); else S.acc.push(d);
+  });
+}
 function load() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
@@ -131,6 +145,7 @@ function load() {
   if (saved && saved.v === 2) {
     S = Object.assign(d, saved);
     S.lock = Object.assign(DEF().lock, saved.lock || {});
+    migrate();
   } else S = d;
 }
 function save() {
@@ -256,7 +271,9 @@ function vAccueil() {
   </button>
   ${marge !== null ? `<div class="card gap"><div class="row"><div class="grow"><b>Marge de sécurité</b><div class="sub">Objectif : 6 mois de charges</div></div><span style="font-size:22px;font-weight:800">${S.hide ? '•••' : marge} mois</span></div></div>` : ''}
   <h2>Comptes du quotidien <small>Solde réel</small></h2>
-  <div class="card list">${S.acc.map(a => `<div class="it">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b><span>${esc(a.use)}</span></div><span class="amt ${B[a.id] < 0 ? 'o' : ''}">${m(B[a.id])}</span></div>`).join('')}</div>
+  <div class="card list">${S.acc.map(a => a.parent
+    ? `<div class="it sub">${logo(a.id, true)}<div class="t"><b>Carte Visa</b><span>Reliée à ${esc(accOf(a.parent)?.name || '')}</span></div><span class="amt ${B[a.id] < 0 ? 'o' : ''}">${m(B[a.id])}</span><button class="swap" data-act="cardTrf" data-v="${a.id}" aria-label="Transfert entre ${esc(accOf(a.parent)?.name || '')} et sa carte">⇄</button></div>`
+    : `<div class="it">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b><span>${esc(a.use)}</span></div><span class="amt ${B[a.id] < 0 ? 'o' : ''}">${m(B[a.id])}</span></div>`).join('')}</div>
   <h2>Reste à payer <small>Rappels, jamais saisis seuls</small></h2>
   <div class="card list">${rems.length ? rems.map(x => `<div class="it"><div class="date"><small>${mon}</small><b>${x.day}</b></div><div class="t"><b>${esc(x.name)}</b><span>${remPaid(x.id) ? 'Payé et saisi' : esc(accOf(x.acc)?.name || '')}</span></div>${remPaid(x.id) ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="payRem" data-v="${x.id}">Saisir</button>`}</div>`).join('')
     : `<button class="it" data-act="go" data-v="rappels"><div class="t"><b>Aucun rappel</b><span>Ajoute tes paiements fixes : loyer, famille, prêt…</span></div><span class="chev">›</span></button>`}</div>
@@ -574,7 +591,7 @@ function renderSaisie() {
       <div class="field gap"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
       ${s.revCat === 'Commission' ? `<p class="note">Une commission reste hors budget. Tu choisis toi-même où elle va.</p>` : ''}`;
     if (s.mode === 'trf') body = `
-      <div class="lab">De</div>${accTiles(s.acc, 'sAcc', true)}
+      <div class="lab" style="display:flex;justify-content:space-between">De<button class="link" data-act="sSwap" style="font-size:12.5px">⇅ Inverser</button></div>${accTiles(s.acc, 'sAcc', true)}
       ${s.acc === 'ep' ? envChips('fromEnv') : ''}
       <div class="lab">Vers</div>${accTiles(s.to, 'sTo', true)}
       ${s.to === 'ep' ? envChips('env') : ''}
@@ -845,6 +862,8 @@ document.addEventListener('click', async e => {
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
     case 'revCat': saisie.revCat = v; renderSaisie(); break;
     case 'sSave': saveSaisie(); break;
+    case 'sSwap': { const a = saisie.acc, f = saisie.fromEnv; saisie.acc = saisie.to; saisie.to = a; saisie.fromEnv = saisie.env; saisie.env = f; renderSaisie(); break; }
+    case 'cardTrf': { const c = accOf(v); if (!c) break; openSaisie({mode:'trf', acc:c.parent, to:c.id, label:''}); break; }
     case 'sForce': saisie.force = true; saveSaisie(); break;
     case 'refill': {
       const dep = Object.assign({}, saisie), short = (+dep.amt) - B[dep.acc];
