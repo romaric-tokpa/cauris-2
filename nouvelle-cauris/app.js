@@ -442,6 +442,31 @@ function goalCard(x) {
     ${btn || x.locked ? `<div class="inline" style="margin-top:12px">${btn}${x.locked ? `<button class="btn sm sec" data-act="interest" data-v="${x.id}">Intérêts</button>` : ''}</div>` : ''}
   </div>`;
 }
+function goalsBar() {
+  // une seule barre pour tous les objectifs : la part atteinte en plein, le reste prévu en hachuré
+  const cols = ['var(--brand)', 'var(--c2)', 'var(--c4)', 'var(--c1)', 'var(--c3)'];
+  const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)})).filter(o => o.g.target > 0).map((o, i) => ({...o, col:cols[i % cols.length], r:Math.max(0, Math.min(o.g.main, o.g.target))}));
+  if (!gs.length) return '';
+  const T = gs.reduce((q, o) => q + o.g.target, 0), R = gs.reduce((q, o) => q + o.r, 0), pc = Math.round(R / T * 100);
+  const seg = gs.map(o => `${o.r ? `<i style="flex:${o.r};background:${o.col}"></i>` : ''}${o.g.target - o.r > 0 ? `<i class="plan" style="flex:${o.g.target - o.r};--sc:${o.col}"></i>` : ''}`).join('');
+  return `<div class="gbar">
+    <div class="gbt">${seg}</div>
+    <div class="gbs"><span>0</span><span><b>${m(T)}</b> objectif</span></div>
+    <div class="gbl">${gs.map(o => `<button data-act="editEnv" data-v="${o.x.id}"><i style="background:${o.col}"></i><b>${esc(goalTitle(o.x) || o.x.name)}</b><span>${m(o.r)} <small>sur ${m(o.g.target)}</small></span><em>${o.g.p >= 100 ? 'Atteint' : o.g.p + ' %'}</em></button>`).join('')}</div>
+    <div class="lk gbk"><div><b>${m(R)}</b><span>épargné vers tes objectifs</span></div><div><b>${pc} %</b><span>atteint</span></div><div><b>${m(T - R)}</b><span>reste à mettre</span></div></div>
+  </div>`;
+}
+function yearsOf(x) {
+  const g = goalInfo(x), until = untilOf(x); if (g.gm !== 'vers' || !g.mo || !until) return [];
+  const from = ymOf(S.since), out = [];
+  for (let y = +from.slice(0, 4); y <= +until.slice(0, 4); y++) {
+    const a = Math.max(+(y + '01'), +from.replace('-', '')), b = Math.min(+(y + '12'), +until.replace('-', ''));
+    const n = b >= a ? (Math.floor(b / 100) - Math.floor(a / 100)) * 12 + (b % 100) - (a % 100) + 1 : 0;
+    const done = sumAmt(S.tx.filter(t => t.t === 'trf' && t.to === 'ep:' + x.id && t.d.startsWith(y + '-')));
+    if (n) out.push({y, n, plan:n * g.mo, done});
+  }
+  return out;
+}
 const EP_ICON = {
   prec:'<path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/>',
   brvm:'<path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/>',
@@ -684,7 +709,7 @@ function vEpargne() {
   ${(() => {
     const goals = S.ep.filter(x => goalMode(x)), plain = S.ep.filter(x => !goalMode(x) && !x.locked), lockedP = S.ep.filter(x => !goalMode(x) && x.locked);
     const row = x => `<button class="it" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span></button>`;
-    return `${goals.length ? `<h2>Objectifs d'épargne</h2><div class="gls">${goals.map(goalCard).join('')}</div>` : ''}
+    return `${goals.length ? `<h2>Objectifs d'épargne</h2>${goalsBar()}<div class="gls">${goals.map(goalCard).join('')}</div>` : ''}
     ${plain.length ? `<h2>Comptes d'épargne <small>${m(plain.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${plain.map(row).join('')}</div>` : ''}
     <button class="btn gap" data-act="openSaisie" data-v="trf-ep">Virement vers l'épargne</button>
     ${lockedP.length ? `<h2>Épargne bloquée <small>${m(lockedP.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${lockedP.map(row).join('')}</div>
@@ -1236,6 +1261,7 @@ function envDetail(x) {
     <div class="evtop">${g.target ? ringChart([Math.min(main, g.target)], g.target, `<b>${Math.min(g.p, 999)} %</b><small>${g.gm === 'rembt' ? 'reçu' : "de l'objectif"}</small>`) : epIco(x)}
       <div class="evbig"><div class="lbl">${g.gm === 'rembt' ? 'Reçu' : x.locked ? 'Solde bloqué' : 'Solde'}</div><b>${m(main)}</b><small>FCFA</small>${g.gm === 'rembt' ? `<div class="sub">Sur le compte : ${m(g.bal)}</div>` : ''}</div></div>
     ${rows ? `<div class="evrows">${rows}</div>` : `<div class="dnote">Pas d'objectif. Touche Modifier pour en fixer un.</div>`}
+    ${yearsOf(x).length ? `<h2>Par année</h2><div class="yrs">${yearsOf(x).map(o => `<div><b>${o.y}</b><span>${o.n} × ${m(g.mo)}</span><div class="bar" style="height:3px"><i style="width:${Math.min(100, Math.round(o.done / o.plan * 100))}%"></i></div><em>${m(o.done)} <small>sur ${m(o.plan)}</small></em></div>`).join('')}</div>` : ''}
     ${act}${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
     <h2>Mouvements</h2>
     <div class="list jl">${hist.length ? hist.map(txRow).join('') : '<div class="empty">Aucun mouvement</div>'}</div>`);
