@@ -1271,6 +1271,7 @@ function debtModal() {
   <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`;
   openModal(`<div class="sh"><button data-act="close">Annuler</button><b>${k === 'pret' ? 'Nouveau prêt' : 'Nouvelle dette'}</b><button data-act="debtAdd" style="font-weight:700">Ajouter</button></div>
   <div class="seg">${[['variable', "J'emprunte"], ['pret', 'Je prête'], ['fixe', 'Prêt bancaire']].map(([kk, l]) => `<button class="${k === kk ? 'on' : ''}" data-act="dKind" data-v="${kk}">${l}</button>`).join('')}</div>
+  <div class="dkh">${{variable:"Quelqu'un te prête · tu rembourses quand tu peux, à la date promise", pret:'Tu prêtes à quelqu\'un · il te rembourse plus tard', fixe:'Banque · même montant chaque mois, avec un échéancier'}[k]}</div>
   ${body}
   <button class="btn gap" data-act="debtAdd">${k === 'pret' ? 'Noter le prêt' : 'Ajouter la dette'}</button>`);
 }
