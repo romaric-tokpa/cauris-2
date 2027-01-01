@@ -1336,6 +1336,8 @@ function render() {
   if (saisie) renderSaisie();
 }
 
+/* pas de zoom au pincement (iOS ignore parfois user-scalable=no) ; le double toucher est coupé par touch-action */
+try { ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false})); } catch (e) {}
 /* ---------- navigation : retour, geste depuis le bord gauche ---------- */
 const NAV = [];
 const VIEWS = () => ({setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});

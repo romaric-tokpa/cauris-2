@@ -388,3 +388,8 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=month]::-webkit-c
 .stepper i.on{background:var(--brand)}
 .rvs .card{padding:16px 0}
 .rvs .field{margin-top:8px}
+/* pas de zoom : iOS zoome sur tout champ écrit en moins de 16px */
+input,select,textarea,.field input,.field select,.sai .ln input,.ta{font-size:16px!important}
+.amtbig input{font-size:inherit!important}
+html,body,button,a,input,select,label{touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
