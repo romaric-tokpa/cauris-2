@@ -520,3 +520,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .gorw{width:76px;height:76px}.gorg{width:76px;height:76px}
 .gorw b{display:flex;flex-direction:column;align-items:center;font-size:19px;line-height:1}
 .gorw b i{font-size:9px;font-weight:600;color:var(--sub);opacity:1;margin:3px 0 0;white-space:nowrap}
+/* plan : repère du cycle d'avant sous chaque ligne */
+.pvl{display:flex;justify-content:space-between;gap:10px;margin:-4px 4px 10px;font-size:11.5px;color:var(--sub)}
+.pvl b{font-weight:700;color:var(--ink)}
+.pvl.over b,.pvl.over span:last-child{color:var(--brand)}
+.pvl{display:none;flex-direction:column;gap:3px;margin:-4px 4px 10px;animation:gFade .25s ease both}
+.pvl>div{display:flex;justify-content:space-between;gap:10px}
+.field:focus-within+.pvl{display:flex}
+.pvl .over b,.pvl .over span:last-child{color:var(--brand)}

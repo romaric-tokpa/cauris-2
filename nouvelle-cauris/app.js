@@ -1261,9 +1261,15 @@ function txEdit(id) {
 function planModal(mk) {
   ui.modal = 'plan'; ui.planMk = mk;
   const p = planOf(mk);
+  // repère du cycle d'avant, à côté de chaque ligne : prévu contre réel (information seulement)
+  const pm = prevMk(mk), pp = planOf(pm), had = !!S.since && cycleRange(pm).end >= S.since;
+  // ne s'affiche que pendant la saisie de la ligne, puis disparaît
+  const pvLine = c => { const pl = had ? pp[c] || 0 : 0, re = had ? spentCat(c, pm) : 0, now = spentCat(c, mk); if (!pl && !re && !now) return '';
+    const over = pl && re > pl;
+    return `<div class="pvl">${pl || re ? `<div class="${over ? 'over' : ''}"><span>${esc(cap(cycleLabel(pm)))}</span><span>${pl ? `prévu ${m(pl)} · ` : ''}réel <b>${m(re)}</b>${over ? ` · +${m(re - pl)}` : ''}</span></div>` : ''}${now ? `<div><span>${esc(cap(cycleLabel(mk)))}</span><span>déjà dépensé <b>${m(now)}</b></span></div>` : ''}</div>`; };
   openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Plan · ${esc(cycleLabel(mk))}</b><button data-act="planSave" style="font-weight:700">OK</button></div>
     
-    <div class="set">${CATS().map(c => `<div class="field"><span class="sub">${esc(c)}</span><input data-ball="${esc(c)}" inputmode="numeric" placeholder="0" value="${p[c] ? nb(p[c]) : ''}" style="text-align:right"></div>`).join('')}</div>
+    <div class="set">${CATS().map(c => `<div class="field"><span class="sub">${esc(c)}</span><input data-ball="${esc(c)}" inputmode="numeric" placeholder="0" value="${p[c] ? nb(p[c]) : ''}" style="text-align:right"></div>${pvLine(c)}`).join('')}</div>
     <div class="prev" id="bAllTot" style="margin-top:12px">Total prévu : <b>${m(budgetTotal(mk))}</b></div>
     <button class="btn gap" data-act="planSave">Enregistrer le plan</button>
     <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="cats">Ajouter ou renommer un poste</button></div>`);
