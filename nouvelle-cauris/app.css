@@ -417,3 +417,5 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .tlnow::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--brand)}
 .tlnow::after{content:'';flex:1;height:1px;background:var(--brand);opacity:.5}
 .tlnow span{order:0}
+.evprev{font-size:13px;color:var(--sub);margin:12px 2px 0;line-height:1.45}.evprev:empty{display:none}.evprev b{color:var(--brand)}
+.glhint{display:block;margin-top:10px;background:none;color:var(--brand);font:inherit;font-size:13.5px;font-weight:600;text-align:start;padding:0}

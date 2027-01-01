@@ -438,7 +438,7 @@ function goalCard(x) {
     <button class="glh" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${sub2}</span></div><span class="chev">›</span></button>
     <div class="glv"><b>${m(g.main)}</b><small>FCFA</small><span>${lbl}</span></div>
     ${g.target ? `<div class="bar" style="height:3px"><i style="width:${Math.min(Math.max(g.p, 0), 100)}%"></i></div><div class="glp">${g.p} %</div>` : ''}
-    ${kp ? `<div class="lk">${kp}</div>` : ''}${hint ? `<button class="sub glhint" data-act="editEnv" data-v="${x.id}">${hint} ›</button>` : ''}
+    ${kp ? `<div class="lk">${kp}</div>` : ''}${hint ? `<button class="glhint" data-act="envEditGo" data-v="${x.id}">${hint} ›</button>` : ''}
     ${btn || x.locked ? `<div class="inline" style="margin-top:12px">${btn}${x.locked ? `<button class="btn sm sec" data-act="interest" data-v="${x.id}">Intérêts</button>` : ''}</div>` : ''}
   </div>`;
 }
@@ -1207,6 +1207,7 @@ function envModal(id) {
     <div data-m="mois"><div class="lab">Charges par mois</div><div class="field"><input id="evChg" inputmode="numeric" placeholder="${chargesM() ? nb(chargesM()) + ' (ton plan)' : '0'}" value="${x.chg ? nb(x.chg) : ''}"><span class="sub">FCFA</span></div>
       <div class="lab">Nombre de mois</div><div class="field"><input id="evMult" inputmode="numeric" placeholder="6" value="${x.mult && x.mult !== 6 ? x.mult : ''}"></div></div>
     <div data-m="fixe mois rembt vers"><div class="lab"><span data-m="fixe mois">Versement prévu par mois</span><span data-m="rembt">Versé chaque mois</span><span data-m="vers">Versement mensuel</span></div><div class="field"><input id="evMo" inputmode="numeric" placeholder="0" value="${x.mo ? nb(x.mo) : ''}"><span class="sub">FCFA</span></div></div>
+    <div class="evprev" id="evPrev"></div>
     <div data-m="rembt"><div class="lab">À partir de</div><div class="field"><input id="evFrom" type="month" value="${x.from || ymOf(today())}"></div></div>
     <div data-m="vers rembt"><div class="lab">Jour du versement</div><div class="field"><input id="evDay" inputmode="numeric" placeholder="${goalMode(x) === 'rembt' ? 'par ex. 5' : dayOf(x)}" value="${x.day ? x.day : ''}"></div></div>
     <div data-m="vers"><div class="lab">Jusqu'à${x.id === 'bloq' && loanEndYm() && !x.until ? ' <small>(fin du prêt : ' + ymLabel(loanEndYm()) + ')</small>' : ''}</div><div class="field"><input id="evUntil" type="month" value="${x.until || ''}"></div></div>
@@ -1239,7 +1240,21 @@ function envDetail(x) {
     <h2>Mouvements</h2>
     <div class="list jl">${hist.length ? hist.map(txRow).join('') : '<div class="empty">Aucun mouvement</div>'}</div>`);
 }
-function gmShow() { try { document.querySelectorAll('#sheetIn [data-m]').forEach(el => { el.style.display = el.dataset.m.split(' ').includes(ui.evGm) ? '' : 'none'; }); } catch (e) {} }
+function evPreview() {
+  try {
+    const x = envOf(ui.modal), el = $('evPrev'); if (!x || !el) return;
+    const v = id => $(id) ? $(id).value : '';
+    const y = Object.assign({}, x, {gm: ui.evGm || '', goal: num(v('evGoal')), mo: num(v('evMo')), chg: num(v('evChg')), mult: Math.min(Math.max(num(v('evMult')) || 6, 1), 60), day: num(v('evDay')) || x.day, from: /^\d{4}-\d{2}$/.test(v('evFrom')) ? v('evFrom') : null, until: /^\d{4}-\d{2}$/.test(v('evUntil')) ? v('evUntil') : null, start: num(v('evStart'))});
+    const keep = E[x.id]; E[x.id] = keep - (x.start || 0) + (y.start || 0); const g = goalInfo(y); E[x.id] = keep;
+    let t = '';
+    if (g.gm === 'mois' && g.target) t = `Objectif : ${g.mult} × ${m(g.chg)} = <b>${m(g.target)}</b> · ${g.p} % atteint`;
+    else if (g.gm === 'fixe' && g.target) t = `Objectif <b>${m(g.target)}</b> · ${g.p} % atteint`;
+    else if (g.gm === 'rembt' && g.target && g.mo) t = `${g.months} mois de ${m(g.mo)} · fin prévue <b>${g.end ? ymLabel(g.end) : '–'}</b> · ${g.p} % reçu`;
+    else if (g.gm === 'vers' && g.mo && untilOf(y)) t = `Objectif : ${m(g.bal)} + ${g.n} × ${m(g.mo)} = <b>${m(g.target)}</b> en ${ymLabel(untilOf(y))} · ${g.p} % atteint`;
+    el.innerHTML = t;
+  } catch (e) {}
+}
+function gmShow() { evPreview(); try { document.querySelectorAll('#sheetIn [data-m]').forEach(el => { el.style.display = el.dataset.m.split(' ').includes(ui.evGm) ? '' : 'none'; }); } catch (e) {} }
 
 function pinModal() {
   ui.modal = 'pin';
@@ -1551,6 +1566,7 @@ document.addEventListener('click', async e => {
     case 'editEnv': ui.evEdit = false; envModal(v); break;
     case 'envLock': { const x = envOf(v); if (!x) break; x.locked = !x.locked; save(); render(); envModal(v); break; }
     case 'envEdit': ui.evEdit = true; envModal(v); break;
+    case 'envEditGo': ui.evEdit = true; envModal(v); break;
     case 'envBack': ui.evEdit = false; envModal(v); break;
     case 'envTrf': openSaisie({mode:'trf', acc:'sg', to:'ep', env:v}); break;
     case 'envGm': { ui.evGm = v; try { document.querySelectorAll('#sheetIn [data-act="envGm"]').forEach(c => c.classList.toggle('on', c.dataset.v === v)); } catch (e) {} gmShow(); break; }
@@ -1740,6 +1756,7 @@ $('restoreFile').addEventListener('change', e => { const f = e.target.files[0]; 
 $('schedFileIn').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { if ($('schedTxt')) { $('schedTxt').value = String(r.result); schedPreview(); } }; r.readAsText(f); });
 document.addEventListener('change', e => {
   const el = e.target;
+  if (/^ev(From|Until)$/.test(el.id)) evPreview();
   if (el.id === 'sCat') { saisie.cat = el.value; renderSaisie(); }
   if (el.id === 'sDate' && saisie) { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) saisie.d = el.value < S.since ? S.since : el.value; renderSaisie(); }
   if (el.id === 'seuil') { S.seuil = +el.value; save(); }
@@ -1751,6 +1768,7 @@ document.addEventListener('change', e => {
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
 document.addEventListener('input', e => {
+  if (/^ev(Goal|Mo|Chg|Mult|Day|Start)$/.test(e.target.id)) evPreview();
   if ((e.target.id === 'dTotal' || e.target.id === 'dRepay') && $('dRate')) { const b = num($('dTotal').value), r = num($('dRepay')?.value || ''); $('dRate').textContent = b && r > b ? `Intérêts ${m(r - b)} · soit ${rateTxt(r - b, b)}` : b && r && r < b ? 'Le montant à rembourser est plus petit que l\'emprunt' : ''; }
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
