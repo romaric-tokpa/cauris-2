@@ -516,3 +516,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .gost{display:flex;gap:8px;height:auto;flex-wrap:wrap}
 .gost i{width:10px;height:10px;border-radius:50%;background:none;box-shadow:inset 0 0 0 1.5px var(--track)}
 .gost i.on{background:var(--brand);box-shadow:none}
+/* anneau du fonds d'urgence : mois couverts au centre */
+.gorw{width:76px;height:76px}.gorg{width:76px;height:76px}
+.gorw b{display:flex;flex-direction:column;align-items:center;font-size:19px;line-height:1}
+.gorw b i{font-size:9px;font-weight:600;color:var(--sub);opacity:1;margin:3px 0 0;white-space:nowrap}

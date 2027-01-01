@@ -495,7 +495,7 @@ function goalFigs() {
   const hint = o => o.g.gm === 'vers' ? 'Fixe le versement mensuel' : o.g.gm === 'rembt' ? 'Fixe le montant et le versement par mois' : 'Saisis tes charges du mois';
   const row = o => {
     const p = Math.min(Math.max(o.g.p, 0), 100), sub = o.g.whole ? o.g.mDone + ' / ' + o.g.total + ' mois' : o.g.end ? 'fin ' + ymLabel(o.g.end) : '';
-    if (o.g.target && o.g.gm === 'mois') return `<button class="gol golr" data-act="editEnv" data-v="${o.x.id}"><span class="gorw">${ring(o, p)}<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span><i>%</i></b></span>
+    if (o.g.target && o.g.gm === 'mois') return `<button class="gol golr" data-act="editEnv" data-v="${o.x.id}"><span class="gorw">${ring(o, p)}<b>${covOf(o)}<i>sur ${o.x.mult || 6} mois</i></b></span>
       <span class="gon">${esc(o.x.name)}<small>${goalTitle(o.x) ? esc(goalTitle(o.x)) : '6 mois de charges'}</small><span class="gof"><span>${m(Math.min(o.g.main, o.g.target))} <em>sur ${m(o.g.target)}</em></span></span>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
     return `<button class="gol" data-act="${o.g.target ? 'editEnv' : 'envEditGo'}" data-v="${o.x.id}">
       <span class="goh"><span class="gon">${esc(o.x.name)}${goalTitle(o.x) ? `<small>${esc(goalTitle(o.x))}</small>` : ''}</span>${o.g.target ? `<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span><i>%</i></b>` : ''}</span>
@@ -510,6 +510,8 @@ function goalFigs() {
     }
     return `<span class="gob"><i style="width:${p}%"></i>${o.g.whole && o.g.total > 12 ? Array.from({length:Math.floor((o.g.total - 1) / 12)}, (_, k) => `<u style="left:${(k + 1) * 12 / o.g.total * 100}%"></u>`).join('') : ''}</span>`;
   };
+  // mois de charges couverts par la réserve (solde ÷ charges mensuelles de l'objectif)
+  const covOf = o => { const mult = o.x.mult || 6, c = o.g.target ? Math.min(o.g.main, o.g.target) * mult / o.g.target : 0; return (Math.floor(c * 10) / 10).toLocaleString('fr-FR', {maximumFractionDigits:1}); };
   const ring = (o, p) => { const C = 2 * Math.PI * 26; return `<svg class="gorg" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><circle class="on" cx="32" cy="32" r="26" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p / 100)}" style="--c:${C}"/></svg>`; };
   return `<section class="gobj"><div class="gohd"><h2>Objectif épargne</h2>${tot ? `<span><b>${m(got)}</b> sur ${m(tot)} · ${pAll} %</span>` : ''}</div>${gs.map(row).join('')}</section>`;
 }
