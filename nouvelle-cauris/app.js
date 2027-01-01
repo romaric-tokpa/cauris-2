@@ -454,6 +454,7 @@ function applyTheme() {
 /* ---------- écrans ---------- */
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'; };
 const backBtn = () => `<button class="back" data-act="up">${ICON.back} Retour</button>`;
+const avatar = () => S.photo ? `<img src="${S.photo}" alt="">` : initial();
 const initial = () => esc((S.name || 'C').trim().charAt(0).toUpperCase() || 'C');
 
 function vSetup() {
@@ -502,7 +503,7 @@ function vAccueil() {
   dueSoon.sort((a, b) => a.d.localeCompare(b.d));
   return `
   <div class="top">
-    <button class="av" data-act="go" data-v="reglages" aria-label="Réglages">${initial()}</button>
+    <button class="av" data-act="go" data-v="reglages" aria-label="Réglages">${avatar()}</button>
     <div class="hi"><b>${greet()}${S.name ? ', ' + esc(S.name) : ''}</b><span>${fmtDay(t)}</span></div>
     <button class="ib" data-act="hide" aria-label="Masquer les montants">${S.hide ? ICON.eyeoff : ICON.eye}</button>
     <button class="ib" data-act="theme" aria-label="Changer de thème">${isDark() ? ICON.sun : ICON.moon}</button>
@@ -692,7 +693,7 @@ function vReglages() {
   const bk = S.lastBackup ? new Date(S.lastBackup) : null;
   return `${backBtn()}
   <h1>Réglages</h1>
-  <div class="card row gap"><span class="av" style="width:52px;height:52px;font-size:20px">${initial()}</span><div class="grow"><div class="field" style="box-shadow:none;background:var(--card2);height:40px"><input data-f="name" placeholder="Ton prénom" maxlength="30" value="${esc(S.name)}" aria-label="Prénom"></div><div class="sub" style="margin-top:4px">Suivi depuis le ${fmtShort(S.since)} ${S.since.slice(0, 4)} · ${S.tx.length} opérations</div></div></div>
+  <div class="card row gap"><button class="av avp" data-act="photoPick" aria-label="${S.photo ? 'Changer la photo' : 'Ajouter une photo'}" style="width:56px;height:56px;font-size:20px">${avatar()}<i>${S.photo ? '' : '+'}</i></button><div class="grow"><div class="field" style="box-shadow:none;background:var(--card2);height:40px"><input data-f="name" placeholder="Ton prénom" maxlength="30" value="${esc(S.name)}" aria-label="Prénom"></div><div class="sub" style="margin-top:4px">Suivi depuis le ${fmtShort(S.since)} ${S.since.slice(0, 4)} · ${S.tx.length} opérations</div><div class="inline" style="margin-top:6px"><button class="lnk2" data-act="photoPick">${S.photo ? 'Changer la photo' : 'Ajouter ta photo'}</button>${S.photo ? `<button class="lnk2" data-act="photoDel" style="color:var(--sub)">Retirer</button>` : ''}</div></div></div>
   <h2>Apparence</h2>
   <div class="seg">${[[null, 'Noir'], ['clair', 'Clair']].map(([k, l]) => `<button class="${S.theme === k ? 'on' : ''}" data-act="setTheme" data-v="${k ?? ''}">${l}</button>`).join('')}</div>
   <h2>Sécurité</h2>
@@ -1009,45 +1010,45 @@ function renderSaisie() {
     const daily = () => S.acc.filter(x => x.id !== 'sg').concat(S.acc.filter(x => x.id === 'sg')); // dépenses : comptes du quotidien d'abord, SG courant en dernier
     const accTiles = (sel, act, withEp) => `<div class="accs" style="${withEp ? 'grid-template-columns:repeat(3,minmax(0,1fr))' : ''}">${(withEp ? S.acc : daily()).map(x => tile(x.id, x.short, B[x.id], sel === x.id, act)).join('')}${withEp ? tile('ep', 'Épargne', null, sel === 'ep', act) : ''}</div>`;
     const envChips = (key) => `<div class="chips">${S.ep.filter(x => key !== 'fromEnv' || !x.locked).map(x => `<button class="chip ${s[key] === x.id ? 'on' : ''}" data-act="sEnv" data-k="${key}" data-v="${x.id}">${esc(x.name)} · ${m(E[x.id])}</button>`).join('')}</div>`;
-    const isT = s.d === today(), isY = s.d === addDays(today(), -1);
-    const dateRow = `<div class="lab">Date</div><div class="row"><button class="chip ${isT ? 'on' : ''}" data-act="sDay" data-v="0">Aujourd'hui</button><button class="chip ${isY ? 'on' : ''}" data-act="sDay" data-v="-1">Hier</button><div class="field grow" style="height:36px;border-radius:99px;padding:0 12px"><input type="date" id="sDate" value="${s.d}" max="${today()}" min="${S.since}" aria-label="Date" style="font-size:14px"></div></div>`;
+    const yd = addDays(today(), -1), isT = s.d === today(), isY = s.d === yd, canY = yd >= S.since;
+    const dateRow = `<div class="lab">Date</div><div class="drow"><button class="chip ${isT ? 'on' : ''}" data-act="sDay" data-v="0">Aujourd'hui</button>${canY ? `<button class="chip ${isY ? 'on' : ''}" data-act="sDay" data-v="-1">Hier</button>` : ''}<label class="dpick ${!isT && !isY ? 'on' : ''}"><span>${isT || isY ? 'Autre jour' : fmtShort(s.d)}</span><input type="date" id="sDate" value="${s.d}" max="${today()}" min="${S.since}" aria-label="Choisir une date"></label></div>${canY ? '' : `<div class="dnote">Suivi depuis le ${fmtShort(S.since)} : pas de date avant</div>`}`;
     const lastFee = () => { const x = S.tx.slice().reverse().find(t => t.fee && t.t === s.mode && t.acc === (s.mode === 'trf' && s.acc === 'ep' ? 'ep:' + s.fromEnv : s.acc) && (s.mode !== 'trf' || t.to === (s.to === 'ep' ? 'ep:' + s.env : s.to))); return x ? x.fee : 0; };
     const lf = s.fee ? 0 : lastFee();
-    const feeField = `<div class="field gap"><span class="sub">Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span class="sub">FCFA</span></div>${lf ? `<div class="chips" style="margin-top:6px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
+    const feeField = `<div class="ln"><span>Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span>FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
     let body = '';
     if (s.mode === 'dep') body = `
       ${s.editId || s.rem || s.debt ? '' : `<div class="chips">${quickChips().map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l)} · ${nb(+v)}</button>`).join('')}</div>`}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
       <div class="lab">Catégorie</div>
-      <div class="field">${ci(s.cat, 'cat').replace('class="cat"', 'class="cat" style="width:30px;height:30px;background:none"')}<select id="sCat" aria-label="Catégorie">${CATS().map(c => `<option ${c === s.cat ? 'selected' : ''}>${c}</option>`).join('')}</select><span class="sub">▾</span></div>
-      ${s.fee || s.showFee || lf ? feeField : `<div class="inline"><button class="link" data-act="sFeeShow" style="font-size:12.5px">+ Frais de paiement</button></div>`}
-      <div class="field gap"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
+      <div class="cgrid">${CATS().map(c => `<button class="cg ${c === s.cat ? 'on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${ci(c)}<span>${esc(c)}</span></button>`).join('')}</div>
+      ${s.fee || s.showFee || lf ? feeField : `<button class="lnk2" data-act="sFeeShow">+ Frais de paiement</button>`}
+      <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
       <div class="lab">Besoin ou envie</div>
-      <div class="row"><button class="chip ${s.need === 'besoin' ? 'on' : ''}" data-act="need" data-v="besoin">Besoin</button><button class="chip ${s.need === 'envie' ? 'on' : ''}" data-act="need" data-v="envie">Envie</button><span class="grow"></span>${s.editId ? '' : `<button class="link" data-act="toEnvies" style="font-size:13px">Liste d'envies ›</button>`}</div>`;
+      <div class="drow"><button class="chip ${s.need === 'besoin' ? 'on' : ''}" data-act="need" data-v="besoin">Besoin</button><button class="chip ${s.need === 'envie' ? 'on' : ''}" data-act="need" data-v="envie">Envie</button><span class="grow"></span>${s.editId ? '' : `<button class="link" data-act="toEnvies" style="font-size:13px">Liste d'envies ›</button>`}</div>`;
     if (s.mode === 'rev') body = `
       <div class="lab">Catégorie</div>
       <div class="chips">${REV_CATS.map(c => `<button class="chip ${s.revCat === c ? 'on' : ''}" data-act="revCat" data-v="${c}">${c}</button>`).join('')}</div>
       <div class="lab">Arrive sur</div>${accTiles(s.acc, 'sAcc', true)}
       ${s.acc === 'ep' ? envChips('env') : ''}
-      <div class="field gap"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
+      <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
     if (s.mode === 'trf') body = `
       <div class="lab" style="display:flex;justify-content:space-between">De<button class="link" data-act="sSwap" style="font-size:12.5px">⇅ Inverser</button></div>${accTiles(s.acc, 'sAcc', true)}
       ${s.acc === 'ep' ? envChips('fromEnv') : ''}
       <div class="lab">Vers</div>${accTiles(s.to, 'sTo', true)}
       ${s.to === 'ep' ? envChips('env') : ''}
       ${feeField}
-      <div class="field gap"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
+      <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
     const canMode = !s.editId && !s.rem && !s.debt && !s.envId;
-    $('sheetIn').innerHTML = `
+    $('sheetIn').innerHTML = `<div class="sai">
       <div class="sh"><button data-act="close">Annuler</button><b>${s.editId ? 'Modifier l\'opération' : 'Nouvelle opération'}</b><span style="width:52px"></span></div>
-      ${canMode ? `<div class="seg">${[['dep', 'Dépense'], ['rev', 'Revenu'], ['trf', 'Transfert']].map(([k, l]) => `<button class="${s.mode === k ? 'on' : ''}" data-act="sMode" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
-      <label class="amtbig" style="${s.mode === 'rev' ? 'color:var(--green)' : ''}">${s.mode === 'rev' && a ? '+' : ''}<input id="sAmt" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="0" aria-label="Montant" value="${a ? nb(a) : ''}" style="width:${Math.max(1, a ? nb(a).length : 1) + .2}ch"><small>FCFA</small></label>
+      ${canMode ? `<div class="stabs">${[['dep', 'Dépense'], ['rev', 'Revenu'], ['trf', 'Transfert']].map(([k, l]) => `<button class="${s.mode === k ? 'on' : ''}" data-act="sMode" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+      <label class="amtbig">${s.mode === 'rev' && a ? '+' : ''}<input id="sAmt" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="0" aria-label="Montant" value="${a ? nb(a) : ''}" style="width:${Math.max(1, a ? nb(a).length : 1) + .2}ch"><small>FCFA</small></label>
       <div class="prev">${prev || 'Tape le montant'}</div>
       ${body}
       ${dateRow}
       ${short > 0 && s.mode === 'dep' ? `<button class="btn or" style="margin-top:16px" data-act="refill">Approvisionner ${esc(accOf(s.acc).name)} d'abord</button>` : ''}
       <button class="btn${short > 0 ? ' sec' : ''}" style="margin-top:${short > 0 && s.mode === 'dep' ? 8 : 16}px" data-act="sSave" ${a && short <= 0 ? '' : 'disabled'}>Enregistrer</button>
-      ${short > 0 && s.mode === 'dep' ? `<button class="link" style="display:block;margin:12px auto 0;font-size:13px" data-act="sForce">Enregistrer quand même : ${esc(accOf(s.acc).name)} passe à ${m(B[s.acc] - a)}</button>` : ''}`;
+      ${short > 0 && s.mode === 'dep' ? `<button class="link" style="display:block;margin:12px auto 0;font-size:13px" data-act="sForce">Enregistrer quand même : ${esc(accOf(s.acc).name)} passe à ${m(B[s.acc] - a)}</button>` : ''}</div>`;
   });
 }
 
@@ -1337,6 +1338,9 @@ document.addEventListener('click', async e => {
     case 'sFeeLast': saisie.fee = String(+v); renderSaisie(); break;
     case 'sTo': saisie.to = v; renderSaisie(); break;
     case 'sEnv': saisie[b.dataset.k] = v; renderSaisie(); break;
+    case 'photoPick': $('photoIn').value = ''; $('photoIn').click(); break;
+    case 'photoDel': snap(); delete S.photo; save(); render(); toast('Photo retirée'); break;
+    case 'sCatPick': saisie.cat = v; renderSaisie(); break;
     case 'sDay': saisie.d = addDays(today(), +v); if (saisie.d < S.since) saisie.d = S.since; renderSaisie(); break;
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
     case 'revCat': saisie.revCat = v; renderSaisie(); break;
@@ -1546,6 +1550,16 @@ document.addEventListener('click', async e => {
 });
 $('veil').addEventListener('click', closeSheet);
 $('toastU').addEventListener('click', undo);
+$('photoIn').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { const img = new Image(); img.onload = () => {
+    const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const k = Math.min(img.naturalWidth, img.naturalHeight);
+    c.getContext('2d').drawImage(img, (img.naturalWidth - k) / 2, (img.naturalHeight - k) / 2, k, k, 0, 0, n, n);
+    snap(); S.photo = c.toDataURL('image/jpeg', 0.82); save(); render(); toast('Photo ajoutée');
+  }; img.onerror = () => toast('Image illisible, essaie une autre photo', false); img.src = r.result; };
+  r.readAsDataURL(f);
+});
 $('restoreFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreFrom(f); });
 $('schedFileIn').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { if ($('schedTxt')) { $('schedTxt').value = String(r.result); schedPreview(); } }; r.readAsText(f); });
 document.addEventListener('change', e => {
