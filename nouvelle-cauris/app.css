@@ -350,3 +350,4 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=month]::-webkit-c
 .app.swiping #view{z-index:1;background:var(--bg);box-shadow:-12px 0 32px rgba(0,0,0,.55);overflow:hidden}
 .app.swiping .nav{z-index:2}
 .acy{justify-content:space-between;margin-top:18px}.acyp{margin-top:8px}.acyp.bad{color:var(--or)}
+.calb{width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--brand);-webkit-tap-highlight-color:transparent;transition:opacity .2s}.calb:active{opacity:.5}.calb svg{width:20px;height:20px}

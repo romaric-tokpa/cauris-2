@@ -741,9 +741,15 @@ function vReglages() {
   <p class="note" style="text-align:center;opacity:.5">${VERSION}</p>`;
 }
 
+const CAL_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M12 13v4M10 15h4"/></svg>';
+function remNext(day) { const t = today(), y = +t.slice(0, 4), mo = +t.slice(5, 7); const last = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  let d = Math.min(day, last(y, mo)), s = y + '-' + pad(mo) + '-' + pad(d); if (s >= t) return s;
+  const ny = mo === 12 ? y + 1 : y, nm = mo === 12 ? 1 : mo + 1; return ny + '-' + pad(nm) + '-' + pad(Math.min(day, last(ny, nm))); }
+function icsHref(list) { const j = JSON.stringify(list.map(x => ({id:x.id, n:x.name, a:x.amt, f:x.fee || 0, day:x.day, s:remNext(x.day)})));
+  return '/api/ics?d=' + btoa(unescape(encodeURIComponent(j))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function vRappels() {
-  return `${backBtn()}<h1>Rappels de paiement</h1>
-  <div class="card list gap">${S.rem.length ? S.rem.slice().sort((a, b) => a.day - b.day).map(x => `<div class="it"><div class="date"><small>le</small><b>${x.day}</b></div><div class="t"><b>${esc(x.name)}</b><span>${m(x.amt)}${x.fee ? ' + ' + nb(x.fee) + ' de frais' : ''} · ${esc(accOf(x.acc)?.name || '')}</span></div><button class="btn sm sec" data-act="remDel" data-v="${x.id}">${ui.remDel === x.id ? 'Confirmer' : 'Retirer'}</button></div>`).join('') : '<div class="empty">Aucun rappel.</div>'}</div>
+  return `${backBtn()}<div class="row" style="align-items:center"><h1 class="grow">Rappels de paiement</h1>${S.rem.length > 1 ? `<a class="calb" href="${icsHref(S.rem)}" target="_blank" rel="noopener" aria-label="Ajouter tous les rappels au calendrier">${CAL_ICO}</a>` : ''}</div>
+  <div class="card list gap">${S.rem.length ? S.rem.slice().sort((a, b) => a.day - b.day).map(x => `<div class="it"><div class="date"><small>le</small><b>${x.day}</b></div><div class="t"><b>${esc(x.name)}</b><span>${m(x.amt)}${x.fee ? ' + ' + nb(x.fee) + ' de frais' : ''} · ${esc(accOf(x.acc)?.name || '')}</span></div><a class="calb" href="${icsHref([x])}" target="_blank" rel="noopener" aria-label="Ajouter ${esc(x.name)} au calendrier">${CAL_ICO}</a><button class="btn sm sec" data-act="remDel" data-v="${x.id}">${ui.remDel === x.id ? 'Confirmer' : 'Retirer'}</button></div>`).join('') : '<div class="empty">Aucun rappel.</div>'}</div>
   <h2>Ajouter un rappel</h2>
   <div class="field"><input id="remName" placeholder="Nom" maxlength="30"></div>
   <div class="two gap"><div class="field"><input id="remAmt" inputmode="numeric" placeholder="Montant"><span class="sub">FCFA</span></div><div class="field"><span class="sub">Le</span><select id="remDay">${Array.from({length:31}, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></div></div>
