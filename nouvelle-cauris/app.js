@@ -1032,7 +1032,8 @@ function renderSaisie() {
       ${s.editId || s.rem || s.debt ? '' : `<div class="chips">${quickChips().map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l)} · ${nb(+v)}</button>`).join('')}</div>`}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
       <div class="lab">Catégorie</div>
-      <div class="cgrid">${CATS().map(c => `<button class="cg ${c === s.cat ? 'on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${ci(c)}<span>${esc(c)}</span></button>`).join('')}</div>
+      <button class="crow ${s.catOpen ? 'on' : ''}" data-act="sCatOpen">${ci(s.cat)}<span>${esc(s.cat)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      ${s.catOpen ? `<div class="cgrid">${CATS().map(c => `<button class="cg ${c === s.cat ? 'on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${ci(c)}<span>${esc(c)}</span></button>`).join('')}</div>` : ''}
       ${s.fee || s.showFee || lf ? feeField : `<button class="lnk2" data-act="sFeeShow">+ Frais de paiement</button>`}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
       <div class="lab">Besoin ou envie</div>
@@ -1202,7 +1203,11 @@ function showLock() {
     <button class="alt" data-act="lockCode">${S.lock.face && S.lock.cred ? 'Code' : 'Entrer le code'}</button>`;
   $('lock').classList.remove('off');
   if (!(S.lock.face && S.lock.cred)) lockCode();
-  else setTimeout(async () => { if (!ui.unlocked && await faceCheck()) unlock(); }, 250); // iOS peut exiger un geste : le bouton reste là
+  else if (S.lock.auto !== false) setTimeout(async () => {
+    if (ui.unlocked || $('lock').classList.contains('off')) return;
+    if (await faceCheck()) { unlock(); return; }
+    if (faceErr && faceErr.fast) { S.lock.auto = false; save(); } // iOS a refusé sans geste : la prochaine fois, un seul toucher sur Face ID
+  }, 350);
 }
 function lockCode(err) {
   $('lock').innerHTML = `<p>${err ? 'Code incorrect' : 'Entre ton code'}</p><div class="dots ${err ? 'err' : ''}">${[0, 1, 2, 3].map(i => `<i class="${i < code.length ? 'f' : ''}"></i>`).join('')}</div>
@@ -1210,25 +1215,29 @@ function lockCode(err) {
     ${S.lock.face && S.lock.cred ? `<button class="alt" data-act="unlockFace">Face ID</button>` : ''}`;
 }
 function unlock() {
-  ui.unlocked = true; $('lock').classList.add('off');
+  ui.unlocked = true; ui.unlockedAt = Date.now(); hiddenAt = 0; $('lock').classList.add('off');
   if (pendingQuick) { const p = pendingQuick; pendingQuick = null; setTimeout(() => openSaisie(p), 300); }
 }
 async function faceCreate() {
   if (!window.PublicKeyCredential) { toast("Face ID n'est pas disponible ici", false); return false; }
   try {
     const cred = await navigator.credentials.create({publicKey:{
-      challenge: rnd(32), rp:{name:'Cauris'}, user:{id: rnd(16), name:'cauris', displayName:'Cauris'},
+      challenge: rnd(32), rp:{name:'Cauris', id: location.hostname}, user:{id: rnd(16), name:'cauris', displayName:'Cauris'},
       pubKeyCredParams:[{type:'public-key', alg:-7}, {type:'public-key', alg:-257}],
       authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'discouraged'}, timeout:60000
     }});
     S.lock.cred = b64(cred.rawId); return true;
   } catch (e) { toast('Face ID non activé', false); return false; }
 }
-async function faceCheck() {
-  try {
-    await navigator.credentials.get({publicKey:{challenge: rnd(32), allowCredentials:[{type:'public-key', id: unb64(S.lock.cred)}], userVerification:'required', timeout:60000}});
-    return true;
-  } catch (e) { return false; }
+let faceP = null, faceErr = null;
+function faceCheck() {
+  // une seule demande à la fois : un toucher pendant la demande automatique attend la même réponse
+  if (faceP) return faceP;
+  const t0 = Date.now();
+  faceP = navigator.credentials.get({publicKey:{challenge: rnd(32), rpId: location.hostname, allowCredentials:[{type:'public-key', id: unb64(S.lock.cred), transports:['internal']}], userVerification:'required', timeout:60000}})
+    .then(() => { faceErr = null; return true; }, e => { faceErr = {name: e && e.name, fast: Date.now() - t0 < 900}; return false; })
+    .finally(() => { setTimeout(() => { faceP = null; }, 0); });
+  return faceP;
 }
 
 /* ---------- sauvegarde et export ---------- */
@@ -1434,7 +1443,8 @@ document.addEventListener('click', async e => {
     case 'sEnv': saisie[b.dataset.k] = v; renderSaisie(); break;
     case 'photoPick': $('photoIn').value = ''; $('photoIn').click(); break;
     case 'photoDel': snap(); delete S.photo; save(); render(); toast('Photo retirée'); break;
-    case 'sCatPick': saisie.cat = v; renderSaisie(); break;
+    case 'sCatPick': saisie.cat = v; saisie.catOpen = false; renderSaisie(); break;
+    case 'sCatOpen': saisie.catOpen = !saisie.catOpen; renderSaisie(); break;
     case 'sDay': saisie.d = addDays(today(), +v); if (saisie.d < S.since) saisie.d = S.since; renderSaisie(); break;
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
     case 'revCat': saisie.revCat = v; renderSaisie(); break;
@@ -1598,7 +1608,7 @@ document.addEventListener('click', async e => {
     case 'pinOff': S.lock = {pin:null, salt:null, face:false, cred:null}; save(); render(); toast('Code retiré', false); break;
     case 'lockNow': showLock(); break;
     case 'lockCode': lockCode(); break;
-    case 'unlockFace': if (await faceCheck()) unlock(); break;
+    case 'unlockFace': if (await faceCheck()) { S.lock.auto = true; save(); unlock(); } break;
     case 'lockKey':
       code = v === '⌫' ? code.slice(0, -1) : (code + v).slice(0, 4);
       if (code.length === 4) { const ok = (await hash(code, S.lock.salt)) === S.lock.pin; code = ''; if (ok) unlock(); else lockCode(true); }
@@ -1691,7 +1701,7 @@ document.addEventListener('keydown', e => {
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => !S.theme && applyTheme());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (S.lock.pin && ui.unlocked && hiddenAt && Date.now() - hiddenAt > 60000) { closeSheet(); showLock(); }
+  if (S.lock.pin && ui.unlocked && !faceP && hiddenAt && Date.now() - hiddenAt > 60000 && Date.now() - (ui.unlockedAt || 0) > 5000) { closeSheet(); showLock(); }
   if (ui._day && ui._day !== today()) softRender();
   ui._day = today();
 });
