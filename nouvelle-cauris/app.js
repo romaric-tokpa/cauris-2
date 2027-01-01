@@ -78,6 +78,10 @@ const CI = {
   Famille:'<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>',
   Transport:'<rect x="4" y="6" width="16" height="10" rx="3"/><path d="M4 12h16M7 19v-3M17 19v-3"/>',
   Courses:'<path d="M5 7h14l-1.5 11h-11z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+  Nourriture:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3 4-3 7h3"/>',
+  'Électricité':'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  Eau:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  Internet:'<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".6"/>',
   Repas:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3 4-3 7h3"/>',
   Abonnements:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
   Frais:'<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
@@ -85,6 +89,7 @@ const CI = {
   Factures:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   'Téléphone':'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   'Santé':'<path d="M12 5v14M5 12h14"/>',
+  'Vêtements':'<path d="M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/>',
   Loisirs:'<circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8.5 14.5a5 5 0 0 0 7 0"/>',
   'Éducation':'<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',
   Dettes:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
@@ -115,7 +120,8 @@ const logo = (id, sm) => {
   return `<span class="${c}" style="background:#1D6B43"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/></svg></span>`;
 };
 
-const DEP_CATS = ['Transport','Repas','Courses','Famille','Abonnements','Frais','Loyer','Factures','Téléphone','Santé','Loisirs','Éducation','Dettes','Projets','Autre'];
+const DEP_CATS = ['Nourriture','Transport','Loyer','Électricité','Eau','Internet','Famille','Loisirs','Vêtements','Dettes','Téléphone','Abonnements','Santé','Frais','Éducation','Projets','Autre'];
+const OLD_CATS = {Repas:'Nourriture', Courses:'Nourriture', Factures:'Autre'};
 const REV_CATS = ['Salaire','Commission','Intérêts','Remboursement','Autre'];
 const PRINCIPES = [
   "La vraie richesse, c'est l'argent que tu ne dépenses pas. On ne la voit pas, mais elle te protège.",
@@ -162,6 +168,9 @@ function migrate() {
   });
   DEF().ep.forEach(d => { if (!S.ep.some(x => x.id === d.id)) S.ep.push(d); });
   S.debts.forEach(d => { if (!d.kind) d.kind = /étudiant|etudiant|sgbci/i.test(d.name) ? 'fixe' : 'variable'; });
+  S.tx.forEach(t => { if (t.cat && OLD_CATS[t.cat]) t.cat = OLD_CATS[t.cat]; });
+  Object.keys(OLD_CATS).forEach(c => { if (S.budget[c]) { const n = OLD_CATS[c]; S.budget[n] = (S.budget[n] || 0) + S.budget[c]; delete S.budget[c]; } });
+  (S.rem || []).forEach(r => { if (r.cat && OLD_CATS[r.cat]) r.cat = OLD_CATS[r.cat]; });
   const prec = S.ep.find(x => x.id === 'prec');
   if (prec && prec.note === 'Objectif : 6 mois de charges') prec.note = DEF().ep[0].note;
 }
@@ -324,6 +333,7 @@ const daySpent = d => S.tx.reduce((s, t) => s + (t.d === d ? (t.t === 'dep' ? t.
 const rangeSpent = (a, b) => S.tx.reduce((s, t) => s + (t.d >= a && t.d <= b ? (t.t === 'dep' ? t.amt : 0) + (t.t === 'trf' ? (t.fee || 0) : 0) : 0), 0);
 const budgetCats = () => DEP_CATS.filter(c => S.budget[c] > 0);
 const budgetTotal = () => budgetCats().reduce((s, c) => s + S.budget[c], 0);
+const chargesM = () => budgetTotal() || S.charges || 0; // charges fixes = total des budgets quand ils existent
 const budgetSpent = mk => budgetCats().reduce((s, c) => s + spentCat(c, mk), 0);
 const epFlow = t => (t.t === 'trf' && isEp(t.to) && !isEp(t.acc)) ? t.amt : (t.t === 'rev' && isEp(t.acc)) ? t.amt : (t.t === 'trf' && isEp(t.acc) && !isEp(t.to)) ? -t.amt : 0;
 const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0), 0);
@@ -387,7 +397,7 @@ function vAccueil() {
   const C = 2 * Math.PI * 40;
   const princ = PRINCIPES[day % PRINCIPES.length];
   const prec = E.prec ?? 0;
-  const marge = S.charges ? (prec / S.charges).toFixed(1).replace('.', ',') : null;
+  const marge = chargesM() ? (prec / chargesM()).toFixed(1).replace('.', ',') : null;
   const txs = sortTx(S.tx.filter(x => x.d === t));
   const isSun = dOf(t).getDay() === 0, wk = mondayOf(t), revDone = !!S.reviews[wk];
   const needBackup = !SY.on ? 'off' : SY.err && (!SY.lastOk || Date.now() - SY.lastOk > 2 * 864e5) ? 'err' : '';
@@ -477,9 +487,9 @@ function vBudget() {
   const overAmt = over.reduce((s, r) => s + r.s - r.b, 0);
   const noB = DEP_CATS.filter(c => !(S.budget[c] > 0));
   return `
-  <h1>Budget</h1><div class="sub">${cap(cycleLabel(mk))} · ${fmtShort(cycleRange(mk).start)} au ${fmtShort(cycleRange(mk).end)} · construit sur ton salaire fixe, sans les commissions</div>
+  <h1>Budget</h1><div class="sub">${cap(cycleLabel(mk))} · ${fmtShort(cycleRange(mk).start)} au ${fmtShort(cycleRange(mk).end)}</div>
   <div class="card hero gap">
-    <div class="row"><div class="grow"><div class="lbl">Dépensé</div><div class="big">${m(bs)}<small>FCFA</small></div><div class="sub">sur ${m(bt)} prévus</div></div><div style="font-size:30px;font-weight:800;letter-spacing:-.03em">${pct} %</div></div>
+    <div class="row"><div class="grow"><div class="lbl">Dépensé</div><div class="big">${m(bs)}<small>FCFA</small></div><div class="sub">sur ${m(bt)} de charges fixes${bt > bs ? ' · reste ' + m(bt - bs) : ''}</div></div><div style="font-size:30px;font-weight:800;letter-spacing:-.03em">${pct} %</div></div>
     <div class="bar" style="margin-top:14px;height:10px"><i class="${pct >= 100 ? 'o' : ''}" style="width:${Math.min(pct, 100)}%"></i></div>
     ${!bt ? `<div class="pill n" style="margin-top:12px">Aucun budget fixé pour l'instant</div>` : over.length ? `<div class="pill o" style="margin-top:12px">${over.length} catégorie${over.length > 1 ? 's' : ''} dépassée${over.length > 1 ? 's' : ''}, ${m(overAmt)} de plus que prévu</div>` : `<div class="pill" style="margin-top:12px">Aucune catégorie dépassée</div>`}
   </div>
@@ -491,7 +501,8 @@ function vBudget() {
   }).join('')}</div>` : ''}
   <h2>Sans budget <small>${noB.length} catégorie${noB.length > 1 ? 's' : ''}</small></h2>
   <div class="card list">${noB.map(c => `<button class="it" data-act="editB" data-v="${esc(c)}">${ci(c)}<div class="t"><b>${esc(c)}</b><span>${spentCat(c, mk) ? m(spentCat(c, mk)) + ' dépensés' : 'Rien sur ce cycle'}</span></div><span class="link">Fixer</span></button>`).join('')}</div>
-  <p class="note">Touche une catégorie pour changer son budget. Rien n'est mis de côté.</p>`;
+  <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="bAll">Fixer tous les budgets</button></div>
+  <p class="note" style="text-align:center">Le total des budgets fait tes charges fixes. Les échéances du prêt comptent dans Dettes.</p>`;
 }
 
 function vAnalyses() {
@@ -537,7 +548,7 @@ function vAnalyses() {
 }
 
 function vEpargne() {
-  const tot = epTotal(), free = epFree(), locked = epLocked(), lib = S.charges ? (free / S.charges).toFixed(1).replace('.', ',') : null;
+  const tot = epTotal(), free = epFree(), locked = epLocked(), lib = chargesM() ? (free / chargesM()).toFixed(1).replace('.', ',') : null;
   const loans = openLoans(), lentT = loans.reduce((s, l) => s + l.amt, 0);
   const log = sortTx(S.tx.filter(t => epFlow(t) || (t.t === 'trf' && isEp(t.acc) && isEp(t.to)))).slice(0, 6);
   return `
@@ -585,7 +596,7 @@ function vReglages() {
   <div class="card list">
     <button class="it" data-act="tab" data-v="budget"><div class="t"><b>Budget sur salaire fixe</b><span>Les commissions restent hors budget</span></div><span class="chev">›</span></button>
     <div class="it"><div class="t"><b>Jour de paie</b><span>Début de chaque cycle : ${cap(cycleLabel(mkOf(today())))}, du ${fmtShort(cycleRange(mkOf(today())).start)} au ${fmtShort(cycleRange(mkOf(today())).end)}</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:84px"><select id="payDay" aria-label="Jour de paie">${Array.from({length:31}, (_, i) => `<option value="${i + 1}" ${(S.payDay || 28) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div></div>
-    <div class="it"><div class="t"><b>Charges fixes par mois</b><span>Pour la marge de sécurité</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:130px"><input data-f="charges" inputmode="numeric" placeholder="0" value="${S.charges ? nb(S.charges) : ''}" style="text-align:right" aria-label="Charges par mois"></div></div>
+    ${budgetTotal() ? `<button class="it" data-act="tab" data-v="budget"><div class="t"><b>Charges fixes par mois</b><span>Total de tes budgets</span></div><span class="amt">${m(budgetTotal())}</span></button>` : `<div class="it"><div class="t"><b>Charges fixes par mois</b><span>Ou fixe tes budgets</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:130px"><input data-f="charges" inputmode="numeric" placeholder="0" value="${S.charges ? nb(S.charges) : ''}" style="text-align:right" aria-label="Charges par mois"></div></div>`}
     <button class="it" data-act="go" data-v="rappels"><div class="t"><b>Rappels de paiement</b><span>${S.rem.length ? S.rem.length + ' rappel' + (S.rem.length > 1 ? 's' : '') : 'Loyer, famille, échéances'}</span></div><span class="chev">›</span></button>
   </div>
   <h2>Comptes <small>Solde de départ au ${fmtShort(S.since)}</small></h2>
@@ -853,7 +864,7 @@ function quickChips() {
     const k = t.label + '|' + t.amt + '|' + t.cat + '|' + t.acc; count[k] = (count[k] || 0) + 1;
   });
   const mine = Object.entries(count).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k.split('|'));
-  const def = [['Taxi', '1500', 'Transport', 'cash'], ['Gbaka', '300', 'Transport', 'cash'], ['Déjeuner', '2000', 'Repas', 'wave'], ['Crédit tél.', '1000', 'Téléphone', 'om']];
+  const def = [['Taxi', '1500', 'Transport', 'cash'], ['Gbaka', '300', 'Transport', 'cash'], ['Déjeuner', '2000', 'Nourriture', 'wave'], ['Crédit tél.', '1000', 'Téléphone', 'om']];
   const out = mine.slice();
   def.forEach(d => { if (out.length < 4 && !out.some(o => o[0] === d[0])) out.push(d); });
   return out;
@@ -1000,6 +1011,15 @@ function budgetModal(c) {
     <div class="field"><input id="bAmt" inputmode="numeric" value="${S.budget[c] ? nb(S.budget[c]) : ''}" placeholder="0 = sans budget"><span class="sub">FCFA</span></div>
     <div class="chips gap">${[5000, 10000, 25000, 50000].map(v => `<button class="chip" data-act="bQuick" data-v="${v}">${nb(v)}</button>`).join('')}</div>
     <button class="btn gap" data-act="bSave" data-v="${esc(c)}">Enregistrer</button>`);
+}
+
+function budgetAllModal() {
+  ui.modal = 'bAll';
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Charges fixes</b><button data-act="bAllSave" style="font-weight:700">OK</button></div>
+    <div class="sub">Par cycle de paie. Vide = sans budget.</div>
+    <div class="set">${DEP_CATS.map(c => `<div class="field"><span class="sub">${esc(c)}</span><input data-ball="${esc(c)}" inputmode="numeric" placeholder="0" value="${S.budget[c] ? nb(S.budget[c]) : ''}" style="text-align:right"></div>`).join('')}</div>
+    <div class="prev" id="bAllTot" style="margin-top:12px">Total : <b>${m(budgetTotal())}</b></div>
+    <button class="btn gap" data-act="bAllSave">Enregistrer</button>`);
 }
 
 function envModal(id) {
@@ -1206,6 +1226,8 @@ document.addEventListener('click', async e => {
     case 'editB': budgetModal(v); break;
     case 'bQuick': $('bAmt').value = nb(+v); break;
     case 'bSave': { snap(); const n = num($('bAmt').value); if (n) S.budget[v] = n; else delete S.budget[v]; save(); closeSheet(); render(); toast(`Budget ${v} : ${n ? nb(n) : 'aucun'}`); break; }
+    case 'bAll': budgetAllModal(); break;
+    case 'bAllSave': { snap(); document.querySelectorAll('[data-ball]').forEach(el => { const c = el.dataset.ball, n = num(el.value); if (n) S.budget[c] = n; else delete S.budget[c]; }); save(); closeSheet(); render(); toast(`Charges fixes : ${m(budgetTotal())} par cycle`); break; }
     case 'editEnv': envModal(v); break;
     case 'envLock': { const x = envOf(v); if (!x) break; x.locked = !x.locked; save(); render(); envModal(v); break; }
     case 'interest': openSaisie({mode:'rev', acc:'ep', env:v, revCat:'Intérêts', label:'Intérêts'}); break;
@@ -1353,7 +1375,7 @@ document.addEventListener('click', async e => {
     case 'syOff': if (!ui.syOffArmed) { ui.syOffArmed = true; render(); break; } ui.syOffArmed = false; SY = {}; syKey = null; sySave(); render(); toast('Téléphone déconnecté. La copie en ligne reste.', false); break;
     case 'export': exportXlsx(); break;
     case 'restore': $('restoreFile').value = ''; $('restoreFile').click(); break;
-    case 'restoreOk': { const d = ui.restore; if (!d) break; snap(); S = Object.assign(DEF(), d.S); S.lock = Object.assign(DEF().lock, d.S.lock || {}); ui.restore = null; save(); closeSheet(); ui.sub = null; ui.tab = 'accueil'; render(); toast('Sauvegarde restaurée'); break; }
+    case 'restoreOk': { const d = ui.restore; if (!d) break; snap(); S = Object.assign(DEF(), d.S); S.lock = Object.assign(DEF().lock, d.S.lock || {}); migrate(); ui.restore = null; save(); closeSheet(); ui.sub = null; ui.tab = 'accueil'; render(); toast('Sauvegarde restaurée'); break; }
     case 'wipe': if (!ui.wipeArmed) { ui.wipeArmed = true; render(); break; } SY = {}; syKey = null; sySave(); localStorage.removeItem(KEY); S = DEF(); lastSnap = null; ui = {tab:'accueil', sub:null, aSeg:'mois', unlocked:true}; save(); render(); toast('Toutes les données sont effacées', false); break;
   }
 });
@@ -1368,6 +1390,7 @@ document.addEventListener('change', e => {
   if (el.id === 'seuil') { S.seuil = +el.value; save(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
+  if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total : <b>' + m(t) + '</b>'; }
   if (el.dataset.f === 'charges') { S.charges = num(el.value); save(); render(); }
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
