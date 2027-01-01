@@ -405,6 +405,8 @@ const ymAdd = (ym, n) => { const t = +ym.slice(0, 4) * 12 + (+ym.slice(5) - 1) +
 const ymDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
 const ymLabel = ym => MONTHS[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4);
 const goalMode = x => x.gm != null ? x.gm : (x.id === 'prec' ? 'mois' : x.id === 'bloq' ? 'vers' : x.goal ? 'fixe' : '');
+const loanOf = () => S.debts.find(d => d.kind === 'fixe' && d.sched && d.sched.length);
+const loanInst = () => { const d = loanOf(); if (!d) return null; const rows = d.sched.filter(r => !isFeeRow(r)); return {rows, first:rows[0].d, before:rows.filter(r => r.d < S.since).length}; };
 const loanEndYm = () => { const d = S.debts.find(d => d.kind === 'fixe' && d.sched && d.sched.length); return d ? ymOf(d.sched[d.sched.length - 1].d) : null; };
 const dayOf = x => x.day || (x.id === 'bloq' ? 30 : 25); // épargne obligatoire : au plus tard le 30, modifiable
 const untilOf = x => x.until || (x.id === 'bloq' ? loanEndYm() : null);
@@ -427,7 +429,10 @@ function goalInfo(x) {
     const deps = into.filter(t => t.t === 'trf');
     g.main = bal; g.deposited = sumAmt(deps); g.done = deps.some(t => ymOf(t.d) === ym);
     g.n = untilOf(x) && mo ? Math.max(ymDiff(ym, untilOf(x)) + (g.done ? 0 : 1), 0) : 0;
-    g.target = mo && untilOf(x) ? bal + g.n * mo : 0; g.due = !g.done && mo > 0 && (!untilOf(x) || ym <= untilOf(x));
+    g.target = mo && untilOf(x) ? bal + g.n * mo : 0;
+    const li = x.id === 'bloq' && !x.until ? loanInst() : null;
+    if (li && mo) { g.whole = true; g.total = li.rows.length; g.target = mo * g.total; g.mDone = Math.min(g.total, li.before + g.deposited / mo | 0); g.since = ymOf(li.first); }
+    g.due = !g.done && mo > 0 && (!untilOf(x) || ym <= untilOf(x));
   }
   if (gm === 'mois' || gm === 'fixe') { g.left = Math.max(g.target - bal, 0); g.months = mo && g.left ? Math.ceil(g.left / mo) : 0; g.end = g.months ? ymAdd(ym, g.months) : null; }
   g.p = g.target ? Math.round(g.main / g.target * 100) : 0;
@@ -447,9 +452,9 @@ function goalCard(x) {
     else { kp = k(m(g.left), 'reste') + k(g.months || '0', 'mois restants') + (g.end ? k(cap(ymLabel(g.end)), 'fin prévue') : k('Remboursé', '')); if (g.due) btn = `<button class="btn sm" data-act="goalOk" data-v="${x.id}">Valider le versement ${x.day ? 'du ' + x.day + ' ' : 'de '}${MONTHS[+today().slice(5, 7) - 1]} · ${mo}</button>`; }
   } else if (g.gm === 'vers') {
     if (!g.mo) hint = 'Fixe le versement mensuel';
-    else { kp = k(m(g.deposited), 'versé') + (g.interest ? k(m(g.interest), 'intérêts') : '') + (untilOf(x) ? k(g.n, 'versements restants') : ''); if (g.due) btn = `<button class="btn sm" data-act="goalOk" data-v="${x.id}">Valider le versement du ${day} ${MONTHS[+today().slice(5, 7) - 1]} · ${mo}</button>`; }
+    else { kp = g.whole ? k(g.mDone + ' / ' + g.total, 'mois') + k(m(Math.max(g.target - g.bal, 0)), 'reste') + (g.interest ? k(m(g.interest), 'intérêts') : '') : k(m(g.deposited), 'versé') + (g.interest ? k(m(g.interest), 'intérêts') : '') + (untilOf(x) ? k(g.n, 'versements restants') : ''); if (g.due) btn = `<button class="btn sm" data-act="goalOk" data-v="${x.id}">Valider le versement du ${day} ${MONTHS[+today().slice(5, 7) - 1]} · ${mo}</button>`; }
   }
-  const lbl = g.gm === 'rembt' ? `reçus sur ${m(g.target)}` : g.gm === 'vers' ? (untilOf(x) && g.mo ? `≈ ${m(g.target)} en ${ymLabel(untilOf(x))}` : '') : g.target ? `sur ${m(g.target)}` : '';
+  const lbl = g.gm === 'rembt' ? `reçus sur ${m(g.target)}` : g.gm === 'vers' ? (g.whole ? `sur ${m(g.target)} · ${g.total} mois de prêt` : untilOf(x) && g.mo ? `≈ ${m(g.target)} en ${ymLabel(untilOf(x))}` : '') : g.target ? `sur ${m(g.target)}` : '';
   return `<div class="gl">
     <button class="glh" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${sub2}</span></div><span class="chev">›</span></button>
     <div class="glv"><b>${m(g.main)}</b><small>FCFA</small><span>${lbl}</span></div>
@@ -459,22 +464,37 @@ function goalCard(x) {
   </div>`;
 }
 function goalsBar() {
-  // une seule barre pour tous les objectifs : la part atteinte en plein, le reste prévu en hachuré
-  const cols = ['var(--brand)', 'var(--c2)', 'var(--c4)', 'var(--c1)', 'var(--c3)'];
-  const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)})).filter(o => o.g.target > 0).map((o, i) => ({...o, col:cols[i % cols.length], r:Math.max(0, Math.min(o.g.main, o.g.target))}));
-  if (!gs.length) return '';
-  const T = gs.reduce((q, o) => q + o.g.target, 0), R = gs.reduce((q, o) => q + o.r, 0), pc = Math.round(R / T * 100);
-  const seg = gs.map(o => `${o.r ? `<i style="flex:${o.r};background:${o.col}"></i>` : ''}${o.g.target - o.r > 0 ? `<i class="plan" style="flex:${o.g.target - o.r};--sc:${o.col}"></i>` : ''}`).join('');
-  return `<div class="gbar">
-    <div class="gbt">${seg}</div>
-    <div class="gbs"><span>0</span><span><b>${m(T)}</b> objectif</span></div>
-    <div class="gbl">${gs.map(o => `<button data-act="editEnv" data-v="${o.x.id}"><i style="background:${o.col}"></i><b>${esc(goalTitle(o.x) || o.x.name)}</b><span>${m(o.r)} <small>sur ${m(o.g.target)}</small></span><em>${o.g.p >= 100 ? 'Atteint' : o.g.p + ' %'}</em></button>`).join('')}</div>
-    <div class="lk gbk"><div><b>${m(R)}</b><span>épargné vers tes objectifs</span></div><div><b>${pc} %</b><span>atteint</span></div><div><b>${m(T - R)}</b><span>reste à mettre</span></div></div>
-  </div>`;
+  // bande « Objectif épargne » reprise de ta page de décembre : ce cycle, par rapport à ce que tu as gagné
+  const mk = mkOf(today()), r = rule5050(mk), inc = r.inc, MAX = 80;
+  const moves = S.ep.map(x => { const k = 'ep:' + x.id; return {x, amt:S.tx.reduce((q, t) => q + (inMk(t, mk) && t.t === 'trf' ? (t.to === k && !isEp(t.acc) ? t.amt : t.acc === k && !isEp(t.to) ? -t.amt : 0) : 0), 0)}; }).filter(o => o.amt > 0);
+  const plan = upcomingOf(mk).filter(o => o.act === 'goalOk' && !o.paid).map(o => ({x:envOf(o.v), amt:o.amt}));
+  const pct = v => inc ? Math.max(0, v / inc * 100) : 0, w = v => Math.min(pct(v) / MAX * 100, 100);
+  const saved = moves.reduce((q, o) => q + o.amt, 0), sp = inc ? Math.round(saved / inc * 100) : 0, half = Math.round(inc / 2);
+  let delay = 0; const segs = moves.map((o, i) => `<i class="${i % 2 ? 'd2' : 'd1'}" style="width:${w(o.amt)}%;animation-delay:${(delay++) * .15}s"></i>`).join('') + plan.map(o => `<i class="pl" style="width:${w(o.amt)}%;animation-delay:${(delay++) * .15}s"></i>`).join('');
+  const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)})).filter(o => o.g.target > 0);
+  return `<section class="gband">
+    <div class="gbl-l">
+      <h2>Objectif : épargner au moins 50 %</h2>
+      <div class="gblab">${inc ? `De mon revenu de ${m(inc)} FCFA, sur ce cycle de paie` : 'Saisis ta paie du cycle pour suivre ton objectif'}</div>
+      <div class="gbig"><span data-count="${sp}">${sp}</span> %</div>
+      <div class="gbst"><i></i>${!inc ? 'En attente de ta paie' : sp >= 50 ? `Objectif atteint : ${m(saved)} FCFA mis de côté` : `${m(saved)} FCFA mis de côté, il manque ${m(Math.max(half - saved, 0))} FCFA pour 50 %`}</div>
+    </div>
+    <div class="gbl-r">
+      <div class="gtr">${segs}<u style="left:${50 / MAX * 100}%"></u></div>
+      <div class="gtk"><span>0 %</span><span style="left:${25 / MAX * 100}%">25 %</span><b style="left:${50 / MAX * 100}%">50 %</b><span class="end">${MAX} %</span></div>
+      ${moves.length || plan.length ? `<div class="gleg">${moves.map((o, i) => `<div><i class="${i % 2 ? 'd2' : 'd1'}"></i><b>${esc(goalTitle(o.x) || o.x.name)}</b><span>${m(o.amt)}</span><em>Effectué</em></div>`).join('')}${plan.map(o => `<div><i class="pl"></i><b>${esc(goalTitle(o.x) || o.x.name)}</b><span>${m(o.amt)}</span><em>Prévu</em></div>`).join('')}</div>` : ''}
+    </div>
+    ${gs.length ? `<div class="gfig">${gs.map(o => `<button data-act="editEnv" data-v="${o.x.id}"><span class="gfl">${esc(o.x.name)}</span><b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span> %</b><span class="gfc">${m(Math.min(o.g.main, o.g.target))} sur ${m(o.g.target)}</span></button>`).join('')}</div>` : ''}
+  </section>`;
+}
+function countUp() {
+  try { document.querySelectorAll('#view [data-count]').forEach(el => { const to = +el.dataset.count, t0 = performance.now(), d = 900; if (!to) return;
+    const step = now => { const k = Math.min((now - t0) / d, 1), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }); } catch (e) {}
 }
 function yearsOf(x) {
   const g = goalInfo(x), until = untilOf(x); if (g.gm !== 'vers' || !g.mo || !until) return [];
-  const from = ymOf(S.since), out = [];
+  const from = ymOf(S.since), out = [], li = x.id === 'bloq' && !x.until ? loanInst() : null;
+  if (li && li.before) out.push({y:ymOf(li.first).slice(0, 4) + '–' + (+from.slice(0, 4) - 1), n:li.before, plan:li.before * g.mo, done:x.start || 0, note:'solde de départ, intérêts compris'});
   for (let y = +from.slice(0, 4); y <= +until.slice(0, 4); y++) {
     const a = Math.max(+(y + '01'), +from.replace('-', '')), b = Math.min(+(y + '12'), +until.replace('-', ''));
     const n = b >= a ? (Math.floor(b / 100) - Math.floor(a / 100)) * 12 + (b % 100) - (a % 100) + 1 : 0;
@@ -1270,6 +1290,7 @@ function envDetail(x) {
     + (g.mo ? row('Versement prévu', mo + ' par mois') : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
   else if (g.gm === 'fixe') rows = row('Objectif', g.target ? m(g.target) : '–') + (g.target ? row('Reste à mettre', m(g.left)) : '') + (g.mo ? row('Versement prévu', mo + ' par mois') : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
   else if (g.gm === 'rembt') rows = row('Montant total', m(g.target)) + row('Reçu', m(g.main), g.count ? g.count + ' versement' + (g.count > 1 ? 's' : '') : '') + row('Reste', m(g.left)) + (g.mo ? row('Par mois', mo) + row('Mois restants', g.months || 0) : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
+  else if (g.gm === 'vers' && g.whole) rows = row('Versement', `${mo} le ${day}`) + row('Objectif', m(g.target), `${g.total} × ${mo}, du début à la fin du prêt (${ymLabel(g.since)} – ${ymLabel(untilOf(x))})`) + row('Sur le compte', m(g.bal), 'intérêts compris') + row('Reste à mettre', m(Math.max(g.target - g.bal, 0))) + row('Mois', g.mDone + ' sur ' + g.total);
   else if (g.gm === 'vers') rows = (g.mo ? row('Versement', `${mo} le ${day}`) : '') + row('Versé depuis le début', m(g.deposited)) + (g.interest ? row('Intérêts', m(g.interest)) : '') + (untilOf(x) ? row('Versements restants', g.n, "jusqu'en " + ymLabel(untilOf(x))) + row('Projection', '≈ ' + m(g.target), 'sans compter les intérêts à venir') : '');
   const main = g.gm === 'rembt' ? g.main : g.bal;
   const act = g.due ? `<button class="btn gap brandb" data-act="goalOk" data-v="${x.id}">${g.gm === 'rembt' ? 'Valider le versement reçu ce mois' : 'Valider le versement du mois'} · ${mo}</button>`
@@ -1279,7 +1300,7 @@ function envDetail(x) {
     <div class="evtop">${g.target ? ringChart([Math.min(main, g.target)], g.target, `<b>${Math.min(g.p, 999)} %</b><small>${g.gm === 'rembt' ? 'reçu' : "de l'objectif"}</small>`) : epIco(x)}
       <div class="evbig"><div class="lbl">${g.gm === 'rembt' ? 'Reçu' : x.locked ? 'Solde bloqué' : 'Solde'}</div><b>${m(main)}</b><small>FCFA</small>${g.gm === 'rembt' ? `<div class="sub">Sur le compte : ${m(g.bal)}</div>` : ''}</div></div>
     ${rows ? `<div class="evrows">${rows}</div>` : `<div class="dnote">Pas d'objectif. Touche Modifier pour en fixer un.</div>`}
-    ${yearsOf(x).length ? `<h2>Par année</h2><div class="yrs">${yearsOf(x).map(o => `<div><b>${o.y}</b><span>${o.n} × ${m(g.mo)}</span><div class="bar" style="height:3px"><i style="width:${Math.min(100, Math.round(o.done / o.plan * 100))}%"></i></div><em>${m(o.done)} <small>sur ${m(o.plan)}</small></em></div>`).join('')}</div>` : ''}
+    ${yearsOf(x).length ? `<h2>Par année</h2><div class="yrs">${yearsOf(x).map(o => `<div><b>${o.y}</b><span>${o.n} × ${m(g.mo)}</span><div class="bar" style="height:3px"><i style="width:${Math.min(100, Math.round(o.done / o.plan * 100))}%"></i></div><em>${m(o.done)} <small>sur ${m(o.plan)}</small></em>${o.note ? `<small class="yn">${o.note}</small>` : ''}</div>`).join('')}</div>` : ''}
     ${act}${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
     <h2>Mouvements</h2>
     <div class="list jl">${hist.length ? hist.map(txRow).join('') : '<div class="empty">Aucun mouvement</div>'}</div>`);
@@ -1294,6 +1315,7 @@ function evPreview() {
     if (g.gm === 'mois' && g.target) t = `Objectif : ${g.mult} × ${m(g.chg)} = <b>${m(g.target)}</b> · ${g.p} % atteint`;
     else if (g.gm === 'fixe' && g.target) t = `Objectif <b>${m(g.target)}</b> · ${g.p} % atteint`;
     else if (g.gm === 'rembt' && g.target && g.mo) t = `${g.months} mois de ${m(g.mo)} · fin prévue <b>${g.end ? ymLabel(g.end) : '–'}</b> · ${g.p} % reçu`;
+    else if (g.gm === 'vers' && g.whole) t = `Objectif : ${g.total} × ${m(g.mo)} = <b>${m(g.target)}</b> sur toute la durée du prêt · ${g.p} % atteint`;
     else if (g.gm === 'vers' && g.mo && untilOf(y)) t = `Objectif : ${m(g.bal)} + ${g.n} × ${m(g.mo)} = <b>${m(g.target)}</b> en ${ymLabel(untilOf(y))} · ${g.p} % atteint`;
     el.innerHTML = t;
   } catch (e) {}
@@ -1444,6 +1466,7 @@ function render() {
   }
   ui._lastTab = ui.tab; ui._lastSub = ui.sub;
   sc.innerHTML = views[v]();
+  if (!same) countUp();
   if (!same && ui._noEnter) { sc.classList.remove('enter'); ui._noEnter = false; }
   else if (!same) { sc.classList.remove('enter'); void sc.offsetWidth; sc.classList.add('enter'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter'), 900); }
   if (same) sc.querySelectorAll(':scope>*').forEach(el => el.style.animation = 'none');
