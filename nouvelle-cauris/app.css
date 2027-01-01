@@ -193,3 +193,4 @@ h2 small{font-size:11.5px;color:var(--sub);font-weight:500;text-align:right;opac
 .yr{padding:12px 14px 4px;font-size:12px;font-weight:600;color:var(--sub);letter-spacing:.04em}
 @keyframes fadeIn{from{opacity:0;transform:translateY(-3px)}}
 .card .sub,.it .t span{font-size:12px}.banner .sub{font-size:12px}
+.symsg{margin-top:12px;font-size:14px;line-height:1.4;text-align:center;color:var(--sub);min-height:20px}.symsg.bad{color:var(--or);font-weight:600}

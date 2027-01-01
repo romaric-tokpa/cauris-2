@@ -32,8 +32,10 @@ const SCHEMA = [
 
 module.exports = async (req, res) => {
   res.setHeader('cache-control', 'no-store');
-  const code = String(process.env.CAURIS_CODE || '');
-  if (!process.env.CAURIS_TURSO_URL || !process.env.CAURIS_TURSO_TOKEN || code.length < 8) return res.status(503).json({error: 'not_configured'});
+  const code = String(process.env.CAURIS_CODE || '').trim();
+  const missing = ['CAURIS_TURSO_URL', 'CAURIS_TURSO_TOKEN', 'CAURIS_CODE'].filter(k => !String(process.env[k] || '').trim());
+  if (missing.length) return res.status(503).json({error: 'not_configured', missing});
+  if (code.length < 8) return res.status(503).json({error: 'code_short'});
   try {
     const now = Date.now();
     const [, , , , fails] = await db(SCHEMA.concat([['SELECT COUNT(*) AS n FROM auth_fail WHERE at > ?', [now - 15 * 60e3]]]));
@@ -70,6 +72,8 @@ module.exports = async (req, res) => {
     }
     return res.status(405).json({error: 'method'});
   } catch (e) {
-    return res.status(502).json({error: 'db', detail: String(e.message || e).slice(0, 120)});
+    const msg = String(e && (e.cause && e.cause.code || e.message) || e);
+    const why = /turso 40[13]/.test(msg) ? 'token' : /turso 404|ENOTFOUND|EAI_AGAIN|Invalid URL|fetch failed/i.test(msg) ? 'url' : 'other';
+    return res.status(502).json({error: 'db', why, detail: msg.slice(0, 120)});
   }
 };

@@ -220,7 +220,19 @@ async function syFetch(method, body, q = '') {
   let j = null; try { j = await res.json(); } catch (e) {}
   return {status:res.status, j};
 }
-const syErr = r => r.status === 401 ? 'Code incorrect' : r.status === 429 ? 'Trop d\'essais : réessaie dans 15 minutes' : r.status === 503 ? 'La base en ligne n\'est pas encore branchée dans Vercel' : r.status === 404 ? 'Sauvegarde en ligne introuvable : redéploie Cauris' : 'Le serveur ne répond pas bien (' + r.status + ')';
+const syErr = r => {
+  const j = r.j || {};
+  if (r.status === 401) return 'Code incorrect : ce n\'est pas celui de CAURIS_CODE dans Vercel';
+  if (r.status === 429) return 'Trop d\'essais : réessaie dans 15 minutes';
+  if (r.status === 503 && j.error === 'code_short') return 'Dans Vercel, CAURIS_CODE doit faire au moins 8 caractères. Change-le puis redéploie';
+  if (r.status === 503 && j.missing) return 'Variable absente dans Vercel : ' + j.missing.join(', ') + '. Ajoute-la puis redéploie';
+  if (r.status === 503) return 'La base en ligne n\'est pas encore branchée dans Vercel';
+  if (r.status === 502 && j.why === 'token') return 'Turso refuse le jeton : vérifie CAURIS_TURSO_TOKEN';
+  if (r.status === 502 && j.why === 'url') return 'Adresse Turso introuvable : vérifie CAURIS_TURSO_URL';
+  if (r.status === 502) return 'Erreur de la base Turso' + (j.detail ? ' : ' + j.detail : '');
+  if (r.status === 404) return 'Sauvegarde en ligne introuvable sur le serveur : redéploie Cauris';
+  return 'Le serveur répond mal (code ' + r.status + ')';
+};
 function syMerge(loc, rem) {
   const out = Object.assign({}, loc);
   ['tx', 'debts', 'envies', 'rem'].forEach(k => { const ids = new Set((loc[k] || []).map(x => x.id)); out[k] = (loc[k] || []).concat((rem[k] || []).filter(x => x && x.id && !ids.has(x.id))); });
@@ -269,6 +281,7 @@ async function syPull(force) {
   syBusy = false; sySave(); syUi();
 }
 async function syLink(code) {
+  if (!window.crypto || !crypto.subtle) return {err:'Ce navigateur ne peut pas chiffrer : ouvre Cauris depuis son icône (adresse en https)'};
   const old = SY;
   SY = {code, auth:await syAuth(code), rev:0}; syKey = null;
   let r;
@@ -296,7 +309,7 @@ function syModal() {
     <div class="sub">Le code mis dans Vercel (CAURIS_CODE). Il chiffre tes données avant l'envoi.</div>
     <div class="field gap"><input id="syCode" type="password" autocomplete="current-password" placeholder="Ton code (8 caractères ou plus)" maxlength="100"></div>
     <button class="btn gap" data-act="syLink">Connecter</button>
-    <p class="note" id="syMsg"></p>`);
+    <div id="syMsg" class="symsg"></div>`);
   setTimeout(() => $('syCode')?.focus(), 80);
 }
 function syChoiceModal() {
@@ -1395,14 +1408,17 @@ document.addEventListener('click', async e => {
     case 'syOpen': if (SY.on) { ui.tab = 'accueil'; ui.sub = 'reglages'; render(); $('view').scrollTop = 0; } else syModal(); break;
     case 'syLink': {
       const c = ($('syCode')?.value || '').trim();
-      if (c.length < 8) { $('syMsg').textContent = 'Le code fait au moins 8 caractères'; break; }
-      $('syMsg').textContent = 'Connexion…';
+      const say = (t, bad) => { const el = $('syMsg'); if (el) { el.textContent = t; el.className = bad ? 'symsg bad' : 'symsg'; } };
+      if (c.length < 8) { say('Le code fait au moins 8 caractères, comme CAURIS_CODE dans Vercel', true); break; }
+      const btn = document.querySelector && document.querySelector('[data-act="syLink"]'); if (btn) { btn.disabled = true; btn.textContent = 'Connexion…'; }
+      say('Connexion…');
       syLink(c).then(r => {
-        if (r.err) { if ($('syMsg')) $('syMsg').textContent = r.err; return; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Connecter'; }
+        if (r.err) { say(r.err, true); return; }
         if (r.ok === 'choice') { syChoiceModal(); return; }
         closeSheet(); render();
-        toast(r.ok === 'restored' ? 'Données récupérées. Bon retour !' : 'Sauvegarde en ligne connectée', false);
-      });
+        toast(r.ok === 'restored' ? 'Données récupérées. Bon retour !' : SY.err ? SY.err : 'Sauvegarde en ligne connectée', false);
+      }).catch(e => { if (btn) { btn.disabled = false; btn.textContent = 'Connecter'; } say('Erreur : ' + (e && e.message || e), true); });
       break;
     }
     case 'syUse': {
