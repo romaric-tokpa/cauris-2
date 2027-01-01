@@ -374,6 +374,21 @@ const debtsTotal = () => S.debts.reduce((s, d) => s + debtLeft(d), 0);
 const ecartsMk = mk => S.tx.reduce((s, t) => s + (t.t === 'adj' && inMk(t, mk) && t.amt < 0 ? -t.amt : 0), 0);
 const sortTx = list => list.slice().sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h) || S.tx.indexOf(b) - S.tx.indexOf(a));
 const m = n => S.hide ? '•••••' : nb(n);
+const SH = ['var(--brand)', 'var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
+const shade = i => SH[Math.min(i, SH.length - 1)];
+function ringChart(vals, total, center) {
+  const R = 40, C = 2 * Math.PI * R; let off = 0;
+  const segs = vals.map((v, i) => { const len = total ? v / total * C : 0, gap = vals.length > 1 ? 1.5 : 0; const el = `<circle class="rg" cx="50" cy="50" r="${R}" fill="none" stroke="${shade(i)}" stroke-width="3" stroke-dasharray="${Math.max(len - gap, 0.01)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 50 50)"/>`; off += len; return el; }).join('');
+  return `<div class="ringw"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${R}" fill="none" stroke="var(--line)" stroke-width="3"/>${segs}</svg><div class="ringc">${center}</div></div>`;
+}
+const EP_ICON = {
+  prec:'<path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/>',
+  brvm:'<path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/>',
+  proj:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/>',
+  bloq:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  def:'<path d="M4 10h16v10H4z"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
+};
+const epIco = x => `<span class="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${EP_ICON[x.id] || (x.locked ? EP_ICON.bloq : EP_ICON.def)}</svg></span>`;
 const pctTxt = (a, b) => { if (!b) return ''; const p = Math.round((a - b) / b * 100); return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + ' %'; };
 const isDark = () => S.theme !== 'clair'; // noir pur par défaut, comme la page de décembre
 
@@ -462,10 +477,14 @@ function vAccueil() {
     <div class="bar"><i class="${pct >= 100 ? 'o' : ''}" style="width:${Math.min(pct, 100)}%"></i></div>` : `<div class="sub">Planifier ›</div>`}
   </button>
   ${marge !== null ? `<div class="card gap"><div class="row"><div class="grow"><b>Marge de sécurité</b></div><span style="font-size:22px;font-weight:800">${S.hide ? '•••' : marge} mois</span></div></div>` : ''}
-  <h2>Comptes du quotidien</h2>
-  <div class="card list">${S.acc.map(a => a.parent
-    ? `<div class="it sub">${logo(a.id, true)}<div class="t"><b>Carte</b></div><span class="amt ${B[a.id] < 0 ? 'o' : ''}">${m(B[a.id])}</span><button class="swap" data-act="cardTrf" data-v="${a.id}" aria-label="Transfert entre ${esc(accOf(a.parent)?.name || '')} et sa carte">⇄</button></div>`
-    : `<div class="it">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b></div><span class="amt ${B[a.id] < 0 ? 'o' : ''}">${m(B[a.id])}</span></div>`).join('')}</div>
+  ${(() => {
+    const tops = S.acc.filter(a => !a.parent), kids = id => S.acc.filter(c => c.parent === id);
+    const grp = tops.map((a, i) => ({a, i, v:B[a.id] + kids(a.id).reduce((t, c) => t + B[c.id], 0)}));
+    const pos = grp.reduce((t, g) => t + Math.max(g.v, 0), 0);
+    return `<h2>Comptes du quotidien <small>${m(r)}</small></h2>
+    ${pos ? `<div class="sb">${grp.filter(g => g.v > 0).map(g => `<i style="flex:${g.v};background:${shade(g.i)}"></i>`).join('')}</div>` : ''}
+    <div class="acl">${grp.map(g => `<div class="ac"><i style="background:${shade(g.i)}"></i><b>${esc(g.a.name)}</b><span class="n ${B[g.a.id] < 0 ? 'neg' : ''}">${m(B[g.a.id])}</span><em>${pos && g.v > 0 ? Math.round(g.v / pos * 100) + ' %' : ''}</em></div>${kids(g.a.id).map(c => `<div class="ac kid"><span>Carte</span><span class="n ${B[c.id] < 0 ? 'neg' : ''}">${m(B[c.id])}</span><button class="swap" data-act="cardTrf" data-v="${c.id}" aria-label="Transfert entre ${esc(g.a.name)} et sa carte">⇄</button></div>`).join('')}`).join('')}</div>`;
+  })()}
   <h2>Reste à payer</h2>
   <div class="card list">${rems.length ? rems.map(x => `<div class="it"><div class="date"><small>${MS[dOf(x._d).getMonth()]}</small><b>${dOf(x._d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${remPaid(x.id) ? '' : esc(accOf(x.acc)?.name || '') + (x.fee ? ' · dont ' + nb(x.fee) + ' de frais' : '')}</span></div>${remPaid(x.id) ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt + (x.fee || 0))}</span><button class="btn sm sec" data-act="payRem" data-v="${x.id}">Payer</button>`}</div>`).join('')
     : `<button class="it" data-act="go" data-v="rappels"><div class="t"><b>Ajouter un rappel</b></div><span class="chev">›</span></button>`}</div>
@@ -485,7 +504,7 @@ function txRow(t) {
   if (t.t === 'lend') return `${open}${ci('Famille')}<div class="t"><b>Prêté à ${esc(t.who)}</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
   if (t.t === 'borrow') return `${open}${ci('Dettes')}<div class="t"><b>Prêt reçu · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Emprunt, pas un revenu · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'back') return `${open}${ci('Remboursement')}<div class="t"><b>${esc(t.who)} a remboursé</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
-  return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${esc(t.cat)} · ${esc(placeName(t.acc))} · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
+  return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
 
 function vJournal() {
@@ -494,9 +513,9 @@ function vJournal() {
   const days = [];
   list.forEach(t => { const g = days[days.length - 1]; if (g && g.d === t.d) g.l.push(t); else days.push({d:t.d, l:[t]}); });
   const canNext = mk < mkOf(today()), canPrev = mk > mkOf(S.since || today());
-  return `${ui.sub === 'journal' ? backBtn() : ''}<h1>Journal</h1><div class="sub">${list.length} opération${list.length > 1 ? 's' : ''} · ${m(monthSpent(mk))} dépensés</div>
+  return `${ui.sub === 'journal' ? backBtn() : ''}<h1>Journal</h1>${list.length ? `<div class="sub">${list.length} opération${list.length > 1 ? 's' : ''} · ${m(monthSpent(mk))} dépensés</div>` : ''}
   <div class="mnav"><button data-act="jMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cycleRange(mk).start)} – ${fmtShort(cycleRange(mk).end)}</span></b><button data-act="jMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>
-  ${days.length ? days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="card list">${g.l.map(txRow).join('')}</div>`).join('') : '<div class="card gap"><div class="empty">Rien</div></div>'}`;
+  ${days.length ? days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="list jl">${g.l.map(txRow).join('')}</div>`).join('') : `<div class="emptyst"><div class="sub">Aucune opération sur ce cycle</div><button class="btn sm" data-act="openSaisie" style="margin:16px auto 0">+ Ajouter</button></div>`}`;
 }
 
 function vBudget() {
@@ -557,13 +576,18 @@ function vAnalyses() {
   } else if (ui.aSeg === 'semaine') {
     top = `<div class="big">${m(week.reduce((a, b) => a + b, 0))}<small>FCFA</small></div><div class="sub">cette semaine · aujourd'hui en orange</div><div class="wk">${week.map((v, i) => `<div><em>${v ? (v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : nb(v)) : '–'}</em><i class="${i === ti ? 't' : ''}" style="height:${v / wmax * 80}%"></i><span>${'LMMJVSD'[i]}</span></div>`).join('')}</div>`;
   } else {
-    top = `<div class="big">${m(ms)}<small>FCFA</small></div><div class="sub">dépensés sur le ${cycleLabel(mk)}${pms ? ' · ' + pctTxt(ms, pms) + ' par rapport au ' + cycleLabel(pmk) : ''}</div><div class="list" style="margin-top:12px">${cats.map(x => `<div class="it" style="flex-wrap:wrap">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>${Math.round(x.s / ms * 100)} %</span></div><span class="amt">${m(x.s)}</span><div class="bar" style="flex-basis:100%;margin-left:50px;height:6px"><i style="width:${x.s / cats[0].s * 100}%"></i></div></div>`).join('') || '<div class="empty">Rien ce cycle</div>'}</div>`;
+    const main = cats.slice(0, 6), rest = cats.slice(6).reduce((t, x) => t + x.s, 0);
+    const parts = rest ? main.concat([{c:'Autres', s:rest}]) : main;
+    top = cats.length ? `<div class="arow"><div class="grow"><div class="lbl">Dépensé</div><div class="big">${m(ms)}<small>FCFA</small></div><div class="sub">${pms ? pctTxt(ms, pms) + ' vs ' + cycleLabel(pmk) : cap(cycleLabel(mk))}</div></div>${ringChart(parts.map(x => x.s), ms, `<b>${cats.length}</b><small>poste${cats.length > 1 ? 's' : ''}</small>`)}</div>
+    <div class="rl">${parts.map((x, i) => `<div><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${Math.round(x.s / ms * 100)} %</em></div>`).join('')}</div>`
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`;
   }
+
   return `
   <h1>Analyses</h1>
   <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Ce cycle']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="card gap">${top}</div>
-  <div class="kpis gap">
+  <div class="kpis akpi gap">
     <div class="card"><span class="sub">Taux d'épargne</span><b>${rate === null ? '–' : rate + ' %'}</b><span class="sub">${rate === null ? '' : m(ep) + ' mis de côté sur ' + m(recv) + ' reçus'}</span></div>
     <div class="card"><span class="sub">Frais du cycle</span><b>${m(spentCat('Frais', mk))}</b><span class="sub">${m(fraisY)} sur l'année</span></div>
   </div>
@@ -585,12 +609,13 @@ function vEpargne() {
   return `
   <h1>Épargne</h1>
   <div class="card hero gap"><div class="lbl">Patrimoine net</div><div class="big">${m(reste() + tot - debtsTotal())}<small>FCFA</small></div>${S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0) ? `<div class="sub" style="margin-top:4px">Hors prêt étudiant : ${m(reste() + tot - debtsTotal() + S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0))}</div>` : ''}
-  <div class="sub" style="margin-top:6px">${m(reste())} au quotidien · ${m(free)} d'épargne disponible${locked ? ' · ' + m(locked) + ' bloqués' : ''}${debtsTotal() ? ' · −' + m(debtsTotal()) + ' de dettes' : ''}</div>
-  <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${lib !== null ? `<span class="pill">≈ ${S.hide ? '•••' : lib} mois de liberté</span>` : `<button class="pill n" data-act="go" data-v="reglages"></button>`}</div></div>
-  <div class="card list gap">${S.ep.filter(x => !x.locked).map(x => { const p = x.goal ? Math.round(E[x.id] / x.goal * 100) : 0; return `<button class="it" data-act="editEnv" data-v="${x.id}" style="flex-wrap:wrap">${logo('ep')}<div class="t"><b>${esc(x.name)}</b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span>${x.goal ? `<div class="bar" style="flex-basis:100%;margin-left:50px;height:6px"><i class="g" style="width:${Math.min(Math.max(p, 0), 100)}%"></i></div><span class="sub" style="margin-left:50px">${p} % de ${m(x.goal)}</span>` : ''}</button>`; }).join('')}</div>
+  <div class="lk"><div><b>${m(reste())}</b><span>quotidien</span></div><div><b>${m(free)}</b><span>épargne</span></div>${locked ? `<div><b>${m(locked)}</b><span>bloqué</span></div>` : ''}${debtsTotal() ? `<div><b>−${m(debtsTotal())}</b><span>dettes</span></div>` : ''}</div>
+  ${lib !== null ? `<div class="row" style="margin-top:12px"><span class="pill">≈ ${S.hide ? '•••' : lib} mois de liberté</span></div>` : ''}</div>
+  <h2>Comptes d'épargne <small>${m(free)}</small></h2>
+  <div class="card list">${S.ep.filter(x => !x.locked).map(x => { const p = x.goal ? Math.round(E[x.id] / x.goal * 100) : 0; return `<button class="it" data-act="editEnv" data-v="${x.id}" style="flex-wrap:wrap">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span>${x.goal ? `<div class="bar" style="flex-basis:100%;margin:6px 0 0 50px;height:3px"><i style="width:${Math.min(Math.max(p, 0), 100)}%"></i></div><span class="sub" style="margin-left:50px">${p} % de ${m(x.goal)}</span>` : ''}</button>`; }).join('')}</div>
   <button class="btn gap" data-act="openSaisie" data-v="trf-ep">Virement vers l'épargne</button>
-  ${S.ep.some(x => x.locked) ? `<h2>Épargne bloquée</h2>
-  <div class="card list">${S.ep.filter(x => x.locked).map(x => `<button class="it" data-act="editEnv" data-v="${x.id}">${logo('ep')}<div class="t"><b>${esc(x.name)} <span class="badge" style="margin-left:4px">Bloqué</span></b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span></button>`).join('')}</div>
+  ${S.ep.some(x => x.locked) ? `<h2>Épargne bloquée <small>${m(locked)}</small></h2>
+  <div class="card list">${S.ep.filter(x => x.locked).map(x => `<button class="it" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span></button>`).join('')}</div>
   <div class="inline">${S.ep.filter(x => x.locked).map(x => `<button class="btn sm sec" data-act="interest" data-v="${x.id}">Intérêts${S.ep.filter(y => y.locked).length > 1 ? ' · ' + esc(x.name) : ''}</button>`).join('')}</div>` : ''}
   <h2>Derniers virements</h2>
   <div class="card list">${log.length ? log.map(t => { const f = epFlow(t); return `<button class="it" data-act="tx" data-v="${t.id}">${ci('Épargne')}<div class="t"><b>${esc(f >= 0 ? placeName(t.t === 'rev' ? t.acc : t.to).replace('Épargne · ', '') : 'Retrait de ' + placeName(t.acc).replace('Épargne · ', ''))}</b><span>${fmtShort(t.d)} · ${t.t === 'rev' ? esc(t.cat) : 'fait par toi'}</span></div><span class="amt ${f >= 0 ? 'pos' : ''}">${f >= 0 ? '+' : '−'}${m(Math.abs(f) || t.amt)}</span></button>`; }).join('') : '<div class="empty">Aucun virement</div>'}</div>
@@ -778,7 +803,7 @@ function vDettes() {
       <div class="big">${m(left)}<small>FCFA</small></div>
       ${d.total ? `<div class="sub">sur ${m(d.total)}</div>` : ''}
       ${d.total ? `<div class="bar${anim ? ' grow' : ''}" style="margin-top:16px;height:6px"><i class="g" style="width:${Math.min(Math.max(paidPct, 0), 100)}%"></i></div>` : ''}
-      <div class="kpis">${d.total ? `<div><b>${paidPct} %</b><span>remboursé</span></div>` : ''}<div><b>${instPaid}/${inst.length}</b><span>échéances</span></div><div><b>${monYr(end.d)}</b><span>dernière</span></div></div>
+      <div class="lk">${d.total ? `<div><b>${paidPct} %</b><span>remboursé</span></div>` : ''}<div><b>${instPaid}/${inst.length}</b><span>échéances</span></div><div><b>${monYr(end.d)}</b><span>dernière</span></div></div>
     </div>
     ${nx ? `<div class="card gap nextd">
       <div class="row"><div class="date${nx.d < today() ? ' late' : ''}"><small>${MS[dOf(nx.d).getMonth()]}</small><b>${dOf(nx.d).getDate()}</b></div><div class="grow"><b>Prochaine échéance</b><div class="sub">${inDays(nx.d)} · n° ${esc(String(no(nx, next)))}</div></div><span class="amt">${m(nx.amt)}</span></div>
@@ -786,9 +811,8 @@ function vDettes() {
       <button class="btn gap" data-act="schedOk" data-v="${d.id}|${next}">Valider · payé depuis ${esc(payAcc.name)}</button>
     </div>` : `<div class="card gap"><div class="row">${debtIcon(d)}<div class="grow"><b>Prêt entièrement remboursé</b><div class="sub">Dernière échéance le ${fmtShort(end.d)} ${end.d.slice(0, 4)}</div></div></div></div>`}
     
-    <h2>Échéancier <small>${ui.schedAll === d.id ? rows.length + ' lignes' : ''}</small></h2>
-    <div class="card list">${show.map(rowHtml).join('')}</div>
-    <div class="inline"><button class="btn sm sec" data-act="schedAll" data-v="${d.id}">${ui.schedAll === d.id ? 'Réduire' : 'Tout le tableau'}</button><button class="btn sm sec" data-act="schedImport" data-v="${d.id}">Remplacer le tableau</button><button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer' : 'Retirer'}</button></div>`;
+    <h2>Échéancier <button class="fold${ui.schedAll === d.id ? ' on' : ''}" data-act="schedAll" data-v="${d.id}" aria-label="${ui.schedAll === d.id ? 'Plier' : 'Tout voir'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></h2>
+    <div class="card list">${show.map(rowHtml).join('')}</div>`;
   };
   const varRow = d => {
     const left = debtLeft(d), pays = sortTx(S.tx.filter(t => t.t === 'dep' && t.debt === d.id)).slice(0, 3);
