@@ -171,6 +171,7 @@ function migrate() {
   });
   DEF().ep.forEach(d => { if (!S.ep.some(x => x.id === d.id)) { const i = d.id === 'recon' ? S.ep.findIndex(x => x.id === 'prec') : -1; if (i >= 0) S.ep.splice(i + 1, 0, d); else S.ep.push(d); } });
   S.ep.forEach(x => { if (x.id === 'prec' && x.name === 'Précaution') x.name = 'Fonds d\'urgence'; });
+  if (!S.migBloq) { S.ep.forEach(x => { if (x.id === 'bloq' && x.gm === '') delete x.gm; }); S.migBloq = 1; } // le compte bloqué porte l'épargne obligatoire par défaut
   S.debts.forEach(d => { if (!d.kind) d.kind = /étudiant|etudiant|sgbci/i.test(d.name) ? 'fixe' : 'variable'; });
   S.tx.forEach(t => { if (t.cat && OLD_CATS[t.cat]) t.cat = OLD_CATS[t.cat]; });
   Object.keys(OLD_CATS).forEach(c => { if (S.budget[c]) { const n = OLD_CATS[c]; S.budget[n] = (S.budget[n] || 0) + S.budget[c]; delete S.budget[c]; } });
@@ -373,9 +374,10 @@ function rule5050(mk) {
   return {inc, saved, chg, half, sp, cp, sSt, cSt};
 }
 const ST_TXT = {ok:'Atteint', near:'Presque', low:'Pas encore', over:'Dépassé', wait:'En attente'};
-function rule5050Html(mk, full) {
+function rule5050Html(mk, full, only) {
   const r = rule5050(mk), cur = mk === mkOf(today());
   const line = (lbl, pc, st, a, b) => `<div class="r50"><i class="dot ${st}"></i><b>${lbl}</b><span>${pc === null ? '–' : pc + ' %'} <small>/ 50 %</small></span><em class="${st}">${cur && st === 'low' ? 'En cours' : lbl === 'Charges' && st === 'ok' ? 'Respecté' : ST_TXT[st]}</em>${full ? `<div class="r50b"><div class="bar" style="height:3px"><i style="width:${Math.min(pc || 0, 100)}%"></i></div><u style="left:50%"></u></div><div class="r50s">${a}</div>` : ''}</div>`;
+  if (only === 'Charges') return `<div class="r50w">${line('Charges', r.cp, r.cSt, r.inc ? `${m(r.chg)} dépensés pour un plafond de ${m(r.half)}, la moitié de ce que tu gagnes` : '')}</div>`;
   return `<div class="r50w">${line('Épargne', r.sp, r.sSt, r.inc ? `${m(r.saved)} mis de côté sur ${m(r.half)} visés` : 'Aucun revenu saisi sur ce cycle')}${line('Charges', r.cp, r.cSt, r.inc ? `${m(r.chg)} dépensés pour un plafond de ${m(r.half)}` : '')}</div>`;
 }
 const openLoans = () => S.tx.filter(t => t.t === 'lend' && !S.tx.some(x => x.t === 'back' && x.ref === t.id));
@@ -463,19 +465,18 @@ function goalCard(x) {
     ${btn || x.locked ? `<div class="inline" style="margin-top:12px">${btn}${x.locked ? `<button class="btn sm sec" data-act="interest" data-v="${x.id}">Intérêts</button>` : ''}</div>` : ''}
   </div>`;
 }
-function goalsBar() {
+function goalsBar(mk0) {
   // bande « Objectif épargne » reprise de ta page de décembre : ce cycle, par rapport à ce que tu as gagné
-  const mk = mkOf(today()), r = rule5050(mk), inc = r.inc, MAX = 80;
+  const mk = mk0 || mkOf(today()), r = rule5050(mk), inc = r.inc, MAX = 80;
   const moves = S.ep.map(x => { const k = 'ep:' + x.id; return {x, amt:S.tx.reduce((q, t) => q + (inMk(t, mk) && t.t === 'trf' ? (t.to === k && !isEp(t.acc) ? t.amt : t.acc === k && !isEp(t.to) ? -t.amt : 0) : 0), 0)}; }).filter(o => o.amt > 0);
   const plan = upcomingOf(mk).filter(o => o.act === 'goalOk' && !o.paid).map(o => ({x:envOf(o.v), amt:o.amt}));
   const pct = v => inc ? Math.max(0, v / inc * 100) : 0, w = v => Math.min(pct(v) / MAX * 100, 100);
   const saved = moves.reduce((q, o) => q + o.amt, 0), sp = inc ? Math.round(saved / inc * 100) : 0, half = Math.round(inc / 2);
   let delay = 0; const segs = moves.map((o, i) => `<i class="${i % 2 ? 'd2' : 'd1'}" style="width:${w(o.amt)}%;animation-delay:${(delay++) * .15}s"></i>`).join('') + plan.map(o => `<i class="pl" style="width:${w(o.amt)}%;animation-delay:${(delay++) * .15}s"></i>`).join('');
-  const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)})).filter(o => o.g.target > 0);
   return `<section class="gband">
     <div class="gbl-l">
       <h2>Objectif : épargner au moins 50 %</h2>
-      <div class="gblab">${inc ? `De mon revenu de ${m(inc)} FCFA, sur ce cycle de paie` : 'Saisis ta paie du cycle pour suivre ton objectif'}</div>
+      <div class="gblab">${inc ? `De mon revenu de ${m(inc)} FCFA, sur le ${cycleLabel(mk)}` : `Saisis ta paie du ${cycleLabel(mk)} pour suivre ton objectif`}</div>
       <div class="gbig"><span data-count="${sp}">${sp}</span> %</div>
       <div class="gbst"><i></i>${!inc ? 'En attente de ta paie' : sp >= 50 ? `Objectif atteint : ${m(saved)} FCFA mis de côté` : `${m(saved)} FCFA mis de côté, il manque ${m(Math.max(half - saved, 0))} FCFA pour 50 %`}</div>
     </div>
@@ -484,8 +485,15 @@ function goalsBar() {
       <div class="gtk"><span>0 %</span><span style="left:${25 / MAX * 100}%">25 %</span><b style="left:${50 / MAX * 100}%">50 %</b><span class="end">${MAX} %</span></div>
       ${moves.length || plan.length ? `<div class="gleg">${moves.map((o, i) => `<div><i class="${i % 2 ? 'd2' : 'd1'}"></i><b>${esc(goalTitle(o.x) || o.x.name)}</b><span>${m(o.amt)}</span><em>Effectué</em></div>`).join('')}${plan.map(o => `<div><i class="pl"></i><b>${esc(goalTitle(o.x) || o.x.name)}</b><span>${m(o.amt)}</span><em>Prévu</em></div>`).join('')}</div>` : ''}
     </div>
-    ${gs.length ? `<div class="gfig">${gs.map(o => `<button data-act="editEnv" data-v="${o.x.id}"><span class="gfl">${esc(o.x.name)}</span><b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span> %</b><span class="gfc">${m(Math.min(o.g.main, o.g.target))} sur ${m(o.g.target)}</span></button>`).join('')}</div>` : ''}
   </section>`;
+}
+function goalFigs() {
+  // objectif de chacun des comptes d'épargne : %, barre fine, atteint sur cible
+  const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)}));
+  if (!gs.length) return '';
+  return `<div class="gfig">${gs.map(o => `<button data-act="${o.g.target ? 'editEnv' : 'envEditGo'}" data-v="${o.x.id}"><span class="gfl">${esc(o.x.name)}${goalTitle(o.x) ? ' · ' + goalTitle(o.x) : ''}</span>
+    ${o.g.target ? `<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span> %</b><div class="bar" style="height:3px"><i style="width:${Math.min(Math.max(o.g.p, 0), 100)}%"></i></div><span class="gfc">${m(Math.min(o.g.main, o.g.target))} sur ${m(o.g.target)}${o.g.whole ? ' · ' + o.g.mDone + ' / ' + o.g.total + ' mois' : o.g.end ? ' · fin ' + ymLabel(o.g.end) : ''}</span>`
+      : `<b>–</b><span class="gfc">${o.g.gm === 'vers' ? 'Fixe le versement mensuel' : o.g.gm === 'rembt' ? 'Fixe le montant et le versement par mois' : 'Saisis tes charges du mois'} ›</span>`}</button>`).join('')}</div>`;
 }
 function countUp() {
   try { document.querySelectorAll('#view [data-count]').forEach(el => { const to = +el.dataset.count, t0 = performance.now(), d = 900; if (!to) return;
@@ -708,7 +716,7 @@ function vAnalyses() {
     const bt = budgetTotal(mk), over = bt && ms > bt;
     const mnav = `<div class="mnav"><button data-act="aMk" data-v="${prevMk(mk)}" ${canP ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${ctr}<span class="sub" style="display:block;font-weight:500">${fmtShort(cr.start)} – ${fmtShort(cr.end)}${mk === cmk ? ' · en cours' : ''}</span></b><button data-act="aMk" data-v="${nextMk(mk)}" ${canN ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`;
     const money = `<div class="lk acy"><div><b>${m(recv)}</b><span>reçu</span></div><div><b>${m(ms)}</b><span>dépensé</span></div><div><b>${m(ep)}</b><span>épargné${rate !== null ? ' · ' + rate + ' %' : ''}</span></div></div>${bt ? `<div class="sub acyp ${over ? 'bad' : ''}">Prévu ${m(bt)} · ${over ? 'dépassé de ' + m(ms - bt) : mk === cmk ? 'reste ' + m(bt - ms) : 'respecté'}</div>` : ''}`;
-    const r50 = `<h2>Règle 50/50 <small>${cap(cycleLabel(mk))}</small></h2>${rule5050Html(mk, true)}`;
+    const r50 = goalsBar(mk) + rule5050Html(mk, true, 'Charges');
     top = mnav + (cats.length ? `<div class="lbl">Le cycle en un coup d'œil</div>
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
@@ -747,7 +755,7 @@ function vEpargne() {
   ${(() => {
     const goals = S.ep.filter(x => goalMode(x)), plain = S.ep.filter(x => !goalMode(x) && !x.locked), lockedP = S.ep.filter(x => !goalMode(x) && x.locked);
     const row = x => `<button class="it" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span></button>`;
-    return `${goals.length ? `<h2>Objectifs d'épargne</h2>${goalsBar()}<div class="gls">${goals.map(goalCard).join('')}</div>` : ''}
+    return `${goals.length ? `<h2>Objectif épargne</h2>${goalFigs()}` : ''}
     ${plain.length ? `<h2>Comptes d'épargne <small>${m(plain.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${plain.map(row).join('')}</div>` : ''}
     <button class="btn gap" data-act="openSaisie" data-v="trf-ep">Virement vers l'épargne</button>
     ${lockedP.length ? `<h2>Épargne bloquée <small>${m(lockedP.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${lockedP.map(row).join('')}</div>
