@@ -342,3 +342,11 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=month]::-webkit-c
 .av{overflow:hidden;position:relative}.av img{width:100%;height:100%;object-fit:cover;display:block}
 .avp i{position:absolute;right:-1px;bottom:-1px;font-style:normal;font-size:14px;line-height:18px;width:18px;height:18px;border-radius:50%;background:var(--bg);color:var(--brand);font-weight:800}
 .avp i:empty{display:none}
+.drate{font-size:12.5px;color:var(--brand);margin:6px 4px 0;min-height:1px;font-weight:600}
+/* retour par glissement depuis le bord gauche */
+.scr.under{display:none;z-index:0;pointer-events:none;transform:translateX(-28%);opacity:.5}
+.scr.under>*{animation:none!important}
+.app.swiping .scr.under{display:block}
+.app.swiping #view{z-index:1;background:var(--bg);box-shadow:-12px 0 32px rgba(0,0,0,.55);overflow:hidden}
+.app.swiping .nav{z-index:2}
+.acy{justify-content:space-between;margin-top:18px}.acyp{margin-top:8px}.acyp.bad{color:var(--or)}

@@ -362,6 +362,7 @@ const epFlow = t => (t.t === 'trf' && isEp(t.to) && !isEp(t.acc)) ? t.amt : (t.t
 const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0), 0);
 const openLoans = () => S.tx.filter(t => t.t === 'lend' && !S.tx.some(x => x.t === 'back' && x.ref === t.id));
 const debtPaid = d => S.tx.reduce((s, t) => s + (t.t === 'dep' && t.debt === d.id ? t.amt : 0), 0);
+const rateTxt = (i, b) => (Math.round(i / b * 1000) / 10).toString().replace('.', ',') + ' %';
 const debtLeft = d => {
   if (d.kind === 'fixe' && d.sched && d.sched.length) {
     const {rows, last} = schedInfo(d);
@@ -607,7 +608,7 @@ function vBudget() {
 }
 
 function vAnalyses() {
-  const t = today(), mk = mkOf(t), pmk = prevMk(mk), ms = monthSpent(mk), pms = monthSpent(pmk), td = daySpent(t);
+  const t = today(), cmk = mkOf(t), mk = ui.aSeg !== 'jour' && ui.aSeg !== 'semaine' && ui.aMk && ui.aMk < cmk && ui.aMk >= mkOf(S.since) ? ui.aMk : cmk, pmk = prevMk(mk), ms = monthSpent(mk), pms = monthSpent(pmk), td = daySpent(t);
   const mon = mondayOf(t), week = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(mon, i); return d > t ? 0 : daySpent(d); });
   const wmax = Math.max(...week, 1), ti = (dOf(t).getDay() + 6) % 7;
   const cats = CATS().map(c => ({c, s:spentCat(c, mk)})).filter(x => x.s).sort((a, b) => b.s - a.s);
@@ -632,17 +633,20 @@ function vAnalyses() {
   } else {
     const main = cats.slice(0, 6), rest = cats.slice(6).reduce((t, x) => t + x.s, 0);
     const parts = rest ? main.concat([{c:'Autres', s:rest}]) : main;
-    const ctr = cap(cycleLabel(mk));
-    top = cats.length ? `<div class="lbl">Le cycle en un coup d'œil</div>
+    const ctr = cap(cycleLabel(mk)), cr = cycleRange(mk), canP = prevMk(mk) >= mkOf(S.since), canN = mk < cmk;
+    const bt = budgetTotal(mk), over = bt && ms > bt;
+    const mnav = `<div class="mnav"><button data-act="aMk" data-v="${prevMk(mk)}" ${canP ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${ctr}<span class="sub" style="display:block;font-weight:500">${fmtShort(cr.start)} – ${fmtShort(cr.end)}${mk === cmk ? ' · en cours' : ''}</span></b><button data-act="aMk" data-v="${nextMk(mk)}" ${canN ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`;
+    const money = `<div class="lk acy"><div><b>${m(recv)}</b><span>reçu</span></div><div><b>${m(ms)}</b><span>dépensé</span></div><div><b>${m(ep)}</b><span>épargné${rate !== null ? ' · ' + rate + ' %' : ''}</span></div></div>${bt ? `<div class="sub acyp ${over ? 'bad' : ''}">Prévu ${m(bt)} · ${over ? 'dépassé de ' + m(ms - bt) : mk === cmk ? 'reste ' + m(bt - ms) : 'respecté'}</div>` : ''}`;
+    top = mnav + (cats.length ? `<div class="lbl">Le cycle en un coup d'œil</div>
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / ms * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
-      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`;
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money;
   }
 
   return `
   <h1>Analyses</h1>
-  <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Ce cycle']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Cycle']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="card gap">${top}</div>
   <div class="kpis akpi gap">
     <div class="card"><span class="sub">Taux d'épargne</span><b>${rate === null ? '–' : rate + ' %'}</b><span class="sub">${rate === null ? '' : m(ep) + ' mis de côté sur ' + m(recv) + ' reçus'}</span></div>
@@ -877,7 +881,8 @@ function vDettes() {
   };
   const varRow = d => {
     const left = debtLeft(d), pays = sortTx(S.tx.filter(t => t.t === 'dep' && t.debt === d.id)).slice(0, 3);
-    return `<div class="card gap"><div class="row">${debtIcon(d)}<div class="grow"><b>${esc(d.name)}</b><div class="sub">${m(left)} restants sur ${m(d.total)}${d.monthly ? ' · ' + m(d.monthly) + ' par mois' : ''}</div></div>${d.due && left > 0 ? `<span class="pill ${d.due < today() ? 'o' : d.due <= addDays(today(), 7) ? 'o' : 'n'}">${d.due < today() ? 'Promis le ' : 'Le '}${fmtShort(d.due)}</span>` : ''}</div>
+    const intr = d.borrowed && d.total > d.borrowed ? d.total - d.borrowed : 0;
+    return `<div class="card gap"><div class="row">${debtIcon(d)}<div class="grow"><b>${esc(d.name)}</b><div class="sub">${m(left)} restants sur ${m(d.total)}${d.monthly ? ' · ' + m(d.monthly) + ' par mois' : ''}</div>${intr ? `<div class="sub">Emprunté ${m(d.borrowed)} · intérêts ${m(intr)} (${rateTxt(intr, d.borrowed)})</div>` : ''}</div>${d.due && left > 0 ? `<span class="pill ${d.due < today() ? 'o' : d.due <= addDays(today(), 7) ? 'o' : 'n'}">${d.due < today() ? 'Promis le ' : 'Le '}${fmtShort(d.due)}</span>` : ''}</div>
       ${d.total ? `<div class="bar" style="margin-top:10px;height:6px"><i class="g" style="width:${Math.min(Math.max(Math.round((d.total - left) / d.total * 100), 0), 100)}%"></i></div>` : ''}
       ${pays.length ? `<div class="list" style="margin-top:8px">${pays.map(txRow).join('')}</div>` : ''}
       <div class="inline">${left > 0 ? `<button class="btn sm" data-act="debtPay" data-v="${d.id}">Noter un remboursement</button>` : '<span class="pill">Remboursé</span>'}<button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer' : 'Retirer'}</button></div></div>`;
@@ -893,6 +898,7 @@ function vDettes() {
   <div class="seg">${[['variable', 'Variable'], ['fixe', 'Fixe']].map(([k, l]) => `<button class="${(ui.dKind || 'variable') === k ? 'on' : ''}" data-act="dKind" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="field gap"><input id="dName" placeholder="${ui.dKind === 'fixe' ? 'Nom' : 'Qui t\'a prêté'}" maxlength="30"></div>
   <div class="field gap"><span class="sub">Emprunté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
+  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">À rembourser</span><input id="dRepay" inputmode="numeric" placeholder="facultatif" style="text-align:right"><span class="sub">FCFA</span></div><div class="drate" id="dRate"></div>`}
   <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" placeholder="${ui.dKind === 'fixe' ? '' : ''}" style="text-align:right"><span class="sub">FCFA</span></div>
   <div class="field gap"><span class="sub">Échéance</span><input id="dMonthly" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">par mois</span></div>
   ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu</option>${S.acc.map(a => `<option value="${a.id}">Reçu sur ${esc(a.name)}</option>`).join('')}</select></div>
@@ -1292,10 +1298,16 @@ function render() {
   ui.pendingRender = false;
   calc(); applyTheme();
   const v = S.setup ? (ui.sub || ui.tab) : 'setup';
-  const views = {setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels};
+  const views = VIEWS();
   const sc = $('view'), same = ui._last === v, keep = same ? sc.scrollTop : 0;
+  if (!same && S.setup && ui._last && ui._last !== 'setup' && !ui._navBack) {
+    NAV.push({tab:ui._lastTab, sub:ui._lastSub, scroll:sc.scrollTop}); if (NAV.length > 30) NAV.shift();
+    try { history.pushState({c:1}, ''); } catch (e) {}
+  }
+  ui._lastTab = ui.tab; ui._lastSub = ui.sub;
   sc.innerHTML = views[v]();
-  if (!same) { sc.classList.remove('enter'); void sc.offsetWidth; sc.classList.add('enter'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter'), 900); }
+  if (!same && ui._noEnter) { sc.classList.remove('enter'); ui._noEnter = false; }
+  else if (!same) { sc.classList.remove('enter'); void sc.offsetWidth; sc.classList.add('enter'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter'), 900); }
   if (same) sc.querySelectorAll(':scope>*').forEach(el => el.style.animation = 'none');
   sc.scrollTop = keep; ui._last = v;
   const nav = S.setup;
@@ -1305,18 +1317,94 @@ function render() {
   if (saisie) renderSaisie();
 }
 
+/* ---------- navigation : retour, geste depuis le bord gauche ---------- */
+const NAV = [];
+const VIEWS = () => ({setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
+const prevState = () => NAV[NAV.length - 1] || (ui.sub ? {tab:ui.tab, sub:null} : ui.tab !== 'accueil' ? {tab:'accueil', sub:null} : null);
+function viewHtml(st) { const t = ui.tab, sb = ui.sub; ui.tab = st.tab; ui.sub = st.sub; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) {} ui.tab = t; ui.sub = sb; return h; }
+function goBack(quiet) {
+  if ($('sheet').classList.contains('on')) { closeSheet(); return true; }
+  const st = prevState(); if (!st) return false;
+  if (NAV[NAV.length - 1] === st) NAV.pop();
+  ui._navBack = true; ui._noEnter = !!quiet; ui.tab = st.tab; ui.sub = st.sub; ui.wipeArmed = false;
+  render(); ui._navBack = false; $('view').scrollTop = st.scroll || 0; return true;
+}
+try { history.replaceState({c:1}, ''); addEventListener('popstate', () => { if (S && S.setup && $('lock').classList.contains('off')) goBack(); }); } catch (e) {}
+(function gestures() {
+  try {
+    const app = $('app'), sc = $('view'), sheet = $('sheet'), sin = $('sheetIn');
+    if (!app || !app.insertBefore || !document.createElement) return;
+    const under = document.createElement('div'); under.className = 'scr under'; under.setAttribute('aria-hidden', 'true'); app.insertBefore(under, sc);
+    const ease = 'cubic-bezier(.2,.8,.2,1)';
+    let g = null;
+    app.addEventListener('touchstart', e => {
+      if (g || e.touches.length !== 1 || !S || !S.setup || !$('lock').classList.contains('off')) return;
+      const t = e.touches[0];
+      if (sheet.classList.contains('on')) {
+        if (!sheet.contains(e.target) || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+        const top = sheet.getBoundingClientRect().top;
+        if (e.target.closest('.grab,.sh') || (sin.scrollTop <= 0 && t.clientY - top < 90)) g = {k:'sheet', y:t.clientY, x:t.clientX, dy:0, on:false, ly:t.clientY, lt:Date.now(), vel:0};
+        return;
+      }
+      if (t.clientX > 24) return;
+      const prev = prevState(); if (!prev) return;
+      g = {k:'back', x:t.clientX, y:t.clientY, dx:0, on:false, prev, lx:t.clientX, lt:Date.now(), vel:0};
+    }, {passive:true});
+    app.addEventListener('touchmove', e => {
+      if (!g) return; const t = e.touches[0], now = Date.now();
+      if (g.k === 'back') {
+        const dx = t.clientX - g.x, dy = t.clientY - g.y;
+        if (!g.on) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > dx) { g = null; return; }
+          if (dx < 6) return;
+          g.on = true; under.innerHTML = viewHtml(g.prev); under.scrollTop = g.prev.scroll || 0; app.classList.add('swiping');
+        }
+        e.preventDefault();
+        g.vel = (t.clientX - g.lx) / Math.max(now - g.lt, 1); g.lx = t.clientX; g.lt = now;
+        g.dx = Math.max(0, dx); const w = app.clientWidth || innerWidth, p = Math.min(g.dx / w, 1);
+        sc.style.transform = `translateX(${g.dx}px)`; under.style.transform = `translateX(${-28 * (1 - p)}%)`; under.style.opacity = String(.5 + .5 * p);
+      } else {
+        const dy = t.clientY - g.y;
+        if (!g.on) { if (Math.abs(t.clientX - g.x) > 12 && Math.abs(t.clientX - g.x) > dy) { g = null; return; } if (dy < 6) return; g.on = true; sheet.style.transition = 'none'; }
+        e.preventDefault();
+        g.vel = (t.clientY - g.ly) / Math.max(now - g.lt, 1); g.ly = t.clientY; g.lt = now;
+        g.dy = Math.max(0, dy); sheet.style.transform = `translateY(${g.dy}px)`; $('veil').style.opacity = String(Math.max(0, 1 - g.dy / 400));
+      }
+    }, {passive:false});
+    const end = () => {
+      if (!g) return; const c = g; g = null; if (!c.on) return;
+      if (c.k === 'back') {
+        const w = app.clientWidth || innerWidth, go = c.dx > w * .35 || (c.vel > .45 && c.dx > 30);
+        sc.style.transition = under.style.transition = `transform .3s ${ease}, opacity .3s ${ease}`;
+        sc.style.transform = go ? `translateX(${w}px)` : 'translateX(0)'; under.style.transform = go ? 'translateX(0)' : 'translateX(-28%)'; under.style.opacity = go ? '1' : '.5';
+        setTimeout(() => {
+          if (go) goBack(true);
+          sc.style.transition = sc.style.transform = under.style.transition = under.style.transform = under.style.opacity = '';
+          app.classList.remove('swiping'); under.innerHTML = '';
+        }, 300);
+      } else {
+        const go = c.dy > 120 || (c.vel > .5 && c.dy > 30);
+        sheet.style.transition = ''; sheet.style.transform = ''; $('veil').style.opacity = '';
+        if (go) closeSheet();
+      }
+    };
+    app.addEventListener('touchend', end); app.addEventListener('touchcancel', end);
+  } catch (e) {}
+})();
+
 /* ---------- actions ---------- */
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, v = b.dataset.v;
   switch (act) {
-    case 'tab': ui.tab = v; ui.sub = null; if (v === 'budget') ui.bMk = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
+    case 'tab': ui.tab = v; ui.sub = null; if (v === 'analyses') ui.aMk = null; if (v === 'budget') ui.bMk = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
     case 'go': ui.sub = v; ui.wipeArmed = false; ui.remDel = null; ui.debtDel = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
-    case 'up': ui.sub = null; render(); break;
+    case 'up': if (!goBack()) { ui.sub = null; render(); } break;
     case 'hide': S.hide = !S.hide; save(); render(); break;
     case 'theme': S.theme = isDark() ? 'clair' : 'sombre'; save(); render(); break;
     case 'setTheme': S.theme = v || null; save(); render(); break;
     case 'aseg': ui.aSeg = v; render(); break;
+    case 'aMk': ui.aMk = v; render(); break;
     case 'jMk': ui.jMk = v; render(); $('view').scrollTop = 0; break;
     case 'setupDone': {
       S.name = $('stName').value.trim().slice(0, 30);
@@ -1409,14 +1497,15 @@ document.addEventListener('click', async e => {
     case 'remDel': if (ui.remDel !== v) { ui.remDel = v; render(); break; } snap(); S.rem = S.rem.filter(r => r.id !== v); ui.remDel = null; save(); render(); toast('Rappel retiré'); break;
     case 'debtAdd': { ui.dAdd = false;
       const n = $('dName').value.trim(), total = num($('dTotal').value), arrive = ui.dKind === 'fixe' ? '' : ($('dArrive')?.value || '');
-      const left = num($('dLeft').value) || (arrive ? total : 0);
+      const repay = ui.dKind === 'fixe' ? 0 : num($('dRepay')?.value || ''), owed = Math.max(repay, total);
+      const left = num($('dLeft').value) || (ui.dKind === 'fixe' ? (arrive ? total : 0) : owed);
       if (ui.dKind === 'fixe' && n && !left) {
         snap(); const d = {id:uid(), kind:'fixe', name:n.slice(0, 30), total, left:0, monthly:num($('dMonthly').value)}; S.debts.push(d);
         save(); render(); toast('Dette ajoutée, ajoute son tableau d\'amortissement'); break;
       }
-      if (!n || !left) { toast(arrive ? 'Indique le nom et le montant emprunté' : 'Indique le nom et le reste à rembourser', false); break; }
+      if (!n || !left) { toast('Indique le nom et le montant emprunté', false); break; }
       const due = ui.dKind === 'fixe' ? '' : (/^\d{4}-\d{2}-\d{2}$/.test($('dDue')?.value || '') ? $('dDue').value : '');
-      snap(); const d = {id:uid(), kind: ui.dKind === 'fixe' ? 'fixe' : 'variable', name:n.slice(0, 30), total:total || left, left, monthly:num($('dMonthly').value), due: due || undefined}; S.debts.push(d);
+      snap(); const d = {id:uid(), kind: ui.dKind === 'fixe' ? 'fixe' : 'variable', name:n.slice(0, 30), total:owed || total || left, borrowed: repay > total && total ? total : undefined, left, monthly:num($('dMonthly').value), due: due || undefined}; S.debts.push(d);
       if (arrive && accOf(arrive)) S.tx.push({id:uid(), t:'borrow', amt:total || left, acc:arrive, debt:d.id, d:today(), h:now(), label:''});
       save(); render(); toast(arrive ? `Prêt ajouté, ${nb(total || left)} sur ${accOf(arrive).name}` : 'Dette ajoutée'); break;
     }
@@ -1575,6 +1664,7 @@ document.addEventListener('change', e => {
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
 document.addEventListener('input', e => {
+  if ((e.target.id === 'dTotal' || e.target.id === 'dRepay') && $('dRate')) { const b = num($('dTotal').value), r = num($('dRepay')?.value || ''); $('dRate').textContent = b && r > b ? `Intérêts ${m(r - b)} · soit ${rateTxt(r - b, b)}` : b && r && r < b ? 'Le montant à rembourser est plus petit que l\'emprunt' : ''; }
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
   if (el.id === 'schedTxt') schedPreview();
