@@ -117,8 +117,8 @@ const logo = (id, sm) => {
   if (id === 'om') return `<span class="${c}" style="background:#FF7900">OM</span>`;
   if (id === 'wave') return `<span class="${c}" style="background:#1DC3F0">${WAVE}</span>`;
   if (id === 'djamo') return `<span class="${c}" style="background:#111;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)">D</span>`;
-  if (id === 'cash') return `<span class="${c}" style="background:#2E8B57">${NOTE}</span>`;
-  return `<span class="${c}" style="background:#1D6B43"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/></svg></span>`;
+  if (id === 'cash') return `<span class="${c}" style="background:#8E6B4F">${NOTE}</span>`;
+  return `<span class="${c}" style="background:#C0562F"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/></svg></span>`;
 };
 
 const DEP_CATS = ['Nourriture','Transport','Loyer','Électricité','Eau','Internet','Famille','Loisirs','Vêtements','Dettes','Téléphone','Abonnements','Santé','Frais','Éducation','Projets','Autre'];
@@ -447,7 +447,7 @@ function vAccueil() {
         <div class="sub" style="margin-top:6px">≈ <b style="color:var(--ink)">${m(perDay)}</b> par jour jusqu'au ${fmtShort(cyc.end)}</div>
       </div>
       <div class="ring" aria-label="${left} jours restants">
-        <svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="40" fill="none" stroke="var(--track)" stroke-width="8"/><circle cx="46" cy="46" r="40" fill="none" stroke="var(--green)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C * monthPct / 100} ${C}"/></svg>
+        <svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="40" fill="none" stroke="var(--track)" stroke-width="8"/><circle cx="46" cy="46" r="40" fill="none" stroke="var(--brand)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C * monthPct / 100} ${C}"/></svg>
         <div><b>${left} j</b><span>restant${left > 1 ? 's' : ''}</span></div>
       </div>
     </div>
