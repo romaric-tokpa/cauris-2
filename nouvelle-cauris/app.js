@@ -667,7 +667,7 @@ function txRow(t) {
   const open = `<button class="it" data-act="tx" data-v="${t.id}">`;
   if (t.t === 'trf') return `${open}${ci('Transfert')}<div class="t"><b>${esc(placeName(t.acc))} → ${esc(placeName(t.to))}</b><span>Transfert · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.label ? ' · ' + esc(t.label) : ''}</span></div><span class="amt">${m(t.amt)}</span></button>`;
   if (t.t === 'rev') return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${esc(t.cat)} · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
-  if (t.t === 'adj') return `${open}${ci('Écart')}<div class="t"><b>Écart non retrouvé</b><span>Revue · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt ${t.amt < 0 ? 'o' : 'pos'}">${t.amt < 0 ? '−' : '+'}${m(Math.abs(t.amt))}</span></button>`;
+  if (t.t === 'adj') return `${open}${ci('Écart')}<div class="t"><b>Écart non retrouvé</b><span>Revue · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt ${t.amt < 0 ? 'neg' : 'pos'}">${t.amt < 0 ? '−' : '+'}${m(Math.abs(t.amt))}</span></button>`;
   if (t.t === 'lend') return `${open}${ci('Famille')}<div class="t"><b>Prêté à ${esc(t.who)}</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
   if (t.t === 'borrow') return `${open}${ci('Dettes')}<div class="t"><b>Prêt reçu · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Emprunt, pas un revenu · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'back') return `${open}${ci('Remboursement')}<div class="t"><b>${esc(t.who)} a remboursé</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
@@ -798,12 +798,7 @@ function vEpargne() {
   })()}
   <h2>Derniers virements</h2>
   <div class="card list">${log.length ? log.map(t => { const f = epFlow(t); return `<button class="it" data-act="tx" data-v="${t.id}">${ci('Épargne')}<div class="t"><b>${esc(f >= 0 ? placeName(t.t === 'rev' ? t.acc : t.to).replace('Épargne · ', '') : 'Retrait de ' + placeName(t.acc).replace('Épargne · ', ''))}</b><span>${fmtShort(t.d)} · ${t.t === 'rev' ? esc(t.cat) : 'fait par toi'}</span></div><span class="amt ${f >= 0 ? 'pos' : ''}">${f >= 0 ? '+' : '−'}${m(Math.abs(f) || t.amt)}</span></button>`; }).join('') : '<div class="empty">Aucun virement</div>'}</div>
-  <h2>Dettes et prêts</h2>
-  <div class="card list">
-    <button class="it" data-act="tab" data-v="dettes">${ci('Éducation')}<div class="t"><b>Dettes à rembourser</b><span>${S.debts.length ? S.debts.map(d => esc(d.name)).join(', ') : 'Ajoute ton prêt étudiant'}</span></div><span class="amt">${S.debts.length ? m(S.debts.reduce((s, d) => s + debtLeft(d), 0)) : ''}</span><span class="chev">›</span></button>
-    <button class="it" data-act="go" data-v="prete">${ci('Famille')}<div class="t"><b>Argent prêté</b><span>${loans.length ? loans.length + ' personne' + (loans.length > 1 ? 's te doivent' : ' te doit') + ' de l\'argent' : 'Personne'}</span></div><span class="amt">${lentT ? m(lentT) : ''}</span><span class="chev">›</span></button>
-    <button class="it" data-act="go" data-v="envies">${ci('Loisirs')}<div class="t"><b>Liste d'envies</b><span>${S.envies.length} en réflexion${S.envSaved ? ' · ' + m(S.envSaved) + ' économisés' : ''}</span></div><span class="chev">›</span></button>
-  </div>`;
+  `;
 }
 
 function vReglages() {
@@ -848,6 +843,7 @@ function vReglages() {
   <h2>Revue et saisie</h2>
   <div class="card list">
     <button class="it" data-act="go" data-v="revue"><div class="t"><b>Revue du dimanche</b></div><span class="chev">›</span></button>
+    <button class="it" data-act="go" data-v="envies"><div class="t"><b>Liste d'envies</b><span>${S.envies.length} en réflexion${S.envSaved ? ' · ' + m(S.envSaved) + ' économisés' : ''}</span></div><span class="chev">›</span></button>
     <button class="it" data-act="go" data-v="journal"><div class="t"><b>Historique complet</b></div><span class="chev">›</span></button>
   </div>
   <h2>Données</h2>
