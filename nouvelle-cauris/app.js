@@ -540,7 +540,7 @@ function vAccueil() {
     ${pos ? `<div class="sb">${grp.filter(g => g.v > 0).map(g => `<i style="flex:${g.v};background:${shade(g.i)}"></i>`).join('')}</div>` : ''}
     <div class="acl">${grp.map(g => `<div class="ac"><i style="background:${shade(g.i)}"></i><b>${esc(g.a.name)}</b><span class="n ${B[g.a.id] < 0 ? 'neg' : ''}">${m(B[g.a.id])}</span><em>${pos && g.v > 0 ? Math.round(g.v / pos * 100) + ' %' : ''}</em></div>${kids(g.a.id).map(c => `<div class="ac kid"><span>Carte</span><span class="n ${B[c.id] < 0 ? 'neg' : ''}">${m(B[c.id])}</span><button class="swap" data-act="cardTrf" data-v="${c.id}" aria-label="Transfert entre ${esc(g.a.name)} et sa carte">⇄</button></div>`).join('')}`).join('')}</div>`;
   })()}
-  <h2>Reste à payer</h2>
+  <h2 class="row" style="align-items:baseline">Reste à payer<button class="lnk2 grow" data-act="go" data-v="avenir" style="text-align:right;margin:0">Tout le cycle ›</button></h2>
   <div class="card list">${rems.length ? rems.map(x => `<div class="it"><div class="date"><small>${MS[dOf(x._d).getMonth()]}</small><b>${dOf(x._d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${remPaid(x.id) ? '' : esc(accOf(x.acc)?.name || '') + (x.fee ? ' · dont ' + nb(x.fee) + ' de frais' : '')}</span></div>${remPaid(x.id) ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt + (x.fee || 0))}</span><button class="btn sm sec" data-act="payRem" data-v="${x.id}">Payer</button>`}</div>`).join('')
     : `<button class="it" data-act="go" data-v="rappels"><div class="t"><b>Ajouter un rappel</b></div><span class="chev">›</span></button>`}</div>
   ${dueSoon.length ? `<h2>À rembourser</h2>
@@ -798,6 +798,33 @@ function vRevue() {
   <button class="btn gap brandb" data-act="revDone" ${left ? 'disabled' : ''}>${left ? `${left} écart${left > 1 ? 's' : ''} à régler` : 'Terminer la revue'}</button>`;
 }
 
+function upcomingOf(mk) {
+  // dépenses datées du cycle : rappels, échéances du prêt, versements mensuels d'épargne, petits prêts à rendre (seulement ce que tu as saisi)
+  const {start, end} = cycleRange(mk), out = [];
+  const daysIn = day => { const l = []; for (let d = start; d <= end; d = addDays(d, 1)) { const n = +d.slice(8), last = new Date(+d.slice(0, 4), +d.slice(5, 7), 0).getDate(); if (n === Math.min(day, last)) l.push(d); } return l; };
+  S.rem.forEach(r => daysIn(r.day).forEach(d => out.push({d, name:r.name, amt:r.amt + (r.fee || 0), sub:accOf(r.acc)?.name || '', paid:S.tx.some(x => x.t === 'dep' && x.rem === r.id && inMk(x, mk)), act:'payRem', v:r.id})));
+  S.debts.forEach(dt => {
+    if (dt.kind === 'fixe' && dt.sched && dt.sched.length) { const si = schedInfo(dt); si.rows.forEach((r, i) => { if (r.d >= start && r.d <= end && !isFeeRow(r)) out.push({d:r.d, name:dt.name, amt:r.amt, sub:'Échéance n° ' + (r.n || i + 1) + ' · SG courant', paid:si.paid[i], act:'tab', v:'dettes'}); }); }
+    else if (dt.due && dt.due >= start && dt.due <= end && debtLeft(dt) > 0) out.push({d:dt.due, name:dt.name, amt:debtLeft(dt), sub:'Dette à rendre', paid:false, act:'debtPay', v:dt.id});
+  });
+  S.ep.forEach(x => { if (goalMode(x) === 'vers' && x.mo && (!x.until || ymOf(start) <= x.until)) daysIn(x.day || 25).forEach(d => out.push({d, name:'Versement · ' + x.name, amt:x.mo, sub:'Épargne', paid:S.tx.some(t => t.t === 'trf' && t.to === 'ep:' + x.id && ymOf(t.d) === ymOf(d)), act:'goalOk', v:x.id})); });
+  return out.sort((a, b) => a.d.localeCompare(b.d) || a.name.localeCompare(b.name));
+}
+function vAvenir() {
+  const t = today(), cmk = mkOf(t), mk = ui.avMk && ui.avMk >= cmk ? ui.avMk : cmk, {start, end} = cycleRange(mk);
+  const l = upcomingOf(mk), tot = l.reduce((q, x) => q + x.amt, 0), paid = l.filter(x => x.paid).reduce((q, x) => q + x.amt, 0), left = tot - paid;
+  let marked = false;
+  const rows = l.map(x => { let pre = ''; if (!marked && mk === cmk && x.d >= t) { marked = true; pre = `<div class="tlnow"><span>Aujourd'hui · ${fmtShort(t)}</span></div>`; }
+    return pre + `<button class="tl ${x.paid ? 'done' : x.d < t ? 'late' : ''}" data-act="${x.act}" data-v="${x.v}"><div class="date"><small>${MS[dOf(x.d).getMonth()]}</small><b>${dOf(x.d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${x.paid ? 'Payé' : x.d < t ? 'Date passée' : esc(x.sub)}</span></div><span class="amt">${m(x.amt)}</span></button>`; }).join('')
+    + (!marked && mk === cmk && l.length ? `<div class="tlnow"><span>Aujourd'hui · ${fmtShort(t)}</span></div>` : '');
+  return `${backBtn()}<h1>À venir</h1>
+  <div class="mnav"><button data-act="avMk" data-v="${prevMk(mk)}" ${mk > cmk ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(start)} – ${fmtShort(end)}</span></b><button data-act="avMk" data-v="${nextMk(mk)}" ${nextMk(mk) <= nextMk(nextMk(cmk)) ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>
+  ${l.length ? `<div class="lbl" style="margin-top:14px">Reste à payer</div><div class="big">${m(left)}<small>FCFA</small></div>
+  <div class="bar" style="height:3px;margin-top:10px"><i style="width:${tot ? Math.round(paid / tot * 100) : 0}%"></i></div>
+  <div class="lk"><div><b>${m(paid)}</b><span>payé</span></div><div><b>${m(tot)}</b><span>prévu au total</span></div><div><b>${l.filter(x => !x.paid).length}</b><span>à venir</span></div></div>
+  <div class="tll">${rows}</div>`
+  : `<div class="emptyst"><div class="sub">Rien de daté sur ce cycle</div><button class="btn sm" data-act="go" data-v="rappels" style="margin:16px auto 0">+ Ajouter un rappel</button></div>`}`;
+}
 function vEnvies() {
   return `${backBtn()}
   <h1>Liste d'envies</h1>
@@ -1363,7 +1390,7 @@ function render() {
 try { ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false})); } catch (e) {}
 /* ---------- navigation : retour, geste depuis le bord gauche ---------- */
 const NAV = [];
-const VIEWS = () => ({setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
+const VIEWS = () => ({avenir:vAvenir, setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
 const prevState = () => (ui.sub === 'revue' && S.revDraft && S.revDraft.step === 2 ? {tab:ui.tab, sub:'revue', rstep:1} : null) || NAV[NAV.length - 1] || (ui.sub ? {tab:ui.tab, sub:null} : ui.tab !== 'accueil' ? {tab:'accueil', sub:null} : null);
 function viewHtml(st) { const t = ui.tab, sb = ui.sub, rs = S.revDraft && S.revDraft.step; ui.tab = st.tab; ui.sub = st.sub; if (st.rstep && S.revDraft) S.revDraft.step = st.rstep; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) {} ui.tab = t; ui.sub = sb; if (st.rstep && S.revDraft) S.revDraft.step = rs; return h; }
 function goBack(quiet) {
@@ -1450,6 +1477,7 @@ document.addEventListener('click', async e => {
     case 'setTheme': S.theme = v || null; save(); render(); break;
     case 'aseg': ui.aSeg = v; render(); break;
     case 'aMk': ui.aMk = v; render(); break;
+    case 'avMk': ui.avMk = v; render(); $('view').scrollTop = 0; break;
     case 'jMk': ui.jMk = v; render(); $('view').scrollTop = 0; break;
     case 'setupDone': {
       S.name = $('stName').value.trim().slice(0, 30);
