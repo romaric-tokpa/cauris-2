@@ -362,6 +362,22 @@ const chargesM = () => budgetTotal() || S.charges || 0; // charges fixes = total
 const budgetSpent = mk => budgetCats(mk).reduce((s, c) => s + spentCat(c, mk), 0);
 const epFlow = t => (t.t === 'trf' && isEp(t.to) && !isEp(t.acc)) ? t.amt : (t.t === 'rev' && isEp(t.acc)) ? t.amt : (t.t === 'trf' && isEp(t.acc) && !isEp(t.to)) ? -t.amt : 0;
 const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0), 0);
+function rule5050(mk) {
+  // ta règle 2027 : épargner la moitié de ce que tu gagnes, et que l'autre moitié couvre tes charges.
+  // Revenus : ce que tu as gagné (salaire, commissions, freelance) ; les remboursements et les intérêts n'en font pas partie.
+  const inc = S.tx.reduce((q, t) => q + (t.t === 'rev' && inMk(t, mk) && t.cat !== 'Remboursement' && t.cat !== 'Intérêts' ? t.amt : 0), 0);
+  const saved = S.tx.reduce((q, t) => q + (inMk(t, mk) && t.t === 'trf' ? (isEp(t.to) && !isEp(t.acc) ? t.amt : isEp(t.acc) && !isEp(t.to) ? -t.amt : 0) : 0), 0);
+  const chg = monthSpent(mk), half = Math.round(inc / 2);
+  const sp = inc ? Math.round(saved / inc * 100) : null, cp = inc ? Math.round(chg / inc * 100) : null;
+  const sSt = sp === null ? 'wait' : sp >= 50 ? 'ok' : sp >= 40 ? 'near' : 'low', cSt = cp === null ? 'wait' : cp <= 50 ? 'ok' : cp <= 60 ? 'near' : 'over';
+  return {inc, saved, chg, half, sp, cp, sSt, cSt};
+}
+const ST_TXT = {ok:'Atteint', near:'Presque', low:'Pas encore', over:'Dépassé', wait:'En attente'};
+function rule5050Html(mk, full) {
+  const r = rule5050(mk), cur = mk === mkOf(today());
+  const line = (lbl, pc, st, a, b) => `<div class="r50"><i class="dot ${st}"></i><b>${lbl}</b><span>${pc === null ? '–' : pc + ' %'} <small>/ 50 %</small></span><em class="${st}">${cur && st === 'low' ? 'En cours' : lbl === 'Charges' && st === 'ok' ? 'Respecté' : ST_TXT[st]}</em>${full ? `<div class="r50b"><div class="bar" style="height:3px"><i style="width:${Math.min(pc || 0, 100)}%"></i></div><u style="left:50%"></u></div><div class="r50s">${a}</div>` : ''}</div>`;
+  return `<div class="r50w">${line('Épargne', r.sp, r.sSt, r.inc ? `${m(r.saved)} mis de côté sur ${m(r.half)} visés` : 'Aucun revenu saisi sur ce cycle')}${line('Charges', r.cp, r.cSt, r.inc ? `${m(r.chg)} dépensés pour un plafond de ${m(r.half)}` : '')}</div>`;
+}
 const openLoans = () => S.tx.filter(t => t.t === 'lend' && !S.tx.some(x => x.t === 'back' && x.ref === t.id));
 const debtPaid = d => S.tx.reduce((s, t) => s + (t.t === 'dep' && t.debt === d.id ? t.amt : 0), 0);
 const rateTxt = (i, b) => (Math.round(i / b * 1000) / 10).toString().replace('.', ',') + ' %';
@@ -564,6 +580,7 @@ function vAccueil() {
     ${bt ? `<div class="row" style="align-items:baseline;margin-bottom:8px"><span style="font-size:22px;font-weight:800;letter-spacing:-.02em">${m(bs)}</span><span class="sub grow">sur ${m(bt)}</span><span class="sub">${pct} % ›</span></div>
     <div class="bar"><i class="${pct >= 100 ? 'o' : ''}" style="width:${Math.min(pct, 100)}%"></i></div>` : `<div class="sub">Planifier ›</div>`}
   </button>
+  <button class="card gap" style="width:100%;text-align:left;display:block" data-act="tab" data-v="analyses"><div class="row" style="margin-bottom:6px"><b class="grow">Règle 50/50</b><span class="sub">${rule5050(mk).inc ? m(rule5050(mk).inc) + ' gagnés ›' : '›'}</span></div>${rule5050Html(mk, false)}</button>
   ${marge !== null ? `<div class="card gap"><div class="row"><div class="grow"><b>Marge de sécurité</b></div><span style="font-size:22px;font-weight:800">${S.hide ? '•••' : marge} mois</span></div></div>` : ''}
   ${(() => {
     const tops = S.acc.filter(a => !a.parent), kids = id => S.acc.filter(c => c.parent === id);
@@ -671,11 +688,12 @@ function vAnalyses() {
     const bt = budgetTotal(mk), over = bt && ms > bt;
     const mnav = `<div class="mnav"><button data-act="aMk" data-v="${prevMk(mk)}" ${canP ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${ctr}<span class="sub" style="display:block;font-weight:500">${fmtShort(cr.start)} – ${fmtShort(cr.end)}${mk === cmk ? ' · en cours' : ''}</span></b><button data-act="aMk" data-v="${nextMk(mk)}" ${canN ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`;
     const money = `<div class="lk acy"><div><b>${m(recv)}</b><span>reçu</span></div><div><b>${m(ms)}</b><span>dépensé</span></div><div><b>${m(ep)}</b><span>épargné${rate !== null ? ' · ' + rate + ' %' : ''}</span></div></div>${bt ? `<div class="sub acyp ${over ? 'bad' : ''}">Prévu ${m(bt)} · ${over ? 'dépassé de ' + m(ms - bt) : mk === cmk ? 'reste ' + m(bt - ms) : 'respecté'}</div>` : ''}`;
+    const r50 = `<h2>Règle 50/50 <small>${cap(cycleLabel(mk))}</small></h2>${rule5050Html(mk, true)}`;
     top = mnav + (cats.length ? `<div class="lbl">Le cycle en un coup d'œil</div>
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / ms * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
-      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money;
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + r50;
   }
 
   return `
