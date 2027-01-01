@@ -765,34 +765,37 @@ function vRevue() {
   const r = S.revDraft;
   if (r.step === 1) {
     const week = rangeSpent(wk, t), last = rangeSpent(addDays(wk, -7), addDays(wk, -1));
-    const mk = mkOf(t), topC = CATS().map(c => ({c, s:spentCat(c, mk)})).sort((a, b) => b.s - a.s)[0];
     const lent = openLoans().reduce((s, l) => s + l.amt, 0);
+    const wtx = S.tx.filter(x => x.d >= wk && x.d <= t), by = {};
+    wtx.forEach(x => { if (x.t === 'dep') by[x.cat] = (by[x.cat] || 0) + x.amt; const f = feeOf(x); if (f) by.Frais = (by.Frais || 0) + f; });
+    const cats = Object.entries(by).map(([c, v]) => ({c, s:v})).filter(x => x.s).sort((a, b) => b.s - a.s);
+    const main = cats.slice(0, 6), rest = cats.slice(6).reduce((q, x) => q + x.s, 0), parts = rest ? main.concat([{c:'Autres', s:rest}]) : main, tot = parts.reduce((q, x) => q + x.s, 0);
+    const days = []; sortTx(wtx.filter(x => x.t !== 'rev' || true)).forEach(x => { let g = days.find(d => d.d === x.d); if (!g) days.push(g = {d:x.d, l:[]}); g.l.push(x); });
     return `${backBtn()}<div class="stepper"><i class="on"></i><i></i></div>
-    <div class="sub">Revue du dimanche · étape 1 sur 2</div><h1>Ta semaine</h1>
-    <div class="card hero gap"><div class="lbl">Dépensé du lundi à aujourd'hui</div><div class="big">${m(week)}<small>FCFA</small></div><div class="sub">La semaine dernière : ${m(last)}</div></div>
-    <div class="card list gap">
-      ${topC && topC.s ? `<div class="it">${ci(topC.c)}<div class="t"><b>Premier poste : ${esc(topC.c)}</b><span>${m(topC.s)}${planOf(mk)[topC.c] ? ' sur ' + m(planOf(mk)[topC.c]) : ''} sur ce cycle</span></div></div>` : ''}
-      <div class="it">${ci('Loisirs')}<div class="t"><b>Liste d'envies</b><span>${S.envies.length} achat${S.envies.length > 1 ? 's' : ''} en réflexion</span></div></div>
-      <div class="it">${ci('Famille')}<div class="t"><b>Argent prêté</b><span>${m(lent)} à récupérer</span></div></div>
-    </div>
-    <button class="btn gap" data-act="revNext">Continuer : tes soldes</button>`;
+    <div class="sub">Revue du dimanche · 1 sur 2</div><h1>Ta semaine</h1>
+    ${tot ? `<div class="glance">${ringChart(parts.map(x => x.s), tot, `<b data-rc data-t0="${m(week)}">${m(week)}</b><small data-rcs data-t0="FCFA · depuis lundi">FCFA · depuis lundi</small>`)}</div>
+    <div class="sub" style="text-align:center">${last ? pctTxt(week, last) + ' vs la semaine dernière (' + m(last) + ')' : 'Rien la semaine dernière'}</div>
+    <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / tot * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé depuis lundi${last ? ' · ' + m(last) + ' la semaine dernière' : ''}</div></div>`}
+    <div class="lk" style="margin-top:18px"><div><b>${S.envies.length}</b><span>envie${S.envies.length > 1 ? 's' : ''} en réflexion</span></div><div><b>${m(lent)}</b><span>à récupérer</span></div></div>
+    ${days.length ? `<h2>Les opérations</h2>${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="list jl">${g.l.map(txRow).join('')}</div>`).join('')}` : ''}
+    <button class="btn gap brandb" data-act="revNext">Continuer : tes soldes</button>`;
   }
   if (!r.real) { r.real = {}; S.acc.forEach(a => r.real[a.id] = B[a.id]); save(); }
   const rows = S.acc.map(a => {
     const real = r.real[a.id] ?? B[a.id], gap = real - B[a.id];
     return `<div class="card gap">
       <div class="row">${logo(a.id)}<div class="grow"><b>${esc(a.name)}</b><div class="sub">Dans Cauris : ${m(B[a.id])}</div></div>${gap ? `<span class="badge">${gap > 0 ? '+' : '−'}${nb(Math.abs(gap))}</span>` : `<span class="pill">Juste</span>`}</div>
-      <div class="lab">Solde affiché chez l'opérateur</div>
       <div class="field">${sgnBtn('real-' + a.id)}<input id="real-${a.id}" inputmode="numeric" data-real="${a.id}" data-signed="1" value="${sfmt(real) || '0'}" aria-label="Solde réel ${esc(a.name)}"><span class="sub">FCFA</span></div>
       ${gap ? `<div class="inline"><button class="btn sm" data-act="gapFound" data-v="${a.id}">J'ai retrouvé : saisir</button><button class="btn sm sec" data-act="gapLost" data-v="${a.id}">Je ne trouve pas</button></div>` : ''}
     </div>`;
   }).join('');
   const left = S.acc.filter(a => (r.real[a.id] ?? B[a.id]) !== B[a.id]).length;
   return `${backBtn()}<div class="stepper"><i class="on"></i><i class="on"></i></div>
-  <div class="sub">Revue du dimanche · étape 2 sur 2</div><h1>Tes soldes</h1>
-  <div class="sub">Ouvre chaque appli et recopie le solde affiché. Cauris compare avec ce que tu as saisi.</div>
-  ${rows}
-  <button class="btn gap" data-act="revDone" ${left ? 'disabled' : ''}>${left ? `${left} écart${left > 1 ? 's' : ''} à régler` : 'Terminer la revue'}</button>`;
+  <div class="sub">Revue du dimanche · 2 sur 2</div><h1>Tes soldes</h1>
+  <div class="sub">Recopie le solde affiché dans chaque appli.</div>
+  <div class="sai rvs">${rows}</div>
+  <button class="btn gap brandb" data-act="revDone" ${left ? 'disabled' : ''}>${left ? `${left} écart${left > 1 ? 's' : ''} à régler` : 'Terminer la revue'}</button>`;
 }
 
 function vEnvies() {
@@ -1336,11 +1339,12 @@ function render() {
 /* ---------- navigation : retour, geste depuis le bord gauche ---------- */
 const NAV = [];
 const VIEWS = () => ({setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
-const prevState = () => NAV[NAV.length - 1] || (ui.sub ? {tab:ui.tab, sub:null} : ui.tab !== 'accueil' ? {tab:'accueil', sub:null} : null);
-function viewHtml(st) { const t = ui.tab, sb = ui.sub; ui.tab = st.tab; ui.sub = st.sub; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) {} ui.tab = t; ui.sub = sb; return h; }
+const prevState = () => (ui.sub === 'revue' && S.revDraft && S.revDraft.step === 2 ? {tab:ui.tab, sub:'revue', rstep:1} : null) || NAV[NAV.length - 1] || (ui.sub ? {tab:ui.tab, sub:null} : ui.tab !== 'accueil' ? {tab:'accueil', sub:null} : null);
+function viewHtml(st) { const t = ui.tab, sb = ui.sub, rs = S.revDraft && S.revDraft.step; ui.tab = st.tab; ui.sub = st.sub; if (st.rstep && S.revDraft) S.revDraft.step = st.rstep; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) {} ui.tab = t; ui.sub = sb; if (st.rstep && S.revDraft) S.revDraft.step = rs; return h; }
 function goBack(quiet) {
   if ($('sheet').classList.contains('on')) { closeSheet(); return true; }
   const st = prevState(); if (!st) return false;
+  if (st.rstep) { S.revDraft.step = st.rstep; save(); ui._noEnter = !!quiet; render(); $('view').scrollTop = 0; return true; }
   if (NAV[NAV.length - 1] === st) NAV.pop();
   ui._navBack = true; ui._noEnter = !!quiet; ui.tab = st.tab; ui.sub = st.sub; ui.wipeArmed = false;
   render(); ui._navBack = false; $('view').scrollTop = st.scroll || 0; return true;

@@ -383,3 +383,8 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=month]::-webkit-c
 .sai .sw{flex:none}
 .app.dark .sheet .grab{background:#3A3A3A;opacity:1}
 .sai .sh b{font-weight:800;letter-spacing:-.01em}
+.btn.brandb,.app.dark .btn.brandb{background:var(--brand);color:var(--bg);border-radius:99px}
+.btn.brandb[disabled]{opacity:.35}
+.stepper i.on{background:var(--brand)}
+.rvs .card{padding:16px 0}
+.rvs .field{margin-top:8px}
