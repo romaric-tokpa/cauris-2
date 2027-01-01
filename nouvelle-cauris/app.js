@@ -339,7 +339,9 @@ function calc() {
   const add = (place, v) => { if (isEp(place)) { const k = place.slice(3); if (k in E) E[k] += v; } else if (place in B) B[place] += v; };
   for (const t of S.tx) {
     if (t.t === 'dep' || t.t === 'lend') add(t.acc, -(t.amt + (t.fee || 0)));
-    else if (t.t === 'rev' || t.t === 'back' || t.t === 'adj' || t.t === 'borrow') add(t.acc, t.amt);
+    else if (t.t === 'repay') add(t.acc, -(t.amt + (t.fee || 0)));
+    else if (t.t === 'back' || t.t === 'borrow') add(t.acc, t.amt - (t.fee || 0)); // frais à ta charge déduits
+    else if (t.t === 'rev' || t.t === 'adj') add(t.acc, t.amt);
     else if (t.t === 'trf') { add(t.acc, -(t.amt + (t.fee || 0))); add(t.to, t.amt); }
   }
 }
@@ -349,7 +351,7 @@ const epTotal = () => S.ep.reduce((s, x) => s + E[x.id], 0);
 const epFree = () => S.ep.reduce((s, x) => s + (x.locked ? 0 : E[x.id]), 0);
 const epLocked = () => S.ep.reduce((s, x) => s + (x.locked ? E[x.id] : 0), 0);
 const inMk = (t, mk) => mkOf(t.d) === mk;
-const feeOf = t => (t.t === 'trf' || t.t === 'dep') ? (t.fee || 0) : 0;
+const feeOf = t => ['trf', 'dep', 'lend', 'borrow', 'back', 'repay'].includes(t.t) ? (t.fee || 0) : 0;
 const spentCat = (c, mk) => S.tx.reduce((s, t) => s + (inMk(t, mk) ? ((t.t === 'dep' && t.cat === c ? t.amt : 0) + (c === 'Frais' ? feeOf(t) : 0)) : 0), 0);
 const monthSpent = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? (t.t === 'dep' ? t.amt : 0) + feeOf(t) : 0), 0);
 const daySpent = d => S.tx.reduce((s, t) => s + (t.d === d ? (t.t === 'dep' ? t.amt : 0) + feeOf(t) : 0), 0);
@@ -381,7 +383,7 @@ function rule5050Html(mk, full, only) {
   return `<div class="r50w">${line('Épargne', r.sp, r.sSt, r.inc ? `${m(r.saved)} mis de côté sur ${m(r.half)} visés` : 'Aucun revenu saisi sur ce cycle')}${line('Charges', r.cp, r.cSt, r.inc ? `${m(r.chg)} dépensés pour un plafond de ${m(r.half)}` : '')}</div>`;
 }
 const openLoans = () => S.tx.filter(t => t.t === 'lend' && !S.tx.some(x => x.t === 'back' && x.ref === t.id));
-const debtPaid = d => S.tx.reduce((s, t) => s + (t.t === 'dep' && t.debt === d.id ? t.amt : 0), 0);
+const debtPaid = d => S.tx.reduce((s, t) => s + ((t.t === 'dep' || t.t === 'repay') && t.debt === d.id ? t.amt : 0), 0);
 const rateTxt = (i, b) => (Math.round(i / b * 1000) / 10).toString().replace('.', ',') + ' %';
 const debtLeft = d => {
   if (d.kind === 'fixe' && d.sched && d.sched.length) {
@@ -655,15 +657,21 @@ function vAccueil() {
   <div class="inline" style="justify-content:center"><button class="link" data-act="tab" data-v="journal" style="font-size:12.5px">Journal ›</button></div>`;
 }
 
+const feeT = t => t.fee ? ' · ' + nb(t.fee) + ' de frais' : '';
+const dailyAccs = () => S.acc.filter(x => x.id !== 'sg').concat(S.acc.filter(x => x.id === 'sg'));
+// frais à ta charge : rappel du dernier montant pour ce type d'opération, rien n'est pré-rempli
+const feeBox = (id, type) => { const lf = (S.tx.slice().reverse().find(t => t.t === type && t.fee) || {}).fee || 0;
+  return `<div class="field gap"><span class="sub">Frais à ta charge</span><input id="${id}" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="feeLast" data-v="${id}|${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`; };
 function txRow(t) {
   const when = (t.d === today() ? '' : fmtShort(t.d) + ' · ') + t.h;
   const open = `<button class="it" data-act="tx" data-v="${t.id}">`;
   if (t.t === 'trf') return `${open}${ci('Transfert')}<div class="t"><b>${esc(placeName(t.acc))} → ${esc(placeName(t.to))}</b><span>Transfert · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.label ? ' · ' + esc(t.label) : ''}</span></div><span class="amt">${m(t.amt)}</span></button>`;
   if (t.t === 'rev') return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${esc(t.cat)} · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'adj') return `${open}${ci('Écart')}<div class="t"><b>Écart non retrouvé</b><span>Revue · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt ${t.amt < 0 ? 'o' : 'pos'}">${t.amt < 0 ? '−' : '+'}${m(Math.abs(t.amt))}</span></button>`;
-  if (t.t === 'lend') return `${open}${ci('Famille')}<div class="t"><b>Prêté à ${esc(t.who)}</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
-  if (t.t === 'borrow') return `${open}${ci('Dettes')}<div class="t"><b>Prêt reçu · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Emprunt, pas un revenu · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
-  if (t.t === 'back') return `${open}${ci('Remboursement')}<div class="t"><b>${esc(t.who)} a remboursé</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
+  if (t.t === 'lend') return `${open}${ci('Famille')}<div class="t"><b>Prêté à ${esc(t.who)}</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
+  if (t.t === 'borrow') return `${open}${ci('Dettes')}<div class="t"><b>Prêt reçu · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Emprunt, pas un revenu · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
+  if (t.t === 'back') return `${open}${ci('Remboursement')}<div class="t"><b>${esc(t.who)} a remboursé</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
+  if (t.t === 'repay') return `${open}${ci('Dettes')}<div class="t"><b>Remboursé · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Dette, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
   return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
 
@@ -1021,21 +1029,25 @@ function vDettes() {
     <h2>Échéancier <button class="fold${ui.schedAll === d.id ? ' on' : ''}" data-act="schedAll" data-v="${d.id}" aria-label="${ui.schedAll === d.id ? 'Plier' : 'Tout voir'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></h2>
     <div class="card list">${show.map(rowHtml).join('')}</div>`;
   };
+  // petits prêts : une ligne fine par personne, actions en icônes
+  const IC_PAY = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', IC_DEL = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
+  const icBtns = (payAct, payV, delAct, delV, done) => `<span class="dacts">${done ? '' : `<button class="dic" data-act="${payAct}" data-v="${payV}" aria-label="Noter un remboursement">${IC_PAY}</button>`}<button class="dic del${ui.debtDel === delV ? ' sure' : ''}" data-act="${delAct}" data-v="${delV}" aria-label="Retirer">${ui.debtDel === delV ? '<b>Sûr ?</b>' : IC_DEL}</button></span>`;
+  const dueTxt = (due, left) => due && left > 0 ? `<em class="${due < today() ? 'late' : due <= addDays(today(), 7) ? 'soon' : ''}">${due < today() ? 'promis le ' : 'le '}${fmtShort(due)}</em>` : '';
   const varRow = d => {
-    const left = debtLeft(d), pays = sortTx(S.tx.filter(t => t.t === 'dep' && t.debt === d.id)).slice(0, 3);
-    const intr = d.borrowed && d.total > d.borrowed ? d.total - d.borrowed : 0;
-    return `<div class="card gap"><div class="row">${debtIcon(d)}<div class="grow"><b>${esc(d.name)}</b><div class="sub">${m(left)} restants sur ${m(d.total)}${d.monthly ? ' · ' + m(d.monthly) + ' par mois' : ''}</div>${intr ? `<div class="sub">Emprunté ${m(d.borrowed)} · intérêts ${m(intr)} (${rateTxt(intr, d.borrowed)})</div>` : ''}</div>${d.due && left > 0 ? `<span class="pill ${d.due < today() ? 'o' : d.due <= addDays(today(), 7) ? 'o' : 'n'}">${d.due < today() ? 'Promis le ' : 'Le '}${fmtShort(d.due)}</span>` : ''}</div>
-      ${d.total ? `<div class="bar" style="margin-top:10px;height:6px"><i class="g" style="width:${Math.min(Math.max(Math.round((d.total - left) / d.total * 100), 0), 100)}%"></i></div>` : ''}
-      ${pays.length ? `<div class="list" style="margin-top:8px">${pays.map(txRow).join('')}</div>` : ''}
-      <div class="inline">${left > 0 ? `<button class="btn sm" data-act="debtPay" data-v="${d.id}">Noter un remboursement</button>` : '<span class="pill">Remboursé</span>'}<button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer' : 'Retirer'}</button></div></div>`;
+    const left = debtLeft(d), p = d.total ? Math.min(Math.max(Math.round((d.total - left) / d.total * 100), 0), 100) : 0;
+    const pays = sortTx(S.tx.filter(t => (t.t === 'dep' || t.t === 'repay') && t.debt === d.id)), intr = d.borrowed && d.total > d.borrowed ? d.total - d.borrowed : 0, open = ui.dOpen === d.id;
+    return `<div class="drow"><div class="dtop"><button class="dmain" data-act="dOpen" data-v="${d.id}"><span class="dav">${esc((d.name || '?')[0].toUpperCase())}</span><span class="dtx"><b>${esc(d.name)}</b><span>${left > 0 ? `reste <i>${m(left)}</i> sur ${m(d.total)}` : 'remboursé'} ${dueTxt(d.due, left)}</span></span></button>${icBtns('debtPay', d.id, 'debtDel', d.id, left <= 0)}</div>
+      ${d.total ? `<span class="dbar"><i style="width:${p}%"></i></span>` : ''}
+      ${open ? `<div class="ddet">${intr ? `<div>Emprunté ${m(d.borrowed)} · intérêts ${m(intr)} (${rateTxt(intr, d.borrowed)})</div>` : ''}${d.monthly ? `<div>${m(d.monthly)} par mois</div>` : ''}${pays.length ? pays.slice(0, 5).map(t => `<div>${fmtShort(t.d)} · ${esc(placeName(t.acc))}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}<span>−${m(t.amt)}</span></div>`).join('') : '<div>Aucun remboursement noté</div>'}</div>` : ''}</div>`;
   };
+  const lendRow = l => `<div class="drow"><div class="dtop"><div class="dmain"><span class="dav">${esc((l.who || '?')[0].toUpperCase())}</span><span class="dtx"><b>${esc(l.who)}</b><span>te doit <i>${m(l.amt)}</i> · depuis ${esc(placeName(l.acc))} ${dueTxt(l.due, l.amt)}</span></span></div>${icBtns('lentBack', l.id, 'lendDel', l.id, false)}</div></div>`;
   return `
   <h1>Dettes</h1>
   <div class="card hero gap"><div class="lbl">Reste à rembourser</div><div class="big">${m(tot)}<small>FCFA</small></div></div>
   <h2>Prêt</h2>
   ${fixed.map(fixedCard).join('') || `<div class="card"><div class="empty">Aucun prêt</div><div class="inline" style="justify-content:center"><button class="btn sm" data-act="schedImport" data-v="new">Importer le tableau</button></div></div>`}
   <h2>Petits prêts</h2>
-  ${vari.map(varRow).join('') || '<div class="card"><div class="empty">Aucun</div></div>'}
+  ${vari.length || openLoans().length ? `<div class="dlist">${vari.length ? `<div class="dgrp">Je dois</div>${vari.map(varRow).join('')}` : ''}${openLoans().length ? `<div class="dgrp">On me doit</div>${openLoans().map(lendRow).join('')}` : ''}</div>` : '<div class="empty" style="padding:14px 0">Aucun</div>'}
   <div class="inline" style="justify-content:center;margin-top:18px"><button class="btn sm sec" data-act="dAddOpen">+ Ajouter une dette</button></div>`;
 }
 
@@ -1234,17 +1246,44 @@ function saveSaisie() {
 function debtModal() {
   // nouvelle dette en feuille : Annuler ferme sans rien enregistrer
   ui.modal = 'debt';
-  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Nouvelle dette</b><button data-act="debtAdd" style="font-weight:700">Ajouter</button></div>
-
-  <div class="seg">${[['variable', 'Variable'], ['fixe', 'Fixe']].map(([k, l]) => `<button class="${(ui.dKind || 'variable') === k ? 'on' : ''}" data-act="dKind" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="field gap"><input id="dName" placeholder="${ui.dKind === 'fixe' ? 'Nom' : 'Qui t\'a prêté'}" maxlength="30"></div>
+  const k = ui.dKind || 'variable', accOpts = first => `<option value="">${first}</option>${dailyAccs().map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}`;
+  let body = '';
+  if (k === 'pret') body = `
+  <div class="field gap"><input id="dName" placeholder="À qui tu prêtes" maxlength="30"></div>
+  <div class="field gap"><span class="sub">Montant prêté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">Sorti de</span><select id="dFrom">${accOpts('Choisis le compte')}</select></div>
+  ${feeBox('dFee', 'lend')}
+  <div class="field gap"><span class="sub">Il rembourse le</span><input id="dDue" type="date" min="${today()}"></div>
+  <div class="field gap"><input id="dNote" placeholder="Note (facultatif)" maxlength="40"></div>`;
+  else if (k === 'fixe') body = `
+  <div class="field gap"><input id="dName" placeholder="Nom" maxlength="30"></div>
   <div class="field gap"><span class="sub">Emprunté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
-  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">À rembourser</span><input id="dRepay" inputmode="numeric" placeholder="facultatif" style="text-align:right"><span class="sub">FCFA</span></div><div class="drate" id="dRate"></div>`}
-  <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" placeholder="${ui.dKind === 'fixe' ? '' : ''}" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">Échéance</span><input id="dMonthly" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">par mois</span></div>`;
+  else body = `
+  <div class="field gap"><input id="dName" placeholder="Qui t'a prêté" maxlength="30"></div>
+  <div class="field gap"><span class="sub">Emprunté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">À rembourser</span><input id="dRepay" inputmode="numeric" placeholder="facultatif" style="text-align:right"><span class="sub">FCFA</span></div><div class="drate" id="dRate"></div>
+  <div class="field gap"><span class="sub">Reçu sur</span><select id="dArrive">${accOpts('Choisis le compte')}<option value="avant">Reçu avant le ${fmtShort(S.since)}</option></select></div>
+  ${feeBox('dFee', 'borrow')}
+  <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" placeholder="" style="text-align:right"><span class="sub">FCFA</span></div>
   <div class="field gap"><span class="sub">Échéance</span><input id="dMonthly" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">par mois</span></div>
-  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu</option>${S.acc.map(a => `<option value="${a.id}">Reçu sur ${esc(a.name)}</option>`).join('')}</select></div>
-  <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`}
-  <button class="btn gap" data-act="debtAdd">Ajouter la dette</button>`);
+  <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`;
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>${k === 'pret' ? 'Nouveau prêt' : 'Nouvelle dette'}</b><button data-act="debtAdd" style="font-weight:700">Ajouter</button></div>
+  <div class="seg">${[['variable', "J'emprunte"], ['pret', 'Je prête'], ['fixe', 'Prêt bancaire']].map(([kk, l]) => `<button class="${k === kk ? 'on' : ''}" data-act="dKind" data-v="${kk}">${l}</button>`).join('')}</div>
+  ${body}
+  <button class="btn gap" data-act="debtAdd">${k === 'pret' ? 'Noter le prêt' : 'Ajouter la dette'}</button>`);
+}
+// remboursement d'une petite dette : montant, compte d'où part l'argent, frais à ta charge
+function repayModal(d) {
+  ui.modal = 'repay'; ui.repayId = d.id;
+  const arrived = S.tx.find(t => t.t === 'borrow' && t.debt === d.id)?.acc, left = debtLeft(d), sug = d.monthly ? Math.min(d.monthly, left) : left;
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Rembourser ${esc(d.name)}</b><button data-act="repaySave" style="font-weight:700">OK</button></div>
+  <div class="field gap"><span class="sub">Montant</span><input id="rpAmt" inputmode="numeric" value="${nb(sug)}" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="sub" style="margin:6px 4px 0">Reste ${m(left)} FCFA</div>
+  <div class="field gap"><span class="sub">Payé depuis</span><select id="rpAcc"><option value="">Choisis le compte</option>${dailyAccs().map(a => `<option value="${a.id}"${a.id === arrived ? ' selected' : ''}>${esc(a.name)} · ${m(B[a.id])}</option>`).join('')}</select></div>
+  ${feeBox('rpFee', 'repay')}
+  <button class="btn gap" data-act="repaySave">Noter le remboursement</button>`);
 }
 function openModal(html) { $('sheetIn').innerHTML = '<div class="sai">' + html + '</div>'; $('veil').classList.add('on'); $('sheet').classList.add('on'); }
 
@@ -1449,8 +1488,8 @@ async function backup() {
   if (ok) { S.lastBackup = Date.now(); save(); render(); toast('Sauvegarde prête. Choisis Drive ou Fichiers.', false); }
 }
 function exportXlsx() {
-  const TYPES = {dep:'Dépense', rev:'Revenu', trf:'Transfert', adj:'Écart revue', lend:'Prêt accordé', back:'Prêt remboursé', borrow:'Emprunt reçu'};
-  const sign = t => t.t === 'dep' || t.t === 'lend' ? -t.amt : t.t === 'trf' ? t.amt : t.amt;
+  const TYPES = {dep:'Dépense', rev:'Revenu', trf:'Transfert', adj:'Écart revue', lend:'Prêt accordé', back:'Prêt remboursé', borrow:'Emprunt reçu', repay:'Dette remboursée'};
+  const sign = t => t.t === 'dep' || t.t === 'lend' || t.t === 'repay' ? -t.amt : t.t === 'trf' ? t.amt : t.amt;
   const ops = [['Date', 'Heure', 'Type', 'Montant', 'Frais', 'Compte', 'Vers', 'Catégorie', 'Note', 'Besoin / envie'],
     ...S.tx.slice().sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)).map(t => [t.d, t.h, TYPES[t.t], sign(t), t.fee || '', placeName(t.acc), t.to ? placeName(t.to) : '', t.cat || (t.t === 'lend' || t.t === 'back' ? 'Argent prêté' : ''), t.who ? t.who + (t.label ? ' · ' + t.label : '') : (t.label || ''), t.need || ''])];
   const bal = [['Compte', 'Solde de départ', "Solde aujourd'hui"], ...S.acc.map(a => [a.name, a.start || 0, B[a.id]]), ...S.ep.map(x => ['Épargne · ' + x.name, x.start || 0, E[x.id]]), ['Reste à dépenser', '', reste()], ['Total épargne', '', epTotal()]];
@@ -1712,7 +1751,15 @@ document.addEventListener('click', async e => {
     }
     case 'remDel': if (ui.remDel !== v) { ui.remDel = v; render(); break; } snap(); S.rem = S.rem.filter(r => r.id !== v); ui.remDel = null; save(); render(); toast('Rappel retiré'); break;
     case 'debtAdd': {
-      const n = $('dName').value.trim(), total = num($('dTotal').value), arrive = ui.dKind === 'fixe' ? '' : ($('dArrive')?.value || '');
+      if (ui.dKind === 'pret') {
+        const n = $('dName').value.trim(), a = num($('dTotal').value), id = $('dFrom').value, fee = num($('dFee').value), due = /^\d{4}-\d{2}-\d{2}$/.test($('dDue').value || '') ? $('dDue').value : '';
+        if (!n || !a) { toast('Indique à qui et le montant', false); break; }
+        if (!id || !accOf(id)) { toast("Choisis le compte d'où part l'argent", false); break; }
+        snap(); S.tx.push({id:uid(), t:'lend', amt:a, fee: fee || undefined, acc:id, who:n.slice(0, 30), label:($('dNote').value || '').trim().slice(0, 40), due: due || undefined, d:today(), h:now()});
+        save(); closeSheet(); render(); toast(`Prêt noté, ${accOf(id).name} : ${nb(B[id])}`); break;
+      }
+      if (ui.dKind !== 'fixe' && !$('dArrive').value) { toast("Choisis le compte où l'argent est arrivé", false); break; }
+      const n = $('dName').value.trim(), total = num($('dTotal').value), arrive = ui.dKind === 'fixe' ? '' : (($('dArrive')?.value || '') === 'avant' ? '' : ($('dArrive')?.value || ''));
       const repay = ui.dKind === 'fixe' ? 0 : num($('dRepay')?.value || ''), owed = Math.max(repay, total);
       const left = num($('dLeft').value) || (ui.dKind === 'fixe' ? (arrive ? total : 0) : owed);
       if (ui.dKind === 'fixe' && n && !left) {
@@ -1722,11 +1769,11 @@ document.addEventListener('click', async e => {
       if (!n || !left) { toast('Indique le nom et le montant emprunté', false); break; }
       const due = ui.dKind === 'fixe' ? '' : (/^\d{4}-\d{2}-\d{2}$/.test($('dDue')?.value || '') ? $('dDue').value : '');
       snap(); const d = {id:uid(), kind: ui.dKind === 'fixe' ? 'fixe' : 'variable', name:n.slice(0, 30), total:owed || total || left, borrowed: repay > total && total ? total : undefined, left, monthly:num($('dMonthly').value), due: due || undefined}; S.debts.push(d);
-      if (arrive && accOf(arrive)) S.tx.push({id:uid(), t:'borrow', amt:total || left, acc:arrive, debt:d.id, d:today(), h:now(), label:''});
+      if (arrive && accOf(arrive)) S.tx.push({id:uid(), t:'borrow', amt:total || left, fee: num($('dFee')?.value || '') || undefined, acc:arrive, debt:d.id, d:today(), h:now(), label:''});
       save(); closeSheet(); render(); toast(arrive ? `Prêt ajouté, ${nb(total || left)} sur ${accOf(arrive).name}` : 'Dette ajoutée'); break;
     }
     case 'debtDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.debts = S.debts.filter(d => d.id !== v); ui.debtDel = null; save(); render(); toast('Dette retirée du suivi'); break;
-    case 'dKind': { const keep = ['dName', 'dTotal', 'dLeft', 'dMonthly'].map(k => [k, $(k) ? $(k).value : '']); ui.dKind = v; debtModal(); keep.forEach(([k, x]) => { if ($(k)) $(k).value = x; }); break; }
+    case 'dKind': { const keep = ['dName', 'dTotal', 'dLeft', 'dMonthly', 'dFee', 'dDue'].map(k => [k, $(k) ? $(k).value : '']); ui.dKind = v; debtModal(); keep.forEach(([k, x]) => { if ($(k)) $(k).value = x; }); break; }
     case 'dAddOpen': ui.dKind = 'variable'; debtModal(); break;
     case 'schedAll': ui.schedAll = ui.schedAll === v ? null : v; render(); break;
     case 'schedImport': schedModal(v); break;
@@ -1764,6 +1811,7 @@ document.addEventListener('click', async e => {
     }
     case 'debtPay': {
       const d = S.debts.find(x => x.id === v); if (!d) break;
+      if (d.kind !== 'fixe') { repayModal(d); break; }
       const arrived = S.tx.find(t => t.t === 'borrow' && t.debt === d.id)?.acc;
       openSaisie({mode:'dep', amt:String(d.monthly ? Math.min(d.monthly, debtLeft(d)) : debtLeft(d)), acc:d.kind === 'fixe' ? 'sg' : (arrived || 'sg'), cat:'Dettes', label:d.name, need:'besoin', debt:d.id});
       break;
@@ -1779,6 +1827,17 @@ document.addEventListener('click', async e => {
     case 'envAdd': { const n = $('envName').value.trim(), p = num($('envPrice').value); if (!n || !p) { toast('Indique ce qui te fait envie et son prix', false); break; } snap(); S.envies.unshift({id:uid(), name:n.slice(0, 40), price:p, at:Date.now()}); save(); render(); toast('Envie ajoutée, on en reparle dans 48 h'); break; }
     case 'envDrop': { const en = S.envies.find(x => x.id === v); if (!en) break; snap(); S.envSaved += en.price; S.envies = S.envies.filter(x => x.id !== v); save(); render(); toast(`${nb(en.price)} gardés dans ta poche`); break; }
     case 'envBuy': { const en = S.envies.find(x => x.id === v); if (!en) break; openSaisie({mode:'dep', amt:String(en.price), acc:'wave', cat:'Loisirs', label:en.name, need:'envie', envId:en.id}); break; }
+    case 'dOpen': ui.dOpen = ui.dOpen === v ? null : v; render(); break;
+    case 'lendDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.tx = S.tx.filter(x => x.id !== v && !(x.t === 'back' && x.ref === v)); ui.debtDel = null; save(); render(); toast('Prêt retiré'); break;
+    case 'feeLast': { const [id, val] = v.split('|'); if ($(id)) $(id).value = nb(+val); break; }
+    case 'repaySave': {
+      const d = S.debts.find(x => x.id === ui.repayId); if (!d) break;
+      const a = num($('rpAmt').value), id = $('rpAcc').value, fee = num($('rpFee').value);
+      if (!a) { toast('Indique le montant', false); break; }
+      if (!id || !accOf(id)) { toast("Choisis le compte d'où part l'argent", false); break; }
+      snap(); S.tx.push({id:uid(), t:'repay', amt:Math.min(a, debtLeft(d) || a), fee: fee || undefined, acc:id, debt:d.id, d:today(), h:now(), label:''});
+      save(); closeSheet(); render(); toast(`Remboursement noté, ${accOf(id).name} : ${nb(B[id])}`); break;
+    }
     case 'lentAdd': {
       const n = $('lentName').value.trim(), a = num($('lentAmt').value), id = $('lentAcc').value, ac = accOf(id);
       if (!n || !a) { toast('Indique le nom et le montant', false); break; }
@@ -1786,8 +1845,8 @@ document.addEventListener('click', async e => {
       snap(); S.tx.push({id:uid(), t:'lend', amt:a, acc:id, who:n.slice(0, 30), label:$('lentNote').value.trim().slice(0, 40), d:today(), h:now()}); save(); render();
       toast(`Prêt noté, ${ac.name} : ${nb(B[id])}`); break;
     }
-    case 'lentBack': ui.modal = v; openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Remboursement</b><span style="width:52px"></span></div><div class="sub">Sur quel compte l'argent est revenu ?</div><div class="accs">${S.acc.map(x => `<button class="acct" data-act="lentTo" data-v="${x.id}">${logo(x.id, true)}<span>${esc(x.short)}</span><em>${m(B[x.id])}</em></button>`).join('')}</div>`); break;
-    case 'lentTo': { const l = S.tx.find(x => x.id === ui.modal && x.t === 'lend'); if (!l) break; snap(); S.tx.push({id:uid(), t:'back', amt:l.amt, acc:v, who:l.who, ref:l.id, d:today(), h:now(), label:''}); save(); closeSheet(); render(); toast(`${l.who} a remboursé ${nb(l.amt)}`); break; }
+    case 'lentBack': ui.modal = v; openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Remboursement</b><span style="width:52px"></span></div><div class="sub">Sur quel compte l'argent est revenu ?</div>${feeBox('backFee', 'back')}<div class="accs" style="margin-top:12px">${dailyAccs().map(x => `<button class="acct" data-act="lentTo" data-v="${x.id}">${logo(x.id, true)}<span>${esc(x.short)}</span><em>${m(B[x.id])}</em></button>`).join('')}</div>`); break;
+    case 'lentTo': { const l = S.tx.find(x => x.id === ui.modal && x.t === 'lend'); if (!l) break; snap(); S.tx.push({id:uid(), t:'back', amt:l.amt, fee: num($('backFee')?.value || '') || undefined, acc:v, who:l.who, ref:l.id, d:today(), h:now(), label:''}); save(); closeSheet(); render(); toast(`${l.who} a remboursé ${nb(l.amt)}`); break; }
     case 'sw':
       if (v === 'face') {
         if (!S.lock.face || !S.lock.cred) { if (!S.lock.pin) { ui.wantFace = true; pinModal(); toast('Choisis d\'abord un code de secours', false); break; } if (await faceCreate()) { S.lock.face = true; toast('Face ID activé', false); } }
