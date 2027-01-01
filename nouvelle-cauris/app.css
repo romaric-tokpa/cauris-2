@@ -393,3 +393,16 @@ input,select,textarea,.field input,.field select,.sai .ln input,.ta{font-size:16
 .amtbig input{font-size:inherit!important}
 html,body,button,a,input,select,label{touch-action:manipulation}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* fiche d'un compte d'épargne */
+.evtop{display:flex;align-items:center;gap:18px;margin:18px 0 6px}
+.evtop .ringw{width:112px}.evtop .ringc b{font-size:20px}
+.evtop>.cat{width:56px;height:56px;border-radius:50%}
+.evbig{flex:1;min-width:0}.evbig .lbl{font-size:12px;color:var(--sub);font-weight:600}
+.evbig b{display:inline-block;font-size:34px;font-weight:800;letter-spacing:-.03em;color:var(--brand);font-variant-numeric:tabular-nums;margin-top:2px}
+.evbig small{font-size:13px;color:var(--sub);margin-left:5px}
+.evrows{margin-top:8px}
+.sai .evr{height:auto;min-height:52px;padding:8px 0;justify-content:space-between}
+.sai .evr span{display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--sub)}
+.sai .evr small{font-size:12px;color:var(--sub);opacity:.75}
+.sai .evr b{font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink);text-align:end}
+.sai .sh button:last-child{color:var(--brand);font-weight:600}

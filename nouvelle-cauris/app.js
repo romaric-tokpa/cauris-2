@@ -1160,8 +1160,9 @@ function renameCat(a, b) {
 
 function envModal(id) {
   const x = envOf(id); if (!x) return;
+  if (!ui.evEdit) return envDetail(x);
   ui.modal = id; ui.evGm = goalMode(x);
-  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Compte d'épargne</b><span style="width:52px"></span></div>
+  openModal(`<div class="sh"><button data-act="envBack" data-v="${id}">Retour</button><b>Modifier</b><span style="width:52px"></span></div>
     <div class="sub">Solde aujourd'hui : ${m(E[id])}</div>
     <div class="lab">Nom</div><div class="field"><input id="evName" maxlength="24" value="${esc(x.name)}"></div>
     <div class="lab">À quoi elle sert</div><div class="field"><input id="evNote" maxlength="60" value="${esc(x.note)}"></div>
@@ -1178,6 +1179,28 @@ function envModal(id) {
     <button class="btn gap" data-act="envSave" data-v="${id}">Enregistrer</button>
     ${!DEF().ep.some(d => d.id === id) && !S.tx.some(t => t.acc === 'ep:' + id || t.to === 'ep:' + id) ? `<button class="lnk" data-act="envDel" data-v="${id}" style="color:var(--or)">Supprimer ce compte</button>` : ''}`);
   gmShow();
+}
+function envDetail(x) {
+  ui.modal = x.id; const g = goalInfo(x), key = 'ep:' + x.id, mo = m(g.mo), day = x.day || 25;
+  const hist = sortTx(S.tx.filter(t => t.acc === key || t.to === key)).slice(0, 6);
+  const row = (l, v, sub) => `<div class="ln evr"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b>${v}</b></div>`;
+  let rows = '';
+  if (g.gm === 'mois') rows = row('Objectif', g.target ? m(g.target) : '–', g.chg ? `${g.mult} × ${m(g.chg)} de charges par mois${x.chg ? '' : ', selon ton plan du cycle'}` : 'Saisis tes charges du mois ou ton plan du cycle')
+    + (g.target ? row('Reste à mettre', m(g.left)) + row('Mois de charges couverts', (g.chg ? (g.bal / g.chg).toFixed(1).replace('.', ',') : '0') + ' sur ' + g.mult) : '')
+    + (g.mo ? row('Versement prévu', mo + ' par mois') : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
+  else if (g.gm === 'fixe') rows = row('Objectif', g.target ? m(g.target) : '–') + (g.target ? row('Reste à mettre', m(g.left)) : '') + (g.mo ? row('Versement prévu', mo + ' par mois') : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
+  else if (g.gm === 'rembt') rows = row('Montant total', m(g.target)) + row('Reçu', m(g.main), g.count ? g.count + ' versement' + (g.count > 1 ? 's' : '') : '') + row('Reste', m(g.left)) + (g.mo ? row('Par mois', mo) + row('Mois restants', g.months || 0) : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
+  else if (g.gm === 'vers') rows = (g.mo ? row('Versement', `${mo} le ${day}`) : '') + row('Versé depuis le début', m(g.deposited)) + (g.interest ? row('Intérêts', m(g.interest)) : '') + (x.until ? row('Versements restants', g.n, "jusqu'en " + ymLabel(x.until)) + row('Projection', '≈ ' + m(g.target), 'sans compter les intérêts à venir') : '');
+  const main = g.gm === 'rembt' ? g.main : g.bal;
+  const act = g.due ? `<button class="btn gap brandb" data-act="goalOk" data-v="${x.id}">${g.gm === 'rembt' ? 'Valider le remboursement du mois' : 'Valider le versement du mois'} · ${mo}</button>`
+    : `<button class="btn gap brandb" data-act="envTrf" data-v="${x.id}">Virement vers ce compte</button>`;
+  openModal(`<div class="sh"><button data-act="close">Fermer</button><b>${esc(x.name)}</b><button data-act="envEdit" data-v="${x.id}">Modifier</button></div>
+    <div class="evtop">${g.target ? ringChart([Math.min(main, g.target)], g.target, `<b>${Math.min(g.p, 999)} %</b><small>${g.gm === 'rembt' ? 'reçu' : "de l'objectif"}</small>`) : epIco(x)}
+      <div class="evbig"><div class="lbl">${g.gm === 'rembt' ? 'Reçu' : x.locked ? 'Solde bloqué' : 'Solde'}</div><b>${m(main)}</b><small>FCFA</small>${g.gm === 'rembt' ? `<div class="sub">Sur le compte : ${m(g.bal)}</div>` : ''}</div></div>
+    ${rows ? `<div class="evrows">${rows}</div>` : `<div class="dnote">Pas d'objectif. Touche Modifier pour en fixer un.</div>`}
+    ${act}${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
+    <h2>Mouvements</h2>
+    <div class="list jl">${hist.length ? hist.map(txRow).join('') : '<div class="empty">Aucun mouvement</div>'}</div>`);
 }
 function gmShow() { try { document.querySelectorAll('#sheetIn [data-m]').forEach(el => { el.style.display = el.dataset.m.split(' ').includes(ui.evGm) ? '' : 'none'; }); } catch (e) {} }
 
@@ -1487,10 +1510,13 @@ document.addEventListener('click', async e => {
     case 'cats': catsModal(); break;
     case 'catAdd': { const n = ($('catNew')?.value || '').trim().slice(0, 24); if (!n || CATS().includes(n)) { toast(n ? 'Ce poste existe déjà' : 'Donne un nom au poste', false); break; } S.cats = CATS().slice(); S.cats.splice(Math.max(0, S.cats.indexOf('Dettes')), 0, n); save(); catsModal(); render(); break; }
     case 'catDel': { if (ui.catDel !== v) { ui.catDel = v; catsModal(); break; } ui.catDel = null; snap(); S.cats = CATS().filter(c => c !== v); S.tx.forEach(t => { if (t.cat === v) t.cat = 'Autre'; }); (S.rem || []).forEach(r => { if (r.cat === v) r.cat = 'Autre'; }); Object.values(S.plans).forEach(p => { delete p[v]; }); save(); catsModal(); render(); toast(`Poste ${v} retiré`); break; }
-    case 'editEnv': envModal(v); break;
+    case 'editEnv': ui.evEdit = false; envModal(v); break;
     case 'envLock': { const x = envOf(v); if (!x) break; x.locked = !x.locked; save(); render(); envModal(v); break; }
+    case 'envEdit': ui.evEdit = true; envModal(v); break;
+    case 'envBack': ui.evEdit = false; envModal(v); break;
+    case 'envTrf': openSaisie({mode:'trf', acc:'sg', to:'ep', env:v}); break;
     case 'envGm': { ui.evGm = v; try { document.querySelectorAll('#sheetIn [data-act="envGm"]').forEach(c => c.classList.toggle('on', c.dataset.v === v)); } catch (e) {} gmShow(); break; }
-    case 'envNew': { snap(); const id = 'e' + Date.now().toString(36); S.ep.push({id, name:'Nouveau compte', note:'', start:0, goal:0}); save(); render(); envModal(id); break; }
+    case 'envNew': { snap(); const id = 'e' + Date.now().toString(36); S.ep.push({id, name:'Nouveau compte', note:'', start:0, goal:0}); save(); render(); ui.evEdit = true; envModal(id); break; }
     case 'envDel': { const i = S.ep.findIndex(x => x.id === v); if (i < 0 || S.tx.some(t => t.acc === 'ep:' + v || t.to === 'ep:' + v)) break; snap(); S.ep.splice(i, 1); save(); closeSheet(); render(); toast('Compte supprimé'); break; }
     case 'goalOk': { const x = envOf(v); if (!x) break; const g = goalInfo(x);
       if (g.gm === 'rembt') openSaisie({mode:'rev', acc:'ep', env:x.id, revCat:'Remboursement', amt:String(Math.min(g.mo, g.left)), label:'Remboursement · ' + x.name});
@@ -1509,7 +1535,7 @@ document.addEventListener('click', async e => {
       x.gm = ui.evGm || ''; x.mo = num($('evMo').value); x.chg = num($('evChg').value); x.mult = Math.min(Math.max(num($('evMult').value) || 6, 1), 60);
       x.day = Math.min(Math.max(num($('evDay').value) || 25, 1), 31);
       x.from = /^\d{4}-\d{2}$/.test($('evFrom').value) ? $('evFrom').value : null; x.until = /^\d{4}-\d{2}$/.test($('evUntil').value) ? $('evUntil').value : null;
-      save(); closeSheet(); render(); toast('Enregistré'); break;
+      ui.evEdit = false; save(); render(); envModal(v); toast('Enregistré'); break;
     }
     case 'payRem': { const x = S.rem.find(r => r.id === v); if (!x) break; openSaisie({mode:'dep', amt:String(x.amt), fee:x.fee ? String(x.fee) : '', acc:accOf(x.acc) ? x.acc : 'sg', cat:x.cat, label:x.name, need:'besoin', rem:x.id}); break; }
     case 'remAdd': {
