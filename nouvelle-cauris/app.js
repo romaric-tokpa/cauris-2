@@ -9,6 +9,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nb = n => Math.round(n).toLocaleString('fr-FR').replace(/\s/g, '\u00a0');
 const num = v => Math.max(0, parseInt(String(v ?? '').replace(/\D/g, ''), 10) || 0);
+// montant qui peut être négatif (solde à découvert) : un « - » ou « − » devant
+const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
+const snum = v => (isNeg(v) ? -1 : 1) * num(v);
+const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
+const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
 const KEY = 'cauris-v1', VERSION = '1.0.0';
 
 /* ---------- dates ---------- */
@@ -182,7 +187,7 @@ const backBtn = () => `<button class="back" data-act="up">${ICON.back} Retour</b
 const initial = () => esc((S.name || 'C').trim().charAt(0).toUpperCase() || 'C');
 
 function vSetup() {
-  const f = (id, label, val, sub = 'FCFA') => `<div class="field"><span class="sub">${label}</span><input id="${id}" inputmode="numeric" placeholder="0" value="${val ? nb(val) : ''}" style="text-align:right"><span class="sub" style="min-width:0">${sub}</span></div>`;
+  const f = (id, label, val, sub = 'FCFA', signed) => `<div class="field"><span class="sub">${label}</span>${signed ? sgnBtn(id) : ''}<input id="${id}" inputmode="numeric" placeholder="0" value="${signed ? sfmt(val) : val ? nb(val) : ''}" ${signed ? 'data-signed="1"' : ''} style="text-align:right"><span class="sub" style="min-width:0">${sub}</span></div>`;
   const inSafari = navigator.standalone === false;
   return `<div class="welcome"><img class="mk" src="./icons/icon-192.png" alt=""><h1>Bienvenue dans Cauris</h1><div class="sub">On part de zéro. Indique ce que tu as aujourd'hui, compte par compte.</div></div>
   ${inSafari ? `<div class="card banner" style="margin-top:18px"><span class="ico">${ICON.plus}</span><div class="grow"><b>Installe d'abord Cauris</b><div class="sub">Dans Safari : Partager, puis « Sur l'écran d'accueil ». Ouvre ensuite Cauris depuis son icône : ce que tu saisis ici, dans Safari, reste dans Safari.</div></div></div>` : ''}
@@ -191,7 +196,8 @@ function vSetup() {
   <div class="field"><span class="sub">Prénom</span><input id="stName" placeholder="Ton prénom" maxlength="30" value="${esc(S.name)}"></div>
   <div class="field"><span class="sub">Début du suivi</span><input id="stSince" type="date" value="${esc(S.since)}"></div>
   <h2>Comptes du quotidien <small>Solde affiché dans chaque appli</small></h2>
-  ${S.acc.map(a => f('st-' + a.id, esc(a.name), a.start)).join('')}
+  ${S.acc.map(a => f('st-' + a.id, esc(a.name), a.start, 'FCFA', true)).join('')}
+  <p class="note">Compte à découvert ? Touche ± pour saisir un solde négatif.</p>
   <h2>Épargne <small>Compte épargne, par enveloppe</small></h2>
   ${S.ep.map(x => f('se-' + x.id, esc(x.name), x.start)).join('')}
   <h2>Charges fixes <small>Facultatif</small></h2>
@@ -390,7 +396,7 @@ function vReglages() {
     <button class="it" data-act="go" data-v="rappels"><div class="t"><b>Rappels de paiement</b><span>${S.rem.length ? S.rem.length + ' rappel' + (S.rem.length > 1 ? 's' : '') : 'Loyer, famille, échéances'}</span></div><span class="chev">›</span></button>
   </div>
   <h2>Comptes <small>Solde de départ au ${fmtShort(S.since)}</small></h2>
-  <div class="card list set">${S.acc.map(a => `<div class="it" style="flex-wrap:wrap">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b><span>Aujourd'hui : ${m(B[a.id])}</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:130px;margin:0"><input data-start="${a.id}" inputmode="numeric" placeholder="0" value="${a.start ? nb(a.start) : ''}" style="text-align:right" aria-label="Solde de départ ${esc(a.name)}"></div></div>`).join('')}</div>
+  <div class="card list set">${S.acc.map(a => `<div class="it" style="flex-wrap:wrap">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b><span>Aujourd'hui : ${m(B[a.id])}</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:150px;margin:0;padding:0 10px">${sgnBtn('start-' + a.id)}<input id="start-${a.id}" data-start="${a.id}" data-signed="1" inputmode="numeric" placeholder="0" value="${sfmt(a.start)}" style="text-align:right" aria-label="Solde de départ ${esc(a.name)}"></div></div>`).join('')}</div>
   <p class="note">Changer un solde de départ recalcule tout le suivi. Pour un écart du moment, fais plutôt la revue du dimanche.</p>
   <h2>Sauvegarde et export</h2>
   <div class="card list">
@@ -443,7 +449,7 @@ function vRevue() {
     return `<div class="card gap">
       <div class="row">${logo(a.id)}<div class="grow"><b>${esc(a.name)}</b><div class="sub">Dans Cauris : ${m(B[a.id])}</div></div>${gap ? `<span class="badge">${gap > 0 ? '+' : '−'}${nb(Math.abs(gap))}</span>` : `<span class="pill">Juste</span>`}</div>
       <div class="lab">Solde affiché chez l'opérateur</div>
-      <div class="field"><input inputmode="numeric" data-real="${a.id}" value="${nb(real)}" aria-label="Solde réel ${esc(a.name)}"><span class="sub">FCFA</span></div>
+      <div class="field">${sgnBtn('real-' + a.id)}<input id="real-${a.id}" inputmode="numeric" data-real="${a.id}" data-signed="1" value="${sfmt(real) || '0'}" aria-label="Solde réel ${esc(a.name)}"><span class="sub">FCFA</span></div>
       ${gap ? `<div class="inline"><button class="btn sm" data-act="gapFound" data-v="${a.id}">J'ai retrouvé : saisir</button><button class="btn sm sec" data-act="gapLost" data-v="${a.id}">Je ne trouve pas</button></div>` : ''}
     </div>`;
   }).join('');
@@ -583,7 +589,8 @@ function renderSaisie() {
       ${body}
       ${dateRow}
       ${short > 0 && s.mode === 'dep' ? `<button class="btn or" style="margin-top:16px" data-act="refill">Approvisionner ${esc(accOf(s.acc).name)} d'abord</button>` : ''}
-      <button class="btn${short > 0 ? ' sec' : ''}" style="margin-top:${short > 0 && s.mode === 'dep' ? 8 : 16}px" data-act="sSave" ${a && short <= 0 ? '' : 'disabled'}>Enregistrer</button>`;
+      <button class="btn${short > 0 ? ' sec' : ''}" style="margin-top:${short > 0 && s.mode === 'dep' ? 8 : 16}px" data-act="sSave" ${a && short <= 0 ? '' : 'disabled'}>Enregistrer</button>
+      ${short > 0 && s.mode === 'dep' ? `<button class="link" style="display:block;margin:12px auto 0;font-size:13px" data-act="sForce">Enregistrer quand même : ${esc(accOf(s.acc).name)} passe à ${m(B[s.acc] - a)}</button>` : ''}`;
   });
 }
 
@@ -599,7 +606,7 @@ function saveSaisie() {
   const fee = +s.fee || 0;
   const src = s.acc === 'ep' ? 'ep:' + s.fromEnv : s.acc, dst = s.to === 'ep' ? 'ep:' + s.env : s.to;
   const ok = withoutEdit(() => {
-    if (s.mode === 'dep' && a > B[s.acc]) { toast(`Solde insuffisant sur ${accOf(s.acc).name}`, false); return false; }
+    if (s.mode === 'dep' && a > B[s.acc] && !s.force) { toast(`Solde insuffisant sur ${accOf(s.acc).name}`, false); return false; }
     if (s.mode === 'trf') {
       if (src === dst || (s.acc === 'ep' && s.to === 'ep' && s.fromEnv === s.env)) { toast('Choisis deux comptes différents', false); return false; }
       if (a + fee > balOf(src)) { toast(`Solde insuffisant sur ${placeName(src)}`, false); return false; }
@@ -819,7 +826,7 @@ document.addEventListener('click', async e => {
     case 'setupDone': {
       S.name = $('stName').value.trim().slice(0, 30);
       const since = $('stSince').value; S.since = /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : today();
-      S.acc.forEach(a => a.start = num($('st-' + a.id).value));
+      S.acc.forEach(a => a.start = snum($('st-' + a.id).value));
       S.ep.forEach(x => x.start = num($('se-' + x.id).value));
       S.charges = num($('stCharges').value);
       S.setup = true; save(); ui.tab = 'accueil'; ui.sub = null; render(); $('view').scrollTop = 0;
@@ -838,6 +845,7 @@ document.addEventListener('click', async e => {
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
     case 'revCat': saisie.revCat = v; renderSaisie(); break;
     case 'sSave': saveSaisie(); break;
+    case 'sForce': saisie.force = true; saveSaisie(); break;
     case 'refill': {
       const dep = Object.assign({}, saisie), short = (+dep.amt) - B[dep.acc];
       const from = S.acc.filter(x => x.id !== dep.acc).sort((x, y) => B[y.id] - B[x.id])[0];
@@ -923,6 +931,14 @@ document.addEventListener('click', async e => {
       if (code.length === 4) { const ok = (await hash(code, S.lock.salt)) === S.lock.pin; code = ''; if (ok) unlock(); else lockCode(true); }
       else lockCode();
       break;
+    case 'sgn': {
+      const el = $(v); if (!el) break;
+      const n = num(el.value), neg = !isNeg(el.value);
+      el.value = (neg ? '−' : '') + (n ? nb(n) : '');
+      el.dispatchEvent?.(new Event('change', {bubbles:true}));
+      if (el.dataset.real && S.revDraft && S.revDraft.real) { S.revDraft.real[el.dataset.real] = snum(el.value); save(); if (ui.sub === 'revue') render(); }
+      break;
+    }
     case 'backup': backup(); break;
     case 'export': exportXlsx(); break;
     case 'restore': $('restoreFile').value = ''; $('restoreFile').click(); break;
@@ -940,17 +956,18 @@ document.addEventListener('change', e => {
   if (el.id === 'seuil') { S.seuil = +el.value; save(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.f === 'charges') { S.charges = num(el.value); save(); render(); }
-  if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = num(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${nb(a.start)}`); } }
+  if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
   if (el.id === 'sAmt') { saisie.amt = String(num(el.value) || '').slice(0, 9); renderSaisie(); const f = $('sAmt'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
   if (el.id === 'sFee') { saisie.fee = String(num(el.value) || ''); renderSaisie(); const f = $('sFee'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
-  if (el.dataset.real && S.revDraft && S.revDraft.real) { S.revDraft.real[el.dataset.real] = num(el.value); save(); }
+  if (el.dataset.real && S.revDraft && S.revDraft.real) { S.revDraft.real[el.dataset.real] = snum(el.value); save(); }
   // montants : séparateur de milliers pendant la frappe (champs hors saisie)
   if (el.inputMode === 'numeric' && !['sAmt', 'sFee', 'pin1', 'pin2'].includes(el.id) && el.type !== 'password') {
-    const n = num(el.value), txt = n ? nb(n) : ''; if (el.value !== txt) { el.value = txt; try { el.setSelectionRange(txt.length, txt.length); } catch (x) {} }
+    const n = num(el.value), neg = el.dataset.signed && isNeg(el.value), txt = (neg ? '−' : '') + (n ? nb(n) : '');
+    if (el.value !== txt) { el.value = txt; try { el.setSelectionRange(txt.length, txt.length); } catch (x) {} }
   }
 });
 document.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.real && ui.sub === 'revue') render(); });

@@ -115,6 +115,8 @@ h2 small{font-size:13px;color:var(--sub);font-weight:500;text-align:right}
 .field input[type=date]{min-height:46px}
 .field select{cursor:pointer}
 .field .sub{white-space:nowrap}
+.sgn{flex:none;width:30px;height:30px;border-radius:9px;background:var(--card2);color:var(--sub);font-weight:700;font-size:15px}
+.set .field .sgn,.it .field .sgn{background:var(--card)}
 .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 12px}
 .keys button{height:48px;border-radius:14px;background:var(--card);font-size:21px;font-weight:600;box-shadow:var(--shadow)}
 .keys button:active{background:var(--card2)}
