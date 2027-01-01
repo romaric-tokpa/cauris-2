@@ -750,13 +750,13 @@ function icsHref(list) { const j = JSON.stringify(list.map(x => ({id:x.id, n:x.n
 function vRappels() {
   return `${backBtn()}<div class="row" style="align-items:center"><h1 class="grow">Rappels de paiement</h1>${S.rem.length > 1 ? `<a class="calb" href="${icsHref(S.rem)}" target="_blank" rel="noopener" aria-label="Ajouter tous les rappels au calendrier">${CAL_ICO}</a>` : ''}</div>
   <div class="card list gap">${S.rem.length ? S.rem.slice().sort((a, b) => a.day - b.day).map(x => `<div class="it"><div class="date"><small>le</small><b>${x.day}</b></div><div class="t"><b>${esc(x.name)}</b><span>${m(x.amt)}${x.fee ? ' + ' + nb(x.fee) + ' de frais' : ''} · ${esc(accOf(x.acc)?.name || '')}</span></div><a class="calb" href="${icsHref([x])}" target="_blank" rel="noopener" aria-label="Ajouter ${esc(x.name)} au calendrier">${CAL_ICO}</a><button class="btn sm sec" data-act="remDel" data-v="${x.id}">${ui.remDel === x.id ? 'Confirmer' : 'Retirer'}</button></div>`).join('') : '<div class="empty">Aucun rappel.</div>'}</div>
-  <h2>Ajouter un rappel</h2>
+  <div class="sai"><h2>Ajouter un rappel</h2>
   <div class="field"><input id="remName" placeholder="Nom" maxlength="30"></div>
   <div class="two gap"><div class="field"><input id="remAmt" inputmode="numeric" placeholder="Montant"><span class="sub">FCFA</span></div><div class="field"><span class="sub">Le</span><select id="remDay">${Array.from({length:31}, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></div></div>
   <div class="field gap"><span class="sub">Frais</span><input id="remFee" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
   <div class="field gap"><span class="sub">Payé avec</span><select id="remAcc">${S.acc.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
   <div class="field gap"><span class="sub">Catégorie</span><select id="remCat">${CATS().map(c => `<option>${c}</option>`).join('')}</select></div>
-  <button class="btn gap" data-act="remAdd">Ajouter le rappel</button>`;
+  <button class="btn gap" data-act="remAdd">Ajouter le rappel</button></div>`;
 }
 
 function vRevue() {
@@ -900,7 +900,7 @@ function vDettes() {
   ${fixed.map(fixedCard).join('') || `<div class="card"><div class="empty">Aucun prêt</div><div class="inline" style="justify-content:center"><button class="btn sm" data-act="schedImport" data-v="new">Importer le tableau</button></div></div>`}
   <h2>Petits prêts</h2>
   ${vari.map(varRow).join('') || '<div class="card"><div class="empty">Aucun</div></div>'}
-  ${ui.dAdd ? `<h2>Nouvelle dette</h2>
+  ${ui.dAdd ? `<div class="sai"><h2>Nouvelle dette</h2>
   <div class="seg">${[['variable', 'Variable'], ['fixe', 'Fixe']].map(([k, l]) => `<button class="${(ui.dKind || 'variable') === k ? 'on' : ''}" data-act="dKind" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="field gap"><input id="dName" placeholder="${ui.dKind === 'fixe' ? 'Nom' : 'Qui t\'a prêté'}" maxlength="30"></div>
   <div class="field gap"><span class="sub">Emprunté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
@@ -909,7 +909,7 @@ function vDettes() {
   <div class="field gap"><span class="sub">Échéance</span><input id="dMonthly" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">par mois</span></div>
   ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu</option>${S.acc.map(a => `<option value="${a.id}">Reçu sur ${esc(a.name)}</option>`).join('')}</select></div>
   <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`}
-  <button class="btn gap" data-act="debtAdd">Ajouter</button>` : `<div class="inline" style="justify-content:center;margin-top:18px"><button class="btn sm sec" data-act="dAddOpen">+ Ajouter une dette</button></div>`}`;
+  <button class="btn gap" data-act="debtAdd">Ajouter</button></div>` : `<div class="inline" style="justify-content:center;margin-top:18px"><button class="btn sm sec" data-act="dAddOpen">+ Ajouter une dette</button></div>`}`;
 }
 
 function parseSched(txt) {
@@ -1104,7 +1104,7 @@ function saveSaisie() {
 }
 
 /* ---------- fenêtres ---------- */
-function openModal(html) { $('sheetIn').innerHTML = html; $('veil').classList.add('on'); $('sheet').classList.add('on'); }
+function openModal(html) { $('sheetIn').innerHTML = '<div class="sai">' + html + '</div>'; $('veil').classList.add('on'); $('sheet').classList.add('on'); }
 
 function txModal(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
