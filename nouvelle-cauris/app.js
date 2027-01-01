@@ -70,6 +70,7 @@ const CI = {
   Projets:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
   Salaire:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
   Commission:'<path d="M4 17l6-6 4 4 6-7"/><path d="M14 8h6v6"/>',
+  'Intérêts':'<path d="M5 19 19 5"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
   Remboursement:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   Autre:'<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>',
   Transfert:'<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
@@ -94,7 +95,7 @@ const logo = (id, sm) => {
 };
 
 const DEP_CATS = ['Transport','Repas','Courses','Famille','Abonnements','Frais','Loyer','Factures','Téléphone','Santé','Loisirs','Éducation','Dettes','Projets','Autre'];
-const REV_CATS = ['Salaire','Commission','Remboursement','Autre'];
+const REV_CATS = ['Salaire','Commission','Intérêts','Remboursement','Autre'];
 const PRINCIPES = [
   "La vraie richesse, c'est l'argent que tu ne dépenses pas. On ne la voit pas, mais elle te protège.",
   "Assez, c'est savoir s'arrêter avant d'avoir besoin de recommencer.",
@@ -120,9 +121,10 @@ const DEF = () => ({
     {id:'djamoc', name:'Carte Visa Djamo', short:'Carte Djamo', use:'Paiements par carte', start:0, parent:'djamo'}
   ],
   ep: [
-    {id:'prec', name:'Précaution', note:'Objectif : 6 mois de charges', start:0, goal:0},
+    {id:'prec', name:'Précaution', note:'Fonds d\'urgence · objectif 6 mois de charges', start:0, goal:0},
     {id:'brvm', name:'Coffre BRVM', note:'Pour acheter des actions', start:0, goal:0},
-    {id:'proj', name:'Projets', note:'Tes grands projets', start:0, goal:0}
+    {id:'proj', name:'Projets', note:'Tes grands projets', start:0, goal:0},
+    {id:'bloq', name:'Compte bloqué', note:'Retrait possible seulement après le délai prévu', start:0, goal:0, locked:true}
   ],
   budget: {}, rem: [], debts: [], envies: [], envSaved: 0, tx: [], reviews: {}, revDraft: null, lastBackup: null
 });
@@ -137,6 +139,9 @@ function migrate() {
     const i = d.parent ? S.acc.findIndex(a => a.id === d.parent) : -1;
     if (i >= 0) S.acc.splice(i + 1, 0, d); else S.acc.push(d);
   });
+  DEF().ep.forEach(d => { if (!S.ep.some(x => x.id === d.id)) S.ep.push(d); });
+  const prec = S.ep.find(x => x.id === 'prec');
+  if (prec && prec.note === 'Objectif : 6 mois de charges') prec.note = DEF().ep[0].note;
 }
 function load() {
   let saved = null;
@@ -172,6 +177,8 @@ function calc() {
 const balOf = place => isEp(place) ? (E[place.slice(3)] || 0) : (B[place] || 0);
 const reste = () => S.acc.reduce((s, a) => s + B[a.id], 0);
 const epTotal = () => S.ep.reduce((s, x) => s + E[x.id], 0);
+const epFree = () => S.ep.reduce((s, x) => s + (x.locked ? 0 : E[x.id]), 0);
+const epLocked = () => S.ep.reduce((s, x) => s + (x.locked ? E[x.id] : 0), 0);
 const inMk = (t, mk) => t.d.startsWith(mk);
 const spentCat = (c, mk) => S.tx.reduce((s, t) => s + (inMk(t, mk) ? ((t.t === 'dep' && t.cat === c ? t.amt : 0) + (c === 'Frais' && t.t === 'trf' && t.fee ? t.fee : 0)) : 0), 0);
 const monthSpent = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? (t.t === 'dep' ? t.amt : 0) + (t.t === 'trf' ? (t.fee || 0) : 0) : 0), 0);
@@ -367,14 +374,19 @@ function vAnalyses() {
 }
 
 function vEpargne() {
-  const tot = epTotal(), lib = S.charges ? (tot / S.charges).toFixed(1).replace('.', ',') : null;
+  const tot = epTotal(), free = epFree(), locked = epLocked(), lib = S.charges ? (free / S.charges).toFixed(1).replace('.', ',') : null;
   const loans = openLoans(), lentT = loans.reduce((s, l) => s + l.amt, 0);
   const log = sortTx(S.tx.filter(t => epFlow(t) || (t.t === 'trf' && isEp(t.acc) && isEp(t.to)))).slice(0, 6);
   return `
   <h1>Épargne</h1><div class="sub">Compte épargne · par enveloppes</div>
-  <div class="card hero gap"><div class="lbl">Total des enveloppes</div><div class="big">${m(tot)}<small>FCFA</small></div><div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${lib !== null ? `<span class="pill">≈ ${S.hide ? '•••' : lib} mois de liberté</span>` : `<button class="pill n" data-act="go" data-v="reglages">Indique tes charges pour voir tes mois de liberté</button>`}</div></div>
-  <div class="card list gap">${S.ep.map(x => { const p = x.goal ? Math.round(E[x.id] / x.goal * 100) : 0; return `<button class="it" data-act="editEnv" data-v="${x.id}" style="flex-wrap:wrap">${logo('ep')}<div class="t"><b>${esc(x.name)}</b><span>${esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span>${x.goal ? `<div class="bar" style="flex-basis:100%;margin-left:50px;height:6px"><i class="g" style="width:${Math.min(Math.max(p, 0), 100)}%"></i></div><span class="sub" style="margin-left:50px">${p} % de ${m(x.goal)}</span>` : ''}</button>`; }).join('')}</div>
+  <div class="card hero gap"><div class="lbl">Patrimoine</div><div class="big">${m(reste() + tot)}<small>FCFA</small></div>
+  <div class="sub" style="margin-top:6px">${m(reste())} au quotidien · ${m(free)} d'épargne disponible${locked ? ' · ' + m(locked) + ' bloqués' : ''}</div>
+  <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${lib !== null ? `<span class="pill">≈ ${S.hide ? '•••' : lib} mois de liberté</span>` : `<button class="pill n" data-act="go" data-v="reglages">Indique tes charges pour voir tes mois de liberté</button>`}</div></div>
+  <div class="card list gap">${S.ep.filter(x => !x.locked).map(x => { const p = x.goal ? Math.round(E[x.id] / x.goal * 100) : 0; return `<button class="it" data-act="editEnv" data-v="${x.id}" style="flex-wrap:wrap">${logo('ep')}<div class="t"><b>${esc(x.name)}</b><span>${esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span>${x.goal ? `<div class="bar" style="flex-basis:100%;margin-left:50px;height:6px"><i class="g" style="width:${Math.min(Math.max(p, 0), 100)}%"></i></div><span class="sub" style="margin-left:50px">${p} % de ${m(x.goal)}</span>` : ''}</button>`; }).join('')}</div>
   <button class="btn gap" data-act="openSaisie" data-v="trf-ep">Noter un virement vers l'épargne</button>
+  ${S.ep.some(x => x.locked) ? `<h2>Épargne bloquée <small>Dans ton patrimoine, hors argent du quotidien</small></h2>
+  <div class="card list">${S.ep.filter(x => x.locked).map(x => `<button class="it" data-act="editEnv" data-v="${x.id}">${logo('ep')}<div class="t"><b>${esc(x.name)} <span class="badge" style="margin-left:4px">Bloqué</span></b><span>${esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span></button>`).join('')}</div>
+  <div class="inline">${S.ep.filter(x => x.locked).map(x => `<button class="btn sm sec" data-act="interest" data-v="${x.id}">Noter des intérêts${S.ep.filter(y => y.locked).length > 1 ? ' · ' + esc(x.name) : ''}</button>`).join('')}</div>` : ''}
   <h2>La patience paie <small>Illustration</small></h2>
   <div class="card"><div class="sub">50 000 par mois dans le coffre BRVM pendant 20 ans</div><div class="row" style="margin-top:10px"><div class="grow"><span class="sub">Tu verses</span><div style="font-size:22px;font-weight:800">12 M</div></div><div class="grow"><span class="sub">Le temps fait le reste</span><div style="font-size:22px;font-weight:800;color:var(--green)">≈ 29,5 M</div></div></div><div class="sub" style="margin-top:8px">Avec 8 % par an, pas une promesse de rendement.</div></div>
   <h2>Derniers virements</h2>
@@ -571,7 +583,7 @@ function renderSaisie() {
     }
     const tile = (id, label, bal, sel, act) => `<button class="acct ${sel ? 'on' : ''}" data-act="${act}" data-v="${id}">${logo(id, true)}<span>${esc(label)}</span>${bal != null ? `<em>${m(bal)}</em>` : ''}</button>`;
     const accTiles = (sel, act, withEp) => `<div class="accs" style="${withEp ? 'grid-template-columns:repeat(3,minmax(0,1fr))' : ''}">${S.acc.map(x => tile(x.id, x.short, B[x.id], sel === x.id, act)).join('')}${withEp ? tile('ep', 'Épargne', null, sel === 'ep', act) : ''}</div>`;
-    const envChips = (key) => `<div class="chips">${S.ep.map(x => `<button class="chip ${s[key] === x.id ? 'on' : ''}" data-act="sEnv" data-k="${key}" data-v="${x.id}">${esc(x.name)} · ${m(E[x.id])}</button>`).join('')}</div>`;
+    const envChips = (key) => `<div class="chips">${S.ep.filter(x => key !== 'fromEnv' || !x.locked).map(x => `<button class="chip ${s[key] === x.id ? 'on' : ''}" data-act="sEnv" data-k="${key}" data-v="${x.id}">${esc(x.name)} · ${m(E[x.id])}</button>`).join('')}</div>`;
     const isT = s.d === today(), isY = s.d === addDays(today(), -1);
     const dateRow = `<div class="lab">Date</div><div class="row"><button class="chip ${isT ? 'on' : ''}" data-act="sDay" data-v="0">Aujourd'hui</button><button class="chip ${isY ? 'on' : ''}" data-act="sDay" data-v="-1">Hier</button><div class="field grow" style="height:36px;border-radius:99px;padding:0 12px"><input type="date" id="sDate" value="${s.d}" max="${today()}" min="${S.since}" aria-label="Date" style="font-size:14px"></div></div>`;
     let body = '';
@@ -691,6 +703,7 @@ function envModal(id) {
     <div class="lab">Nom</div><div class="field"><input id="evName" maxlength="24" value="${esc(x.name)}"></div>
     <div class="lab">À quoi elle sert</div><div class="field"><input id="evNote" maxlength="60" value="${esc(x.note)}"></div>
     <div class="lab">Objectif</div><div class="field"><input id="evGoal" inputmode="numeric" placeholder="0 = sans objectif" value="${x.goal ? nb(x.goal) : ''}"><span class="sub">FCFA</span></div>
+    <div class="row" style="margin-top:14px"><div class="grow"><b>Épargne bloquée</b><div class="sub">Pas de retrait possible, hors mois de liberté</div></div><button class="sw ${x.locked ? 'on' : ''}" data-act="envLock" data-v="${id}" role="switch" aria-checked="${!!x.locked}"></button></div>
     <div class="lab">Solde de départ au ${fmtShort(S.since)}</div><div class="field"><input id="evStart" inputmode="numeric" placeholder="0" value="${x.start ? nb(x.start) : ''}"><span class="sub">FCFA</span></div>
     <button class="btn gap" data-act="envSave" data-v="${id}">Enregistrer</button>`);
 }
@@ -887,6 +900,8 @@ document.addEventListener('click', async e => {
     case 'bQuick': $('bAmt').value = nb(+v); break;
     case 'bSave': { snap(); const n = num($('bAmt').value); if (n) S.budget[v] = n; else delete S.budget[v]; save(); closeSheet(); render(); toast(`Budget ${v} : ${n ? nb(n) : 'aucun'}`); break; }
     case 'editEnv': envModal(v); break;
+    case 'envLock': { const x = envOf(v); if (!x) break; x.locked = !x.locked; save(); render(); envModal(v); break; }
+    case 'interest': openSaisie({mode:'rev', acc:'ep', env:v, revCat:'Intérêts', label:'Intérêts'}); break;
     case 'envSave': {
       const x = envOf(v); if (!x) break; snap();
       x.name = $('evName').value.trim().slice(0, 24) || x.name; x.note = $('evNote').value.trim().slice(0, 60);
