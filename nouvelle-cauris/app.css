@@ -8,7 +8,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--or);outline-offset:2px}
 
 .app{--bg:#FBF8F5;--card:#FFFFFF;--card2:#F4EDE7;--seg:#EFE6DE;--segOn:#FFFFFF;--ink:#1F1915;--sub:#7C6F66;--line:#EDE3DA;--track:#EFE6DE;--acc:#1F1915;--onAcc:#FBF8F5;--accSoft:#F6E6DC;--bar:#1F1915;--brand:#C0562F;--green:#1F1915;--greenSoft:#EFE3D6;--or:#C0562F;--orFill:#C0562F;--orSoft:#F6E6DC;--sand:#EAD8C2;--nav:rgba(251,248,245,.94);--shadow:0 1px 2px rgba(31,25,21,.04),0 6px 24px rgba(31,25,21,.05)}
-.app.dark{--bg:#000000;--card:#000000;--card2:#15100D;--seg:#15100D;--segOn:#2B1B14;--ink:#F5EEE8;--sub:#A8988D;--line:#2A221E;--track:#2A221E;--acc:#E2774F;--onAcc:#000000;--accSoft:#2B1B14;--bar:#F5EEE8;--brand:#E2774F;--green:#F5EEE8;--greenSoft:#1C1511;--or:#FF6B5E;--orFill:#FF6B5E;--orSoft:rgba(255,107,94,.12);--sand:#EAD8C2;--nav:rgba(0,0,0,.92);--shadow:none}
+.app.dark{--bg:#000000;--card:#000000;--card2:#121212;--seg:#121212;--segOn:#242424;--ink:#F5F5F5;--sub:#9A9A9A;--line:#1F1F1F;--track:#1F1F1F;--acc:#E2774F;--onAcc:#000000;--accSoft:#121212;--bar:#F5F5F5;--brand:#E2774F;--green:#F5F5F5;--greenSoft:#1C1C1C;--or:#FF6B5E;--orFill:#FF6B5E;--orSoft:#1C1C1C;--sand:#242424;--nav:#000000;--shadow:none}
 .app{position:relative;width:100%;max-width:400px;height:min(100dvh,860px);background:var(--bg);color:var(--ink);border-radius:46px;overflow:hidden;box-shadow:0 0 0 10px #111,0 0 0 11px #333,0 30px 80px rgba(0,0,0,.35);transition:background .25s,color .25s}
 @media(max-width:520px),(max-height:700px),(display-mode:standalone){.app{max-width:none;height:100dvh;border-radius:0;box-shadow:none}}
 .scr{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top) + 22px) 18px 120px}
@@ -216,9 +216,9 @@ h2 small{font-size:11.5px;color:var(--sub);font-weight:500;text-align:right;opac
 .app.dark h2{font-weight:700}
 .app.dark .btn.sec{background:var(--card2);color:var(--ink)}
 .app.dark .kpis b{color:var(--ink)}
-.app.dark .sheet{background:#0A0807;border-top:1px solid var(--line)}
+.app.dark .sheet{background:#0A0A0A;border-top:1px solid var(--line)}
 .app.dark .lock,.lock{background:#000}
-.app.dark .toast{background:#15100D;border:1px solid var(--line)}
+.app.dark .toast{background:#121212;border:1px solid var(--line)}
 /* langage du tableau de décembre : traits de 3 px, point « maintenant », anneau fin qui se dessine */
 .app.dark .bar{height:3px!important;overflow:visible;border-radius:2px;background:var(--line)}
 .app.dark .bar i{position:relative;height:3px;border-radius:2px}
@@ -232,3 +232,15 @@ h2 small{font-size:11.5px;color:var(--sub);font-weight:500;text-align:right;opac
 .app.dark .ring b{color:var(--brand)}
 .app.dark .it .t b{font-weight:600}
 .app.dark .amt{font-variant-numeric:tabular-nums;font-weight:700}
+/* noir vraiment pur : aucune teinte ni halo terracotta derrière, terracotta seulement au premier plan */
+html:has(body.dk){background:#000}
+.app.dark{background:#000}
+.app.dark .bar i::after,.app.dark .bar i.o::after{box-shadow:none}
+.app.dark .av{background:#1C1C1C;color:var(--brand)}
+.app.dark .nav{background:#000;backdrop-filter:none;-webkit-backdrop-filter:none}
+.app.dark .nav button.on{color:var(--brand)}
+.app.dark .it.just{animation:none}
+.app.dark .date.late{background:#1C1C1C;color:var(--or)}
+.app.dark .dot{background:var(--or)}
+.app.dark .lock{background:#000}
+.lock .btn{background:#E2774F;color:#000}
