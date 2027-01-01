@@ -279,7 +279,7 @@ function syStatus() {
 function syModal() {
   ui.modal = 'sync';
   openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Sauvegarde en ligne</b><span style="width:52px"></span></div>
-    <div class="sub">Entre le code que tu as mis dans Vercel (CAURIS_CODE). Il chiffre tes données sur le téléphone avant l'envoi : sans lui, personne ne peut les lire, pas même la base.</div>
+    <div class="sub">Le code mis dans Vercel (CAURIS_CODE). Il chiffre tes données avant l'envoi.</div>
     <div class="field gap"><input id="syCode" type="password" autocomplete="current-password" placeholder="Ton code (8 caractères ou plus)" maxlength="100"></div>
     <button class="btn gap" data-act="syLink">Connecter</button>
     <p class="note" id="syMsg"></p>`);
@@ -293,7 +293,7 @@ function syChoiceModal() {
     <div class="sub">Une sauvegarde existe déjà en ligne. Laquelle garder ?</div>
     <button class="btn gap" data-act="syUse" data-v="remote">Celle en ligne · ${when} · ${(c.S.tx || []).length} opérations</button>
     <button class="btn sec gap" data-act="syUse" data-v="local">Celle de ce téléphone · ${S.tx.length} opérations</button>
-    <p class="note">L'autre n'est pas effacée : la base garde les versions précédentes.</p>`);
+    <p class="note">L'autre reste gardée en ligne.</p>`);
 }
 
 const accOf = id => S.acc.find(a => a.id === id);
@@ -358,24 +358,24 @@ const initial = () => esc((S.name || 'C').trim().charAt(0).toUpperCase() || 'C')
 function vSetup() {
   const f = (id, label, val, sub = 'FCFA', signed) => `<div class="field"><span class="sub">${label}</span>${signed ? sgnBtn(id) : ''}<input id="${id}" inputmode="numeric" placeholder="0" value="${signed ? sfmt(val) : val ? nb(val) : ''}" ${signed ? 'data-signed="1"' : ''} style="text-align:right"><span class="sub" style="min-width:0">${sub}</span></div>`;
   const inSafari = navigator.standalone === false;
-  return `<div class="welcome"><img class="mk" src="./icons/icon-192.png" alt=""><h1>Bienvenue dans Cauris</h1><div class="sub">On part de zéro. Indique ce que tu as aujourd'hui, compte par compte.</div></div>
-  ${inSafari ? `<div class="card banner" style="margin-top:18px"><span class="ico">${ICON.plus}</span><div class="grow"><b>Installe d'abord Cauris</b><div class="sub">Dans Safari : Partager, puis « Sur l'écran d'accueil ». Ouvre ensuite Cauris depuis son icône : ce que tu saisis ici, dans Safari, reste dans Safari.</div></div></div>` : ''}
+  return `<div class="welcome"><img class="mk" src="./icons/icon-192.png" alt=""><h1>Bienvenue dans Cauris</h1><div class="sub">Tes soldes d'aujourd'hui, compte par compte.</div></div>
+  ${inSafari ? `<div class="card banner" style="margin-top:18px"><span class="ico">${ICON.plus}</span><div class="grow"><b>Installe d'abord Cauris</b><div class="sub">Partager, puis « Sur l'écran d'accueil ». Saisis ensuite depuis l'icône.</div></div></div>` : ''}
   <div class="set">
   <h2>Toi</h2>
   <div class="field"><span class="sub">Prénom</span><input id="stName" placeholder="Ton prénom" maxlength="30" value="${esc(S.name)}"></div>
   <div class="field"><span class="sub">Début du suivi</span><input id="stSince" type="date" value="${esc(S.since)}"></div>
   <h2>Comptes du quotidien <small>Solde affiché dans chaque appli</small></h2>
   ${S.acc.map(a => f('st-' + a.id, esc(a.name), a.start, 'FCFA', true)).join('')}
-  <p class="note">Compte à découvert ? Touche ± pour saisir un solde négatif.</p>
+  <p class="note">± pour un solde négatif</p>
   <h2>Épargne <small>Compte épargne, par enveloppe</small></h2>
   ${S.ep.map(x => f('se-' + x.id, esc(x.name), x.start)).join('')}
   <h2>Charges fixes <small>Facultatif</small></h2>
   ${f('stCharges', 'Par mois', S.charges)}
-  <p class="note">Sert à calculer ta marge de sécurité en mois. Tu pourras tout changer plus tard dans Réglages.</p>
+  <p class="note">Pour ta marge de sécurité. Modifiable dans Réglages.</p>
   </div>
   <button class="btn gap" data-act="setupDone" style="margin-top:22px">Commencer</button>
   <button class="btn sec gap" data-act="syOpen">Récupérer mes données en ligne</button>
-  <p class="note" style="text-align:center">Tes données restent sur ce téléphone. Rien n'est envoyé ailleurs.</p>`;
+  `;
 }
 
 function vAccueil() {
@@ -425,7 +425,7 @@ function vAccueil() {
   <div class="card prin gap"><b>Principe du jour</b>${princ}</div>
   ${!isSun ? '' : revDone ? `<div class="card banner"><span class="ico" style="background:var(--greenSoft);color:var(--green)">${ICON.cal}</span><div class="grow"><b>Revue du dimanche faite</b><div class="sub">Tes soldes sont à jour</div></div></div>`
   : `<button class="card banner" data-act="go" data-v="revue"><span class="ico">${ICON.cal}</span><div class="grow"><b>Revue du dimanche</b><div class="sub">Ta semaine, puis tes soldes · 2 minutes</div></div><span class="chev">›</span></button>`}
-  ${needBackup ? `<button class="card banner" data-act="syOpen"><span class="ico" style="background:var(--card2);color:var(--ink)">${ICON.cloud}</span><div class="grow"><b>${needBackup === 'off' ? 'Protège tes données' : 'Sauvegarde en ligne en attente'}</b><div class="sub">${needBackup === 'off' ? 'Connecte la sauvegarde en ligne. Supprimer l\'icône efface ce qui est sur le téléphone.' : esc(SY.err)}</div></div><span class="chev">›</span></button>` : ''}
+  ${needBackup ? `<button class="card banner" data-act="syOpen"><span class="ico" style="background:var(--card2);color:var(--ink)">${ICON.cloud}</span><div class="grow"><b>${needBackup === 'off' ? 'Protège tes données' : 'Sauvegarde en ligne en attente'}</b><div class="sub">${needBackup === 'off' ? 'Active la sauvegarde en ligne' : esc(SY.err)}</div></div><span class="chev">›</span></button>` : ''}
   <button class="card gap" style="width:100%;text-align:left;display:block" data-act="tab" data-v="budget">
     <div class="row" style="margin-bottom:10px"><b class="grow">Budget du ${cycleLabel(mk)}</b>${!bt ? `<span class="pill n">À fixer</span>` : over ? `<span class="pill o">${over} dépassement${over > 1 ? 's' : ''}</span>` : `<span class="pill">Dans les clous</span>`}</div>
     ${bt ? `<div class="row" style="align-items:baseline;margin-bottom:8px"><span style="font-size:22px;font-weight:800;letter-spacing:-.02em">${m(bs)}</span><span class="sub grow">sur ${m(bt)}</span><span class="sub">${pct} % ›</span></div>
@@ -443,7 +443,7 @@ function vAccueil() {
   <div class="card list">${dueSoon.map(x => `<div class="it"><div class="date" style="${x.d < t ? 'background:var(--orSoft);color:var(--or)' : ''}"><small>${MS[dOf(x.d).getMonth()]}</small><b>${dOf(x.d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${x.d < t ? 'Date promise passée' : x.d === t ? 'Aujourd\'hui' : fmtDay(x.d)}</span></div><span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="${x.act}" data-v="${x.v}">Rembourser</button></div>`).join('')}</div>` : ''}
   <h2>Aujourd'hui <small>${daySpent(t) ? '−' + m(daySpent(t)) : 'Rien de saisi'}</small></h2>
   <div class="card list">${txs.length ? txs.map(txRow).join('') : '<div class="empty">Aucune opération aujourd\'hui.</div>'}</div>
-  <p class="note">Touche une opération pour la modifier ou la supprimer. <button class="link" data-act="go" data-v="journal" style="font-size:12.5px">Tout l'historique ›</button></p>`;
+  <p class="note"><button class="link" data-act="go" data-v="journal" style="font-size:12.5px">Tout l'historique ›</button></p>`;
 }
 
 function txRow(t) {
@@ -491,7 +491,7 @@ function vBudget() {
   }).join('')}</div>` : ''}
   <h2>Sans budget <small>${noB.length} catégorie${noB.length > 1 ? 's' : ''}</small></h2>
   <div class="card list">${noB.map(c => `<button class="it" data-act="editB" data-v="${esc(c)}">${ci(c)}<div class="t"><b>${esc(c)}</b><span>${spentCat(c, mk) ? m(spentCat(c, mk)) + ' dépensés' : 'Rien sur ce cycle'}</span></div><span class="link">Fixer</span></button>`).join('')}</div>
-  <p class="note">Touche une catégorie pour changer son budget. Un budget ne met rien de côté : il compare seulement les dépenses que tu saisis. Le même budget vaut pour chaque cycle de paie.</p>`;
+  <p class="note">Touche une catégorie pour changer son budget. Rien n'est mis de côté.</p>`;
 }
 
 function vAnalyses() {
@@ -590,13 +590,13 @@ function vReglages() {
   </div>
   <h2>Comptes <small>Solde de départ au ${fmtShort(S.since)}</small></h2>
   <div class="card list set">${S.acc.map(a => `<div class="it" style="flex-wrap:wrap">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b><span>Aujourd'hui : ${m(B[a.id])}</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:150px;margin:0;padding:0 10px">${sgnBtn('start-' + a.id)}<input id="start-${a.id}" data-start="${a.id}" data-signed="1" inputmode="numeric" placeholder="0" value="${sfmt(a.start)}" style="text-align:right" aria-label="Solde de départ ${esc(a.name)}"></div></div>`).join('')}</div>
-  <p class="note">Changer un solde de départ recalcule tout le suivi. Pour un écart du moment, fais plutôt la revue du dimanche.</p>
+  <p class="note">Changer un solde de départ recalcule tout le suivi.</p>
   <h2>Sauvegarde en ligne <small>Automatique, chiffrée</small></h2>
   <div class="card list">
     <div class="it"><span class="dot${SY.on && !SY.err ? ' ok' : ''}"></span><div class="t"><b>${SY.on ? 'Connectée' : 'Pas connectée'}</b><span>${esc(syStatus())}</span></div>${SY.on ? `<button class="btn sm sec" data-act="syNow">Synchroniser</button>` : `<button class="btn sm" data-act="syOpen">Connecter</button>`}</div>
     ${SY.on ? `<div class="it"><div class="t"><b>Déconnecter ce téléphone</b><span>La copie en ligne reste intacte</span></div><button class="btn sm sec" data-act="syOff">${ui.syOffArmed ? 'Confirmer' : 'Déconnecter'}</button></div>` : ''}
   </div>
-  <p class="note">Chaque changement part tout seul dès qu'il y a du réseau. Sur un iPhone vide, « Récupérer mes données » remet tout en place avec ton code.</p>
+  <p class="note">Envoi automatique dès qu'il y a du réseau.</p>
   <h2>Sauvegarde et export</h2>
   <div class="card list">
     <div class="it"><div class="t"><b>Sauvegarder</b><span>${bk ? 'Dernière : ' + fmtShort(iso(bk)) + ' à ' + pad(bk.getHours()) + ':' + pad(bk.getMinutes()) : 'Aucune sauvegarde'} · vers Drive ou Fichiers</span></div><button class="btn sm sec" data-act="backup">Sauvegarder</button></div>
@@ -610,7 +610,7 @@ function vReglages() {
   </div>
   <h2>Données</h2>
   <div class="card list"><button class="it" data-act="wipe"><div class="t"><b style="color:var(--or)">${ui.wipeArmed ? 'Touche encore pour tout effacer' : 'Effacer toutes les données'}</b><span>${SY.on ? 'Sur ce téléphone seulement : la copie en ligne reste' : 'Sauvegarde d\'abord : rien ne peut être récupéré ensuite'}</span></div></button></div>
-  <p class="note">Tes données restent sur ce téléphone, rien n'est envoyé à un serveur. Cauris ${VERSION}.</p>`;
+  <p class="note">Cauris ${VERSION}</p>`;
 }
 
 function vRappels() {
@@ -686,7 +686,7 @@ function vPrete() {
   <div class="field gap"><span class="sub">Sorti de</span><select id="lentAcc">${S.acc.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
   <div class="field gap"><input id="lentNote" placeholder="Note (ex. rembourse fin du mois)" maxlength="40"></div>
   <button class="btn gap" data-act="lentAdd">Noter le prêt</button>
-  <p class="note">Le montant prêté sort du compte choisi. Quand on te rembourse, il revient sur le compte que tu indiques.</p>`;
+  <p class="note">Sort du compte choisi, revient quand on te rembourse.</p>`;
 }
 
 const isFeeRow = r => !!r.fees && !r.principal;
@@ -748,7 +748,7 @@ function vDettes() {
       ${hasSplit && nx.principal != null ? `<div class="split">${parts(nx).map(([l, v, c]) => `<i class="${c}" style="flex:${v}"></i>`).join('')}</div><div class="legend">${parts(nx).map(([l, v, c]) => `<span><em class="${c}"></em>${l} ${m(v)}</span>`).join('')}</div>` : ''}
       <button class="btn gap" data-act="schedOk" data-v="${d.id}|${next}">Valider · payé depuis ${esc(payAcc.name)}</button>
       <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="schedPay" data-v="${d.id}|${next}">Autre compte ou autre montant</button></div>
-      <p class="note" style="text-align:center">Valider enregistre une dépense Dettes de ${m(nx.amt)} sur ${esc(payAcc.name)}${nx.after != null ? ' et passe le reste à ' + m(nx.after) : ''}.</p>
+      <p class="note" style="text-align:center">${nx.after != null ? 'Reste après : ' + m(nx.after) : ''}</p>
     </div>` : `<div class="card gap"><div class="row">${debtIcon(d)}<div class="grow"><b>Prêt entièrement remboursé</b><div class="sub">Dernière échéance le ${fmtShort(end.d)} ${end.d.slice(0, 4)}</div></div></div></div>`}
     ${cost ? `<p class="note">Il te reste ${m(cost)} d'intérêts${rows.some(r => r.ins) ? ', taxes et assurance' : ''} à payer d'ici ${monYr(end.d)}.</p>` : ''}
     <h2>Échéancier <small>${ui.schedAll === d.id ? rows.length + ' lignes' : 'Touche une ligne pour le détail'}</small></h2>
@@ -778,7 +778,7 @@ function vDettes() {
   ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu, prêt en cours</option>${S.acc.map(a => `<option value="${a.id}">Arrive aujourd'hui sur ${esc(a.name)}</option>`).join('')}</select></div>
   <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`}
   <button class="btn gap" data-act="debtAdd">Ajouter</button>
-  <p class="note">Un nouveau prêt ajoute l'argent au compte choisi, sans compter comme un revenu. Un remboursement se saisit comme une dépense de la catégorie Dettes : il baisse ton compte et le reste à rembourser. Les dettes sont déduites de ton patrimoine net.</p>`;
+  <p class="note">Un prêt reçu n'est pas un revenu. Un remboursement est une dépense Dettes.</p>`;
 }
 
 function parseSched(txt) {
@@ -832,11 +832,11 @@ function schedModal(id) {
   openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Tableau d'amortissement</b><span style="width:52px"></span></div>
     ${d ? '' : `<div class="field"><span class="sub">Nom</span><input id="schedName" value="Prêt étudiant" maxlength="30"></div>`}
     <div class="inline"><button class="btn sm" data-act="schedFile">Choisir le fichier</button></div>
-    <div class="sub" style="margin-top:12px">Ou colle les lignes ici, une échéance par ligne. Avec une ligne d'en-tête (Date, Échéance, Capital, Intérêts, Taxe, Assurance, Reste, Statut), chaque colonne est reconnue.</div>
+    <div class="sub" style="margin-top:12px">Ou colle les lignes, avec une ligne d'en-tête.</div>
     <textarea id="schedTxt" class="ta" rows="5" placeholder="Date;Échéance;Capital;Intérêts;Reste"></textarea>
     <div class="prev" id="schedPrev" style="margin-top:10px"></div>
     <button class="btn gap" data-act="schedSave" data-v="${id}">Enregistrer le tableau</button>
-    <p class="note">Les lignes marquées payées, et celles datées d'avant le ${fmtShort(S.since)}, comptent comme réglées sans toucher à tes comptes.</p>`);
+    <p class="note">Les lignes payées ou d'avant le ${fmtShort(S.since)} comptent comme réglées.</p>`);
 }
 function schedPreview() {
   const rows = parseSched($('schedTxt')?.value);
@@ -908,7 +908,7 @@ function renderSaisie() {
       <div class="lab">Arrive sur</div>${accTiles(s.acc, 'sAcc', true)}
       ${s.acc === 'ep' ? envChips('env') : ''}
       <div class="field gap"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
-      ${s.revCat === 'Commission' ? `<p class="note">Une commission reste hors budget. Tu choisis toi-même où elle va.</p>` : ''}`;
+      ${s.revCat === 'Commission' ? `<p class="note">Une commission reste hors budget.</p>` : ''}`;
     if (s.mode === 'trf') body = `
       <div class="lab" style="display:flex;justify-content:space-between">De<button class="link" data-act="sSwap" style="font-size:12.5px">⇅ Inverser</button></div>${accTiles(s.acc, 'sAcc', true)}
       ${s.acc === 'ep' ? envChips('fromEnv') : ''}
@@ -978,7 +978,7 @@ function txModal(id) {
     <div class="card list">${txRow(t).replace('<button', '<div').replace(/<\/button>$/, '</div>').replace(/data-act="tx"/, '')}</div>
     <div class="sub" style="margin:10px 2px 0">${fmtDay(t.d)} à ${t.h}</div>
     ${editable ? `<button class="btn sec gap" data-act="txEdit" data-v="${id}">Modifier</button>` : ''}
-    <p class="note">Supprimer remet les soldes et le budget comme avant cette opération.</p>
+    
     <button class="btn or gap" data-act="txDel" data-v="${id}">Supprimer l'opération</button>`);
 }
 
