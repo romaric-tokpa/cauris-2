@@ -478,3 +478,41 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .gfl3 .gmini,.gfl3 .gfc{grid-column:1/-1}
 .gmini{height:10px;border-radius:5px}
 .gmini i:first-child{border-radius:5px 2px 2px 5px}
+/* Épargne · Objectif épargne : trois objectifs, lignes fines, sans cadre */
+.gobj{margin:6px 0 22px}
+.gohd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.gohd h2{margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.gohd>span{font-size:12px;color:var(--sub);white-space:nowrap}.gohd>span b{color:var(--ink);font-weight:700}
+.gol{display:grid;gap:9px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:16px 0;color:var(--ink);font:inherit;text-align:start;animation:gFade .5s ease both}
+.gol:nth-child(3){animation-delay:.06s}.gol:nth-child(4){animation-delay:.12s}
+.gol:active{opacity:.6}
+.goh{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.gon{display:flex;flex-direction:column;gap:2px;font-size:15px;font-weight:700;line-height:1.25;min-width:0}
+.gon small{font-size:12px;font-weight:500;color:var(--sub)}
+.goh b{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1;color:var(--brand)}
+.goh b i{font-style:normal;font-size:14px;font-weight:700;margin-left:2px;opacity:.8}
+.gob{position:relative;display:block;height:3px;border-radius:2px;background:var(--track);overflow:hidden}
+.gob i{position:absolute;inset:0 auto 0 0;border-radius:2px;background:var(--brand);animation:gIn .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
+.gob0{background:repeating-linear-gradient(90deg,var(--track) 0 4px,transparent 4px 8px)}
+.gof{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--sub)}
+.gof>span:first-child{color:var(--ink);font-weight:600}.gof em{font-style:normal;color:var(--sub);font-weight:500}
+.gof .gox{color:var(--brand)!important;font-weight:600}
+@keyframes gFade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* graphiques variés par objectif */
+.golr{grid-template-columns:auto 1fr;align-items:center;column-gap:16px}
+.gorw{position:relative;width:64px;height:64px;display:grid;place-items:center}
+.gorw b{position:relative;font-size:17px;font-weight:800;letter-spacing:-.02em;color:var(--brand)}
+.gorw b i{font-style:normal;font-size:10px;margin-left:1px;opacity:.8}
+.gorg{position:absolute;inset:0;width:64px;height:64px;transform:rotate(-90deg)}
+.gorg circle{fill:none;stroke:var(--track);stroke-width:4}
+.gorg .on{stroke:var(--brand);stroke-linecap:round;animation:gRing 1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes gRing{from{stroke-dashoffset:var(--c)}}
+.golr .gon{gap:3px}.golr .gof{margin-top:4px}
+.gost{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px;height:8px}
+.gost i{display:block;border-radius:2px;background:var(--track);animation:gFade .4s ease both}
+.gost i.on{background:var(--brand)}
+.gob u{position:absolute;top:0;bottom:0;width:2px;background:var(--bg,#000);transform:translateX(-50%)}
+/* Reconstitution : un point par versement attendu */
+.gost{display:flex;gap:8px;height:auto;flex-wrap:wrap}
+.gost i{width:10px;height:10px;border-radius:50%;background:none;box-shadow:inset 0 0 0 1.5px var(--track)}
+.gost i.on{background:var(--brand);box-shadow:none}

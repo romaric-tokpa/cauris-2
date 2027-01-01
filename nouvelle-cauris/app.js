@@ -488,12 +488,30 @@ function goalsBar(mk0) {
   </section>`;
 }
 function goalFigs() {
-  // objectif de chacun des comptes d'épargne : %, barre fine, atteint sur cible
+  // Épargne : les trois objectifs de long terme, une ligne chacun, sur fond noir
   const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)}));
   if (!gs.length) return '';
-  return `<div class="gfig gfl3"><div class="gfh">Chaque objectif</div>${gs.map(o => `<button data-act="${o.g.target ? 'editEnv' : 'envEditGo'}" data-v="${o.x.id}"><span class="gfl">${esc(o.x.name)}${goalTitle(o.x) ? ' · ' + goalTitle(o.x) : ''}</span>
-    ${o.g.target ? `<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span> %</b><div class="gtr gmini"><i class="d1" style="width:${Math.min(Math.max(o.g.p, 0), 100)}%"></i>${o.g.p < 100 ? `<i class="pl" style="flex:1"></i>` : ''}</div><span class="gfc">${m(Math.min(o.g.main, o.g.target))} sur ${m(o.g.target)}${o.g.whole ? ' · ' + o.g.mDone + ' / ' + o.g.total + ' mois' : o.g.end ? ' · fin ' + ymLabel(o.g.end) : ''}</span>`
-      : `<b>–</b><span class="gfc">${o.g.gm === 'vers' ? 'Fixe le versement mensuel' : o.g.gm === 'rembt' ? 'Fixe le montant et le versement par mois' : 'Saisis tes charges du mois'} ›</span>`}</button>`).join('')}</div>`;
+  const set = gs.filter(o => o.g.target > 0), tot = set.reduce((a, o) => a + o.g.target, 0), got = set.reduce((a, o) => a + Math.min(o.g.main, o.g.target), 0), pAll = tot ? Math.round(got / tot * 100) : 0;
+  const hint = o => o.g.gm === 'vers' ? 'Fixe le versement mensuel' : o.g.gm === 'rembt' ? 'Fixe le montant et le versement par mois' : 'Saisis tes charges du mois';
+  const row = o => {
+    const p = Math.min(Math.max(o.g.p, 0), 100), sub = o.g.whole ? o.g.mDone + ' / ' + o.g.total + ' mois' : o.g.end ? 'fin ' + ymLabel(o.g.end) : '';
+    if (o.g.target && o.g.gm === 'mois') return `<button class="gol golr" data-act="editEnv" data-v="${o.x.id}"><span class="gorw">${ring(o, p)}<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span><i>%</i></b></span>
+      <span class="gon">${esc(o.x.name)}<small>${goalTitle(o.x) ? esc(goalTitle(o.x)) : '6 mois de charges'}</small><span class="gof"><span>${m(Math.min(o.g.main, o.g.target))} <em>sur ${m(o.g.target)}</em></span></span>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    return `<button class="gol" data-act="${o.g.target ? 'editEnv' : 'envEditGo'}" data-v="${o.x.id}">
+      <span class="goh"><span class="gon">${esc(o.x.name)}${goalTitle(o.x) ? `<small>${esc(goalTitle(o.x))}</small>` : ''}</span>${o.g.target ? `<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span><i>%</i></b>` : ''}</span>
+      ${o.g.target ? `${viz(o, p)}<span class="gof"><span>${m(Math.min(o.g.main, o.g.target))} <em>sur ${m(o.g.target)}</em></span><span>${sub}</span></span>`
+        : `<span class="gob gob0"></span><span class="gof"><span class="gox">${hint(o)} ›</span></span>`}</button>`;
+  };
+  // un graphique par nature d'objectif : anneau (réserve), pas (remboursements), ligne (versements)
+  const viz = (o, p) => {
+    if (o.g.gm === 'rembt' && o.x.mo > 0) {
+      const n = Math.min(Math.ceil(o.g.target / o.x.mo), 24), d = Math.min(Math.floor(Math.min(o.g.main, o.g.target) / o.x.mo), n);
+      return `<span class="gost" style="--n:${n}">${Array.from({length:n}, (_, k) => `<i class="${k < d ? 'on' : ''}" style="animation-delay:${k * 40}ms"></i>`).join('')}</span>`;
+    }
+    return `<span class="gob"><i style="width:${p}%"></i>${o.g.whole && o.g.total > 12 ? Array.from({length:Math.floor((o.g.total - 1) / 12)}, (_, k) => `<u style="left:${(k + 1) * 12 / o.g.total * 100}%"></u>`).join('') : ''}</span>`;
+  };
+  const ring = (o, p) => { const C = 2 * Math.PI * 26; return `<svg class="gorg" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><circle class="on" cx="32" cy="32" r="26" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p / 100)}" style="--c:${C}"/></svg>`; };
+  return `<section class="gobj"><div class="gohd"><h2>Objectif épargne</h2>${tot ? `<span><b>${m(got)}</b> sur ${m(tot)} · ${pAll} %</span>` : ''}</div>${gs.map(row).join('')}</section>`;
 }
 function countUp() {
   try { document.querySelectorAll('#view [data-count]').forEach(el => { const to = +el.dataset.count, t0 = performance.now(), d = 900; if (!to) return;
@@ -755,7 +773,7 @@ function vEpargne() {
   ${(() => {
     const goals = S.ep.filter(x => goalMode(x)), plain = S.ep.filter(x => !goalMode(x) && !x.locked), lockedP = S.ep.filter(x => !goalMode(x) && x.locked);
     const row = x => `<button class="it" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span></button>`;
-    return `${goals.length ? `${goalsBar()}${goalFigs()}` : ''}
+    return `${goals.length ? goalFigs() : ''}
     ${plain.length ? `<h2>Comptes d'épargne <small>${m(plain.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${plain.map(row).join('')}</div>` : ''}
     <button class="btn gap" data-act="openSaisie" data-v="trf-ep">Virement vers l'épargne</button>
     ${lockedP.length ? `<h2>Épargne bloquée <small>${m(lockedP.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${lockedP.map(row).join('')}</div>
