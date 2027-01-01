@@ -1030,16 +1030,7 @@ function vDettes() {
   ${fixed.map(fixedCard).join('') || `<div class="card"><div class="empty">Aucun prêt</div><div class="inline" style="justify-content:center"><button class="btn sm" data-act="schedImport" data-v="new">Importer le tableau</button></div></div>`}
   <h2>Petits prêts</h2>
   ${vari.map(varRow).join('') || '<div class="card"><div class="empty">Aucun</div></div>'}
-  ${ui.dAdd ? `<div class="sai"><h2>Nouvelle dette</h2>
-  <div class="seg">${[['variable', 'Variable'], ['fixe', 'Fixe']].map(([k, l]) => `<button class="${(ui.dKind || 'variable') === k ? 'on' : ''}" data-act="dKind" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="field gap"><input id="dName" placeholder="${ui.dKind === 'fixe' ? 'Nom' : 'Qui t\'a prêté'}" maxlength="30"></div>
-  <div class="field gap"><span class="sub">Emprunté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
-  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">À rembourser</span><input id="dRepay" inputmode="numeric" placeholder="facultatif" style="text-align:right"><span class="sub">FCFA</span></div><div class="drate" id="dRate"></div>`}
-  <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" placeholder="${ui.dKind === 'fixe' ? '' : ''}" style="text-align:right"><span class="sub">FCFA</span></div>
-  <div class="field gap"><span class="sub">Échéance</span><input id="dMonthly" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">par mois</span></div>
-  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu</option>${S.acc.map(a => `<option value="${a.id}">Reçu sur ${esc(a.name)}</option>`).join('')}</select></div>
-  <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`}
-  <button class="btn gap" data-act="debtAdd">Ajouter</button></div>` : `<div class="inline" style="justify-content:center;margin-top:18px"><button class="btn sm sec" data-act="dAddOpen">+ Ajouter une dette</button></div>`}`;
+  <div class="inline" style="justify-content:center;margin-top:18px"><button class="btn sm sec" data-act="dAddOpen">+ Ajouter une dette</button></div>`;
 }
 
 function parseSched(txt) {
@@ -1234,6 +1225,21 @@ function saveSaisie() {
 }
 
 /* ---------- fenêtres ---------- */
+function debtModal() {
+  // nouvelle dette en feuille : Annuler ferme sans rien enregistrer
+  ui.modal = 'debt';
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Nouvelle dette</b><button data-act="debtAdd" style="font-weight:700">Ajouter</button></div>
+
+  <div class="seg">${[['variable', 'Variable'], ['fixe', 'Fixe']].map(([k, l]) => `<button class="${(ui.dKind || 'variable') === k ? 'on' : ''}" data-act="dKind" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="field gap"><input id="dName" placeholder="${ui.dKind === 'fixe' ? 'Nom' : 'Qui t\'a prêté'}" maxlength="30"></div>
+  <div class="field gap"><span class="sub">Emprunté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
+  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">À rembourser</span><input id="dRepay" inputmode="numeric" placeholder="facultatif" style="text-align:right"><span class="sub">FCFA</span></div><div class="drate" id="dRate"></div>`}
+  <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" placeholder="${ui.dKind === 'fixe' ? '' : ''}" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">Échéance</span><input id="dMonthly" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">par mois</span></div>
+  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu</option>${S.acc.map(a => `<option value="${a.id}">Reçu sur ${esc(a.name)}</option>`).join('')}</select></div>
+  <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`}
+  <button class="btn gap" data-act="debtAdd">Ajouter la dette</button>`);
+}
 function openModal(html) { $('sheetIn').innerHTML = '<div class="sai">' + html + '</div>'; $('veil').classList.add('on'); $('sheet').classList.add('on'); }
 
 function txModal(id) {
@@ -1699,23 +1705,23 @@ document.addEventListener('click', async e => {
       snap(); S.rem.push({id:uid(), name:n.slice(0, 30), amt:a, fee:num($('remFee')?.value) || 0, day:+$('remDay').value, acc:$('remAcc').value, cat:$('remCat').value}); save(); render(); toast('Rappel ajouté'); break;
     }
     case 'remDel': if (ui.remDel !== v) { ui.remDel = v; render(); break; } snap(); S.rem = S.rem.filter(r => r.id !== v); ui.remDel = null; save(); render(); toast('Rappel retiré'); break;
-    case 'debtAdd': { ui.dAdd = false;
+    case 'debtAdd': {
       const n = $('dName').value.trim(), total = num($('dTotal').value), arrive = ui.dKind === 'fixe' ? '' : ($('dArrive')?.value || '');
       const repay = ui.dKind === 'fixe' ? 0 : num($('dRepay')?.value || ''), owed = Math.max(repay, total);
       const left = num($('dLeft').value) || (ui.dKind === 'fixe' ? (arrive ? total : 0) : owed);
       if (ui.dKind === 'fixe' && n && !left) {
         snap(); const d = {id:uid(), kind:'fixe', name:n.slice(0, 30), total, left:0, monthly:num($('dMonthly').value)}; S.debts.push(d);
-        save(); render(); toast('Dette ajoutée, ajoute son tableau d\'amortissement'); break;
+        save(); closeSheet(); render(); toast('Dette ajoutée, ajoute son tableau d\'amortissement'); break;
       }
       if (!n || !left) { toast('Indique le nom et le montant emprunté', false); break; }
       const due = ui.dKind === 'fixe' ? '' : (/^\d{4}-\d{2}-\d{2}$/.test($('dDue')?.value || '') ? $('dDue').value : '');
       snap(); const d = {id:uid(), kind: ui.dKind === 'fixe' ? 'fixe' : 'variable', name:n.slice(0, 30), total:owed || total || left, borrowed: repay > total && total ? total : undefined, left, monthly:num($('dMonthly').value), due: due || undefined}; S.debts.push(d);
       if (arrive && accOf(arrive)) S.tx.push({id:uid(), t:'borrow', amt:total || left, acc:arrive, debt:d.id, d:today(), h:now(), label:''});
-      save(); render(); toast(arrive ? `Prêt ajouté, ${nb(total || left)} sur ${accOf(arrive).name}` : 'Dette ajoutée'); break;
+      save(); closeSheet(); render(); toast(arrive ? `Prêt ajouté, ${nb(total || left)} sur ${accOf(arrive).name}` : 'Dette ajoutée'); break;
     }
     case 'debtDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.debts = S.debts.filter(d => d.id !== v); ui.debtDel = null; save(); render(); toast('Dette retirée du suivi'); break;
-    case 'dKind': ui.dKind = v; render(); break;
-    case 'dAddOpen': ui.dAdd = true; render(); break;
+    case 'dKind': { const keep = ['dName', 'dTotal', 'dLeft', 'dMonthly'].map(k => [k, $(k) ? $(k).value : '']); ui.dKind = v; debtModal(); keep.forEach(([k, x]) => { if ($(k)) $(k).value = x; }); break; }
+    case 'dAddOpen': ui.dKind = 'variable'; debtModal(); break;
     case 'schedAll': ui.schedAll = ui.schedAll === v ? null : v; render(); break;
     case 'schedImport': schedModal(v); break;
     case 'schedFile': $('schedFileIn').value = ''; $('schedFileIn').click(); break;
