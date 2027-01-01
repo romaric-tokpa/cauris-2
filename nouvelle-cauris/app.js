@@ -447,7 +447,7 @@ function vAccueil() {
         <div class="sub" style="margin-top:6px">≈ <b style="color:var(--ink)">${m(perDay)}</b> par jour jusqu'au ${fmtShort(cyc.end)}</div>
       </div>
       <div class="ring" aria-label="${left} jours restants">
-        <svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="40" fill="none" stroke="var(--track)" stroke-width="8"/><circle cx="46" cy="46" r="40" fill="none" stroke="var(--brand)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C * monthPct / 100} ${C}"/></svg>
+        <svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="40" fill="none" stroke="var(--track)" stroke-width="3"/><circle cx="46" cy="46" r="40" fill="none" class="rg" stroke="var(--brand)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${C * monthPct / 100} ${C}"/></svg>
         <div><b>${left} j</b><span>restant${left > 1 ? 's' : ''}</span></div>
       </div>
     </div>
@@ -1200,6 +1200,7 @@ function render() {
   const views = {setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels};
   const sc = $('view'), same = ui._last === v, keep = same ? sc.scrollTop : 0;
   sc.innerHTML = views[v]();
+  if (!same) { sc.classList.remove('enter'); void sc.offsetWidth; sc.classList.add('enter'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter'), 900); }
   if (same) sc.querySelectorAll(':scope>*').forEach(el => el.style.animation = 'none');
   sc.scrollTop = keep; ui._last = v;
   const nav = S.setup;
