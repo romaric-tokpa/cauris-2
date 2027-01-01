@@ -375,7 +375,7 @@ const ecartsMk = mk => S.tx.reduce((s, t) => s + (t.t === 'adj' && inMk(t, mk) &
 const sortTx = list => list.slice().sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h) || S.tx.indexOf(b) - S.tx.indexOf(a));
 const m = n => S.hide ? '•••••' : nb(n);
 const pctTxt = (a, b) => { if (!b) return ''; const p = Math.round((a - b) / b * 100); return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + ' %'; };
-const isDark = () => S.theme ? S.theme === 'sombre' : matchMedia('(prefers-color-scheme: dark)').matches;
+const isDark = () => S.theme !== 'clair'; // noir pur par défaut, comme la page de décembre
 
 function applyTheme() {
   const d = isDark();
@@ -609,7 +609,7 @@ function vReglages() {
   <h1>Réglages</h1>
   <div class="card row gap"><span class="av" style="width:52px;height:52px;font-size:20px">${initial()}</span><div class="grow"><div class="field" style="box-shadow:none;background:var(--card2);height:40px"><input data-f="name" placeholder="Ton prénom" maxlength="30" value="${esc(S.name)}" aria-label="Prénom"></div><div class="sub" style="margin-top:4px">Suivi depuis le ${fmtShort(S.since)} ${S.since.slice(0, 4)} · ${S.tx.length} opérations</div></div></div>
   <h2>Apparence</h2>
-  <div class="seg">${[[null, 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([k, l]) => `<button class="${S.theme === k ? 'on' : ''}" data-act="setTheme" data-v="${k ?? ''}">${l}</button>`).join('')}</div>
+  <div class="seg">${[[null, 'Noir'], ['clair', 'Clair']].map(([k, l]) => `<button class="${S.theme === k ? 'on' : ''}" data-act="setTheme" data-v="${k ?? ''}">${l}</button>`).join('')}</div>
   <h2>Sécurité</h2>
   <div class="card list">
     <div class="it"><div class="t"><b>Face ID</b></div>${sw('face', S.lock.face && !!S.lock.cred)}</div>
