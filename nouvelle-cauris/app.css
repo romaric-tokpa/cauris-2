@@ -79,10 +79,10 @@ h2 small{font-size:11.5px;color:var(--sub);font-weight:500;text-align:right;opac
 .seg button.on{background:var(--segOn);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .nav{position:absolute;left:0;right:0;bottom:0;padding:8px 10px calc(env(safe-area-inset-bottom) + 12px);background:var(--nav);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);display:flex;align-items:center;z-index:5}
 .nav.hide{display:none}
-.nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--sub);height:48px;justify-content:center;transition:color .2s}
+.nav button{flex:none;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:600;color:var(--sub);height:48px;justify-content:center;transition:color .2s}
 .nav button svg{width:23px;height:23px}
 .nav button.on{color:var(--ink)}
-.nav .plus{flex:none;width:54px;height:54px;border-radius:19px;background:var(--acc);color:var(--onAcc);margin:-20px 6px 0;box-shadow:0 8px 20px rgba(0,0,0,.18);transition:transform .15s}
+.nav .plus{flex:none;width:52px;height:52px;border-radius:18px;background:var(--acc);color:var(--onAcc);margin:-18px auto 0;justify-self:center;box-shadow:0 8px 20px rgba(0,0,0,.18);transition:transform .15s}
 .nav .plus:active{transform:scale(.94)}
 .nav .plus svg{width:26px;height:26px}
 .back{display:flex;align-items:center;gap:4px;color:var(--sub);font-weight:600;font-size:15px;margin-bottom:14px;height:36px}
@@ -183,7 +183,7 @@ h2 small{font-size:11.5px;color:var(--sub);font-weight:500;text-align:right;opac
 /* prêt : page de la dette fixe */
 .kpis{display:flex;gap:22px;margin-top:14px}.kpis div{display:flex;flex-direction:column;gap:2px}.kpis b{font-size:15px;font-variant-numeric:tabular-nums}.kpis span{font-size:12px;color:var(--sub)}
 .bar.grow i{animation:barGrow 1s cubic-bezier(.2,.8,.2,1)}@keyframes barGrow{from{width:0}}
-.split{display:flex;gap:2px;height:6px;margin-top:16px;border-radius:99px;overflow:hidden}.split i{display:block;height:100%}
+.nextd .split{display:flex;gap:2px;height:6px;margin:16px 0 0;border-radius:99px;overflow:hidden}
 .split i.g,.legend em.g{background:var(--green)}.split i.o,.legend em.o{background:var(--orFill)}.split i.n,.legend em.n{background:var(--track)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px;color:var(--sub)}.legend span{display:inline-flex;align-items:center;gap:6px}.legend em{width:7px;height:7px;border-radius:99px;display:inline-block}
 .nextd .btn.gap{margin-top:16px}.date.late{background:var(--orSoft);color:var(--or)}
@@ -194,3 +194,7 @@ h2 small{font-size:11.5px;color:var(--sub);font-weight:500;text-align:right;opac
 @keyframes fadeIn{from{opacity:0;transform:translateY(-3px)}}
 .card .sub,.it .t span{font-size:12px}.banner .sub{font-size:12px}
 .symsg{margin-top:12px;font-size:14px;line-height:1.4;text-align:center;color:var(--sub);min-height:20px}.symsg.bad{color:var(--or);font-weight:600}
+.nav:not(.hide){display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 64px repeat(3,minmax(0,1fr));align-items:center;padding-left:6px;padding-right:6px}
+.nav button svg{width:22px;height:22px}
+.it .t span{color:var(--sub);opacity:.85}.prin{font-size:13px;line-height:1.45;color:var(--sub);font-style:italic;padding:0 4px}
+.it .t span:empty,.sub:empty{display:none}
