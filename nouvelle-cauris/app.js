@@ -978,15 +978,15 @@ function schedPreview() {
 
 /* ---------- saisie ---------- */
 function quickChips() {
-  const since = addDays(today(), -90), count = {};
-  S.tx.filter(t => t.t === 'dep' && t.d >= since && t.label && !t.rem && !t.debt).forEach(t => {
-    const k = t.label + '|' + t.amt + '|' + t.cat + '|' + t.acc; count[k] = (count[k] || 0) + 1;
+  // raccourcis tirés de ton historique : même libellé, catégorie et compte saisis au moins deux fois en 90 jours.
+  // Le montant proposé est le dernier que tu as payé, et tu peux le changer avant d'enregistrer. Sans libellé, seules les dépenses identiques se regroupent.
+  const since = addDays(today(), -90), hr = new Date().getHours(), seen = {};
+  S.tx.filter(t => t.t === 'dep' && t.d >= since && !t.rem && !t.debt && t.sched == null).sort((a, b) => (a.d + (a.h || '')).localeCompare(b.d + (b.h || ''))).forEach(t => {
+    const lb = (t.label || '').trim().toLowerCase(), k = (lb || '#' + t.amt) + '|' + t.cat + '|' + t.acc, x = seen[k] || (seen[k] = {n:0, near:0});
+    x.n++; x.l = (t.label || '').trim(); x.c = t.cat; x.ac = t.acc; x.amt = t.amt;
+    const h = +(t.h || '12').slice(0, 2); if (Math.abs(h - hr) <= 2) x.near++;
   });
-  const mine = Object.entries(count).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k.split('|'));
-  const def = [['Taxi', '1500', 'Transport', 'cash'], ['Gbaka', '300', 'Transport', 'cash'], ['Déjeuner', '2000', 'Nourriture', 'wave'], ['Crédit tél.', '1000', 'Téléphone', 'om']];
-  const out = mine.slice();
-  def.forEach(d => { if (out.length < 4 && !out.some(o => o[0] === d[0])) out.push(d); });
-  return out;
+  return Object.values(seen).filter(x => x.n >= 2).sort((a, b) => (b.n + 2 * b.near) - (a.n + 2 * a.near)).slice(0, 6).map(x => [x.l, String(x.amt), x.c, x.ac]);
 }
 
 function openSaisie(pre = {}) {
@@ -1029,7 +1029,8 @@ function renderSaisie() {
     const feeField = `<div class="ln"><span>Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span>FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
     let body = '';
     if (s.mode === 'dep') body = `
-      ${s.editId || s.rem || s.debt ? '' : `<div class="chips">${quickChips().map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l)} · ${nb(+v)}</button>`).join('')}</div>`}
+      ${s.editId || s.rem || s.debt ? '' : (() => { const q = quickChips();
+        return q.length ? `<div class="chips qk">${q.map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l || c)} <b>${nb(+v)}</b></button>`).join('')}</div>` : ''; })()}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
       <div class="lab">Catégorie</div>
       <button class="crow ${s.catOpen ? 'on' : ''}" data-act="sCatOpen">${ci(s.cat)}<span>${esc(s.cat)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1435,7 +1436,7 @@ document.addEventListener('click', async e => {
     case 'openSaisie': openSaisie(v === 'trf-ep' ? {mode:'trf', acc:'sg', to:'ep'} : {}); break;
     case 'close': closeSheet(); break;
     case 'sMode': saisie.mode = v; if (v === 'trf' && saisie.to === saisie.acc) saisie.to = saisie.acc === 'djamo' ? 'sg' : 'djamo'; if (v === 'dep' && saisie.acc === 'ep') saisie.acc = 'sg'; renderSaisie(); break;
-    case 'quick': { const [l, n, c, ac] = v.split('|'); Object.assign(saisie, {label:l, amt:n, cat:CATS().includes(c) ? c : 'Autre', acc:accOf(ac) ? ac : 'cash'}); renderSaisie(); break; }
+    case 'quick': { const [l, n, c, ac] = v.split('|'); Object.assign(saisie, {mode:'dep', label:l, amt:n, cat:CATS().includes(c) ? c : 'Autre', acc:accOf(ac) ? ac : 'cash', catOpen:false}); renderSaisie(); setTimeout(() => { const el = $('sAmt'); if (el && el.focus) { el.focus(); try { el.setSelectionRange(0, el.value.length); } catch (e) {} } }, 60); break; }
     case 'sAcc': saisie.acc = v; renderSaisie(); break;
     case 'sFeeShow': saisie.showFee = true; renderSaisie(); setTimeout(() => $('sFee')?.focus(), 50); break;
     case 'sFeeLast': saisie.fee = String(+v); renderSaisie(); break;

@@ -358,3 +358,8 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=month]::-webkit-c
 .sai .crow>svg{width:18px;height:18px;color:var(--sub);transition:transform .25s}
 .sai .crow.on>svg{transform:rotate(180deg)}
 .sai .crow+.cgrid{margin-top:14px;animation:in .25s ease both}
+/* raccourcis tirés de l'historique */
+.sai .chips.qk{flex-wrap:nowrap;overflow-x:auto;margin:10px -18px 0;padding:0 18px;scrollbar-width:none}
+.sai .chips.qk::-webkit-scrollbar{display:none}
+.sai .chip b{font-weight:800;color:var(--brand);margin-left:4px}
+.sai .chip.on b{color:inherit}
