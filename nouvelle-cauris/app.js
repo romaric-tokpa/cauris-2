@@ -153,7 +153,7 @@ const DEF = () => ({
     {id:'proj', name:'Projets', note:'Tes grands projets', start:0, goal:0},
     {id:'bloq', name:'Compte bloqué', note:'Retrait possible seulement après le délai prévu', start:0, goal:0, locked:true}
   ],
-  budget: {}, rem: [], debts: [], envies: [], envSaved: 0, tx: [], reviews: {}, revDraft: null, lastBackup: null
+  budget: {}, plans: {}, cats: DEP_CATS.slice(), rem: [], debts: [], envies: [], envSaved: 0, tx: [], reviews: {}, revDraft: null, lastBackup: null
 });
 
 let S, B = {}, E = {};
@@ -171,6 +171,11 @@ function migrate() {
   S.tx.forEach(t => { if (t.cat && OLD_CATS[t.cat]) t.cat = OLD_CATS[t.cat]; });
   Object.keys(OLD_CATS).forEach(c => { if (S.budget[c]) { const n = OLD_CATS[c]; S.budget[n] = (S.budget[n] || 0) + S.budget[c]; delete S.budget[c]; } });
   (S.rem || []).forEach(r => { if (r.cat && OLD_CATS[r.cat]) r.cat = OLD_CATS[r.cat]; });
+  if (!Array.isArray(S.cats) || !S.cats.length) S.cats = DEP_CATS.slice();
+  S.cats = S.cats.map(c => OLD_CATS[c] || c).filter((c, i, a) => a.indexOf(c) === i);
+  ['Dettes', 'Autre'].forEach(c => { if (!S.cats.includes(c)) S.cats.push(c); });
+  if (!S.plans) S.plans = {};
+  if (Object.keys(S.budget || {}).length) { const mk = mkOf(today()); if (!S.plans[mk]) S.plans[mk] = Object.assign({}, S.budget); S.budget = {}; }
   const prec = S.ep.find(x => x.id === 'prec');
   if (prec && prec.note === 'Objectif : 6 mois de charges') prec.note = DEF().ep[0].note;
 }
@@ -331,10 +336,13 @@ const spentCat = (c, mk) => S.tx.reduce((s, t) => s + (inMk(t, mk) ? ((t.t === '
 const monthSpent = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? (t.t === 'dep' ? t.amt : 0) + (t.t === 'trf' ? (t.fee || 0) : 0) : 0), 0);
 const daySpent = d => S.tx.reduce((s, t) => s + (t.d === d ? (t.t === 'dep' ? t.amt : 0) + (t.t === 'trf' ? (t.fee || 0) : 0) : 0), 0);
 const rangeSpent = (a, b) => S.tx.reduce((s, t) => s + (t.d >= a && t.d <= b ? (t.t === 'dep' ? t.amt : 0) + (t.t === 'trf' ? (t.fee || 0) : 0) : 0), 0);
-const budgetCats = () => DEP_CATS.filter(c => S.budget[c] > 0);
-const budgetTotal = () => budgetCats().reduce((s, c) => s + S.budget[c], 0);
+const CATS = () => S.cats && S.cats.length ? S.cats : DEP_CATS;
+const planOf = (mk = mkOf(today())) => (S.plans && S.plans[mk]) || {};
+const hasPlan = mk => !!(S.plans && S.plans[mk] && Object.keys(S.plans[mk]).length);
+const budgetCats = (mk = mkOf(today())) => { const p = planOf(mk); return Object.keys(p).filter(c => p[c] > 0).sort((a, b) => CATS().indexOf(a) - CATS().indexOf(b)); };
+const budgetTotal = (mk = mkOf(today())) => { const p = planOf(mk); return budgetCats(mk).reduce((s, c) => s + p[c], 0); };
 const chargesM = () => budgetTotal() || S.charges || 0; // charges fixes = total des budgets quand ils existent
-const budgetSpent = mk => budgetCats().reduce((s, c) => s + spentCat(c, mk), 0);
+const budgetSpent = mk => budgetCats(mk).reduce((s, c) => s + spentCat(c, mk), 0);
 const epFlow = t => (t.t === 'trf' && isEp(t.to) && !isEp(t.acc)) ? t.amt : (t.t === 'rev' && isEp(t.acc)) ? t.amt : (t.t === 'trf' && isEp(t.acc) && !isEp(t.to)) ? -t.amt : 0;
 const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0), 0);
 const openLoans = () => S.tx.filter(t => t.t === 'lend' && !S.tx.some(x => x.t === 'back' && x.ref === t.id));
@@ -392,8 +400,8 @@ function vAccueil() {
   const t = today(), mk = mkOf(t), cyc = cycleRange(mk), day = dOf(t).getDate();
   const total = daysBetween(cyc.start, cyc.end) + 1, left = daysBetween(t, cyc.end) + 1, monthPct = Math.round(daysBetween(cyc.start, t) / total * 100);
   const r = reste(), perDay = Math.max(0, Math.round(r / left / 100) * 100);
-  const bt = budgetTotal(), bs = budgetSpent(mk), pct = bt ? Math.round(bs / bt * 100) : 0;
-  const over = budgetCats().filter(c => spentCat(c, mk) > S.budget[c]).length;
+  const bt = budgetTotal(mk), bs = budgetSpent(mk), pct = bt ? Math.round(bs / bt * 100) : 0;
+  const over = budgetCats(mk).filter(c => spentCat(c, mk) > planOf(mk)[c]).length;
   const C = 2 * Math.PI * 40;
   const princ = PRINCIPES[day % PRINCIPES.length];
   const prec = E.prec ?? 0;
@@ -480,36 +488,45 @@ function vJournal() {
 }
 
 function vBudget() {
-  const mk = mkOf(today());
-  const bt = budgetTotal(), bs = budgetSpent(mk), pct = bt ? Math.round(bs / bt * 100) : 0;
-  const rows = budgetCats().map(c => ({c, b:S.budget[c], s:spentCat(c, mk)})).sort((a, b) => (b.s / b.b) - (a.s / a.b));
-  const over = rows.filter(r => r.s > r.b);
-  const overAmt = over.reduce((s, r) => s + r.s - r.b, 0);
-  const noB = DEP_CATS.filter(c => !(S.budget[c] > 0));
-  return `
-  <h1>Budget</h1><div class="sub">${cap(cycleLabel(mk))} · ${fmtShort(cycleRange(mk).start)} au ${fmtShort(cycleRange(mk).end)}</div>
+  const cur = mkOf(today()), mk = ui.bMk || cur, p = planOf(mk), past = mk < cur;
+  const cyc = cycleRange(mk), canPrev = mk > mkOf(S.since || today()), canNext = mk <= cur;
+  const nav = `<div class="mnav"><button data-act="bMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cyc.start)} – ${fmtShort(cyc.end)}</span></b><button data-act="bMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`;
+  if (!hasPlan(mk)) {
+    const src = [prevMk(mk), prevMk(prevMk(mk))].find(hasPlan);
+    return `<h1>Budget</h1>${nav}
+    <div class="card gap" style="text-align:center;padding:26px 18px"><b style="font-size:17px">Pas encore de plan pour ce cycle</b><div class="sub" style="margin-top:6px">Tes charges prévues, découpées en petits budgets.</div>
+    <div class="inline" style="justify-content:center;margin-top:16px"><button class="btn sm" data-act="plan" data-v="${mk}">Planifier</button>${src ? `<button class="btn sm sec" data-act="planCopy" data-v="${src}|${mk}">Reprendre ${esc(cycleLabel(src))}</button>` : ''}</div></div>
+    ${monthSpent(mk) ? `<p class="note" style="text-align:center">${m(monthSpent(mk))} déjà dépensés sur ce cycle.</p>` : ''}`;
+  }
+  const bt = budgetTotal(mk), bs = budgetSpent(mk), pct = bt ? Math.round(bs / bt * 100) : 0;
+  const rows = budgetCats(mk).map(c => ({c, b:p[c], s:spentCat(c, mk)}));
+  const over = rows.filter(r => r.s > r.b), ok = rows.length - over.length;
+  const overAmt = over.reduce((t, r) => t + r.s - r.b, 0);
+  const off = CATS().filter(c => !(p[c] > 0)).map(c => ({c, s:spentCat(c, mk)})).filter(x => x.s);
+  const offAmt = off.reduce((t, x) => t + x.s, 0);
+  const verdict = past ? (over.length ? `<div class="pill o" style="margin-top:12px">Bilan : ${ok} respecté${ok > 1 ? 's' : ''} sur ${rows.length} · ${m(overAmt)} de dépassement</div>` : `<div class="pill" style="margin-top:12px">Bilan : plan respecté sur tous les postes</div>`)
+    : over.length ? `<div class="pill o" style="margin-top:12px">${over.length} poste${over.length > 1 ? 's' : ''} dépassé${over.length > 1 ? 's' : ''} · +${m(overAmt)}</div>` : `<div class="pill" style="margin-top:12px">Tout est dans le plan</div>`;
+  return `<h1>Budget</h1>${nav}
   <div class="card hero gap">
-    <div class="row"><div class="grow"><div class="lbl">Dépensé</div><div class="big">${m(bs)}<small>FCFA</small></div><div class="sub">sur ${m(bt)} de charges fixes${bt > bs ? ' · reste ' + m(bt - bs) : ''}</div></div><div style="font-size:30px;font-weight:800;letter-spacing:-.03em">${pct} %</div></div>
-    <div class="bar" style="margin-top:14px;height:10px"><i class="${pct >= 100 ? 'o' : ''}" style="width:${Math.min(pct, 100)}%"></i></div>
-    ${!bt ? `<div class="pill n" style="margin-top:12px">Aucun budget fixé pour l'instant</div>` : over.length ? `<div class="pill o" style="margin-top:12px">${over.length} catégorie${over.length > 1 ? 's' : ''} dépassée${over.length > 1 ? 's' : ''}, ${m(overAmt)} de plus que prévu</div>` : `<div class="pill" style="margin-top:12px">Aucune catégorie dépassée</div>`}
+    <div class="row"><div class="grow"><div class="lbl">Réel</div><div class="big">${m(bs)}<small>FCFA</small></div><div class="sub">sur ${m(bt)} prévus${!past && bt > bs ? ' · reste ' + m(bt - bs) : ''}</div></div><div style="font-size:28px;font-weight:800;letter-spacing:-.03em">${pct} %</div></div>
+    <div class="bar" style="margin-top:14px;height:8px"><i class="${pct > 100 ? 'o' : ''}" style="width:${Math.min(pct, 100)}%"></i></div>
+    ${verdict}
   </div>
-  ${rows.length ? `<h2>Par catégorie <small>Dépassements en premier</small></h2>
+  <h2>Prévu et réel</h2>
   <div class="card list">${rows.map(r => {
-    const p = Math.round(r.s / r.b * 100), d = r.s - r.b;
-    const tag = d > 0 ? `<span class="amt o" style="font-size:12.5px">+${m(d)} · +${Math.round(d / r.b * 100)} %</span>` : p >= 100 ? `<span class="sub">Atteint</span>` : `<span class="sub">${p} %</span>`;
-    return `<button class="it" data-act="editB" data-v="${esc(r.c)}" style="flex-wrap:wrap">${ci(r.c)}<div class="t"><b>${esc(r.c)}</b><span>${m(r.s)} sur ${m(r.b)}</span></div>${tag}<div class="bar" style="flex-basis:100%;margin-left:50px;height:6px"><i class="${d > 0 ? 'o' : p >= S.seuil ? '' : 'g'}" style="width:${Math.min(p, 100)}%"></i></div></button>`;
-  }).join('')}</div>` : ''}
-  <h2>Sans budget <small>${noB.length} catégorie${noB.length > 1 ? 's' : ''}</small></h2>
-  <div class="card list">${noB.map(c => `<button class="it" data-act="editB" data-v="${esc(c)}">${ci(c)}<div class="t"><b>${esc(c)}</b><span>${spentCat(c, mk) ? m(spentCat(c, mk)) + ' dépensés' : 'Rien sur ce cycle'}</span></div><span class="link">Fixer</span></button>`).join('')}</div>
-  <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="bAll">Fixer tous les budgets</button></div>
-  <p class="note" style="text-align:center">Le total des budgets fait tes charges fixes. Les échéances du prêt comptent dans Dettes.</p>`;
+    const q = Math.round(r.s / r.b * 100), d = r.s - r.b;
+    const tag = d > 0 ? `<span class="pill o">+${m(d)}</span>` : past ? `<span class="pill">Respecté</span>` : `<span class="sub">${q} %</span>`;
+    return `<button class="it" data-act="plan" data-v="${mk}" style="flex-wrap:wrap">${ci(r.c)}<div class="t"><b>${esc(r.c)}</b><span>${m(r.s)} sur ${m(r.b)}</span></div>${tag}<div class="bar" style="flex-basis:100%;margin-left:50px;height:5px"><i class="${d > 0 ? 'o' : q >= S.seuil ? '' : 'g'}" style="width:${Math.min(q, 100)}%"></i></div></button>`;
+  }).join('')}</div>
+  ${off.length ? `<h2>Hors plan <small>${m(offAmt)}</small></h2><div class="card list">${off.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>Pas prévu sur ce cycle</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>` : ''}
+  <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="plan" data-v="${mk}">Modifier le plan</button><button class="btn sm sec" data-act="cats">Postes</button></div>`;
 }
 
 function vAnalyses() {
   const t = today(), mk = mkOf(t), pmk = prevMk(mk), ms = monthSpent(mk), pms = monthSpent(pmk), td = daySpent(t);
   const mon = mondayOf(t), week = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(mon, i); return d > t ? 0 : daySpent(d); });
   const wmax = Math.max(...week, 1), ti = (dOf(t).getDay() + 6) % 7;
-  const cats = DEP_CATS.map(c => ({c, s:spentCat(c, mk)})).filter(x => x.s).sort((a, b) => b.s - a.s);
+  const cats = CATS().map(c => ({c, s:spentCat(c, mk)})).filter(x => x.s).sort((a, b) => b.s - a.s);
   const deps = S.tx.filter(x => x.t === 'dep' && inMk(x, mk));
   const nd = deps.reduce((s, x) => s + (x.need === 'besoin' ? x.amt : 0), 0), ev = deps.reduce((s, x) => s + (x.need === 'envie' ? x.amt : 0), 0);
   const np = nd + ev ? Math.round(nd / (nd + ev) * 100) : 0;
@@ -596,7 +613,7 @@ function vReglages() {
   <div class="card list">
     <button class="it" data-act="tab" data-v="budget"><div class="t"><b>Budget sur salaire fixe</b><span>Les commissions restent hors budget</span></div><span class="chev">›</span></button>
     <div class="it"><div class="t"><b>Jour de paie</b><span>Début de chaque cycle : ${cap(cycleLabel(mkOf(today())))}, du ${fmtShort(cycleRange(mkOf(today())).start)} au ${fmtShort(cycleRange(mkOf(today())).end)}</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:84px"><select id="payDay" aria-label="Jour de paie">${Array.from({length:31}, (_, i) => `<option value="${i + 1}" ${(S.payDay || 28) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div></div>
-    ${budgetTotal() ? `<button class="it" data-act="tab" data-v="budget"><div class="t"><b>Charges fixes par mois</b><span>Total de tes budgets</span></div><span class="amt">${m(budgetTotal())}</span></button>` : `<div class="it"><div class="t"><b>Charges fixes par mois</b><span>Ou fixe tes budgets</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:130px"><input data-f="charges" inputmode="numeric" placeholder="0" value="${S.charges ? nb(S.charges) : ''}" style="text-align:right" aria-label="Charges par mois"></div></div>`}
+    ${budgetTotal() ? `<button class="it" data-act="tab" data-v="budget"><div class="t"><b>Charges fixes prévues</b><span>Plan du cycle en cours</span></div><span class="amt">${m(budgetTotal())}</span></button>` : `<div class="it"><div class="t"><b>Charges fixes par mois</b><span>Ou fixe tes budgets</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:130px"><input data-f="charges" inputmode="numeric" placeholder="0" value="${S.charges ? nb(S.charges) : ''}" style="text-align:right" aria-label="Charges par mois"></div></div>`}
     <button class="it" data-act="go" data-v="rappels"><div class="t"><b>Rappels de paiement</b><span>${S.rem.length ? S.rem.length + ' rappel' + (S.rem.length > 1 ? 's' : '') : 'Loyer, famille, échéances'}</span></div><span class="chev">›</span></button>
   </div>
   <h2>Comptes <small>Solde de départ au ${fmtShort(S.since)}</small></h2>
@@ -631,7 +648,7 @@ function vRappels() {
   <div class="field"><input id="remName" placeholder="Nom (ex. Loyer)" maxlength="30"></div>
   <div class="two gap"><div class="field"><input id="remAmt" inputmode="numeric" placeholder="Montant"><span class="sub">FCFA</span></div><div class="field"><span class="sub">Le</span><select id="remDay">${Array.from({length:31}, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></div></div>
   <div class="field gap"><span class="sub">Payé avec</span><select id="remAcc">${S.acc.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
-  <div class="field gap"><span class="sub">Catégorie</span><select id="remCat">${DEP_CATS.map(c => `<option>${c}</option>`).join('')}</select></div>
+  <div class="field gap"><span class="sub">Catégorie</span><select id="remCat">${CATS().map(c => `<option>${c}</option>`).join('')}</select></div>
   <button class="btn gap" data-act="remAdd">Ajouter le rappel</button>`;
 }
 
@@ -641,13 +658,13 @@ function vRevue() {
   const r = S.revDraft;
   if (r.step === 1) {
     const week = rangeSpent(wk, t), last = rangeSpent(addDays(wk, -7), addDays(wk, -1));
-    const mk = mkOf(t), topC = DEP_CATS.map(c => ({c, s:spentCat(c, mk)})).sort((a, b) => b.s - a.s)[0];
+    const mk = mkOf(t), topC = CATS().map(c => ({c, s:spentCat(c, mk)})).sort((a, b) => b.s - a.s)[0];
     const lent = openLoans().reduce((s, l) => s + l.amt, 0);
     return `${backBtn()}<div class="stepper"><i class="on"></i><i></i></div>
     <div class="sub">Revue du dimanche · étape 1 sur 2</div><h1>Ta semaine</h1>
     <div class="card hero gap"><div class="lbl">Dépensé du lundi à aujourd'hui</div><div class="big">${m(week)}<small>FCFA</small></div><div class="sub">La semaine dernière : ${m(last)}</div></div>
     <div class="card list gap">
-      ${topC && topC.s ? `<div class="it">${ci(topC.c)}<div class="t"><b>Premier poste : ${esc(topC.c)}</b><span>${m(topC.s)}${S.budget[topC.c] ? ' sur ' + m(S.budget[topC.c]) : ''} sur ce cycle</span></div></div>` : ''}
+      ${topC && topC.s ? `<div class="it">${ci(topC.c)}<div class="t"><b>Premier poste : ${esc(topC.c)}</b><span>${m(topC.s)}${planOf(mk)[topC.c] ? ' sur ' + m(planOf(mk)[topC.c]) : ''} sur ce cycle</span></div></div>` : ''}
       <div class="it">${ci('Loisirs')}<div class="t"><b>Liste d'envies</b><span>${S.envies.length} achat${S.envies.length > 1 ? 's' : ''} en réflexion</span></div></div>
       <div class="it">${ci('Famille')}<div class="t"><b>Argent prêté</b><span>${m(lent)} à récupérer</span></div></div>
     </div>
@@ -900,7 +917,8 @@ function renderSaisie() {
       else prev = fee ? `Seuls les frais baissent ton reste : <b>−${m(fee)}</b>` : `Transfert neutre : ton reste ne change pas`;
     }
     const tile = (id, label, bal, sel, act) => `<button class="acct ${sel ? 'on' : ''}" data-act="${act}" data-v="${id}">${logo(id, true)}<span>${esc(label)}</span>${bal != null ? `<em>${m(bal)}</em>` : ''}</button>`;
-    const accTiles = (sel, act, withEp) => `<div class="accs" style="${withEp ? 'grid-template-columns:repeat(3,minmax(0,1fr))' : ''}">${S.acc.map(x => tile(x.id, x.short, B[x.id], sel === x.id, act)).join('')}${withEp ? tile('ep', 'Épargne', null, sel === 'ep', act) : ''}</div>`;
+    const daily = () => S.acc.filter(x => x.id !== 'sg').concat(S.acc.filter(x => x.id === 'sg')); // dépenses : comptes du quotidien d'abord, SG courant en dernier
+    const accTiles = (sel, act, withEp) => `<div class="accs" style="${withEp ? 'grid-template-columns:repeat(3,minmax(0,1fr))' : ''}">${(withEp ? S.acc : daily()).map(x => tile(x.id, x.short, B[x.id], sel === x.id, act)).join('')}${withEp ? tile('ep', 'Épargne', null, sel === 'ep', act) : ''}</div>`;
     const envChips = (key) => `<div class="chips">${S.ep.filter(x => key !== 'fromEnv' || !x.locked).map(x => `<button class="chip ${s[key] === x.id ? 'on' : ''}" data-act="sEnv" data-k="${key}" data-v="${x.id}">${esc(x.name)} · ${m(E[x.id])}</button>`).join('')}</div>`;
     const isT = s.d === today(), isY = s.d === addDays(today(), -1);
     const dateRow = `<div class="lab">Date</div><div class="row"><button class="chip ${isT ? 'on' : ''}" data-act="sDay" data-v="0">Aujourd'hui</button><button class="chip ${isY ? 'on' : ''}" data-act="sDay" data-v="-1">Hier</button><div class="field grow" style="height:36px;border-radius:99px;padding:0 12px"><input type="date" id="sDate" value="${s.d}" max="${today()}" min="${S.since}" aria-label="Date" style="font-size:14px"></div></div>`;
@@ -909,7 +927,7 @@ function renderSaisie() {
       ${s.editId || s.rem || s.debt ? '' : `<div class="chips">${quickChips().map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l)} · ${nb(+v)}</button>`).join('')}</div>`}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
       <div class="lab">Catégorie</div>
-      <div class="field">${ci(s.cat, 'cat').replace('class="cat"', 'class="cat" style="width:30px;height:30px;background:none"')}<select id="sCat" aria-label="Catégorie">${DEP_CATS.map(c => `<option ${c === s.cat ? 'selected' : ''}>${c}</option>`).join('')}</select><span class="sub">▾</span></div>
+      <div class="field">${ci(s.cat, 'cat').replace('class="cat"', 'class="cat" style="width:30px;height:30px;background:none"')}<select id="sCat" aria-label="Catégorie">${CATS().map(c => `<option ${c === s.cat ? 'selected' : ''}>${c}</option>`).join('')}</select><span class="sub">▾</span></div>
       <div class="field gap"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
       <div class="lab">Envie ou besoin ? <span style="font-weight:500">(facultatif)</span></div>
       <div class="row"><button class="chip ${s.need === 'besoin' ? 'on' : ''}" data-act="need" data-v="besoin">Besoin</button><button class="chip ${s.need === 'envie' ? 'on' : ''}" data-act="need" data-v="envie">Envie</button><span class="grow"></span>${s.editId ? '' : `<button class="link" data-act="toEnvies" style="font-size:13px">Pas sûr ? Liste d'envies ›</button>`}</div>`;
@@ -942,14 +960,14 @@ function renderSaisie() {
 }
 
 function applyAlert(t, before) {
-  if (t.t !== 'dep' || !S.alerts || !(S.budget[t.cat] > 0)) return;
-  const b = S.budget[t.cat], after = spentCat(t.cat, mkOf(t.d)), p = Math.round(after / b * 100);
+  if (t.t !== 'dep' || !S.alerts || !(planOf(mkOf(t.d))[t.cat] > 0)) return;
+  const b = planOf(mkOf(t.d))[t.cat], after = spentCat(t.cat, mkOf(t.d)), p = Math.round(after / b * 100);
   if (after > b) notify(`${t.cat} : budget dépassé`, `${m(after)} sur ${m(b)}, soit +${m(after - b)} (+${Math.round((after - b) / b * 100)} %)`);
   else if (p >= S.seuil && before / b * 100 < S.seuil) notify(`${t.cat} : ${p} % du budget`, `Il reste ${m(b - after)} jusqu'à la fin du cycle`);
 }
 
 function saveSaisie() {
-  const s = saisie, a = +s.amt || 0; if (!a) return;
+  const s = saisie; if (!s) return; const a = +s.amt || 0; if (!a) return;
   const fee = +s.fee || 0;
   const src = s.acc === 'ep' ? 'ep:' + s.fromEnv : s.acc, dst = s.to === 'ep' ? 'ep:' + s.env : s.to;
   const ok = withoutEdit(() => {
@@ -1002,24 +1020,33 @@ function txEdit(id) {
   closeSheet(); setTimeout(() => openSaisie(pre), 250);
 }
 
-function budgetModal(c) {
-  ui.modal = c;
-  const mk = mkOf(today());
-  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Budget · ${esc(c)}</b><span style="width:52px"></span></div>
-    <div class="sub">Dépensé sur ce cycle : ${m(spentCat(c, mk))}</div>
-    <div class="lab">Budget par cycle de paie</div>
-    <div class="field"><input id="bAmt" inputmode="numeric" value="${S.budget[c] ? nb(S.budget[c]) : ''}" placeholder="0 = sans budget"><span class="sub">FCFA</span></div>
-    <div class="chips gap">${[5000, 10000, 25000, 50000].map(v => `<button class="chip" data-act="bQuick" data-v="${v}">${nb(v)}</button>`).join('')}</div>
-    <button class="btn gap" data-act="bSave" data-v="${esc(c)}">Enregistrer</button>`);
-}
 
-function budgetAllModal() {
-  ui.modal = 'bAll';
-  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Charges fixes</b><button data-act="bAllSave" style="font-weight:700">OK</button></div>
-    <div class="sub">Par cycle de paie. Vide = sans budget.</div>
-    <div class="set">${DEP_CATS.map(c => `<div class="field"><span class="sub">${esc(c)}</span><input data-ball="${esc(c)}" inputmode="numeric" placeholder="0" value="${S.budget[c] ? nb(S.budget[c]) : ''}" style="text-align:right"></div>`).join('')}</div>
-    <div class="prev" id="bAllTot" style="margin-top:12px">Total : <b>${m(budgetTotal())}</b></div>
-    <button class="btn gap" data-act="bAllSave">Enregistrer</button>`);
+function planModal(mk) {
+  ui.modal = 'plan'; ui.planMk = mk;
+  const p = planOf(mk);
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Plan · ${esc(cycleLabel(mk))}</b><button data-act="planSave" style="font-weight:700">OK</button></div>
+    <div class="sub">Tes charges prévues pour ce cycle. Vide = pas prévu.</div>
+    <div class="set">${CATS().map(c => `<div class="field"><span class="sub">${esc(c)}</span><input data-ball="${esc(c)}" inputmode="numeric" placeholder="0" value="${p[c] ? nb(p[c]) : ''}" style="text-align:right"></div>`).join('')}</div>
+    <div class="prev" id="bAllTot" style="margin-top:12px">Total prévu : <b>${m(budgetTotal(mk))}</b></div>
+    <button class="btn gap" data-act="planSave">Enregistrer le plan</button>
+    <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="cats">Ajouter ou renommer un poste</button></div>`);
+}
+function catsModal() {
+  ui.modal = 'cats';
+  const fixed = ['Dettes', 'Autre'];
+  openModal(`<div class="sh"><button data-act="close">Fermer</button><b>Postes</b><span style="width:52px"></span></div>
+    <div class="card list">${CATS().map(c => `<div class="it">${ci(c)}<div class="field" style="flex:1;height:38px;box-shadow:none;background:var(--card2)"><input data-cat="${esc(c)}" value="${esc(c)}" maxlength="24" ${fixed.includes(c) ? 'disabled' : ''}></div>${fixed.includes(c) ? '<span class="sub" style="width:64px;text-align:center">fixe</span>' : `<button class="btn sm sec" data-act="catDel" data-v="${esc(c)}">${ui.catDel === c ? 'Sûr ?' : 'Retirer'}</button>`}</div>`).join('')}</div>
+    <div class="field gap"><input id="catNew" placeholder="Nouveau poste (ex. Prêt SGBCI)" maxlength="24"><button class="btn sm" data-act="catAdd">Ajouter</button></div>
+    <p class="note">Dettes reçoit les échéances du prêt. Un poste retiré passe ses dépenses dans Autre.</p>`);
+}
+function renameCat(a, b) {
+  b = b.trim().slice(0, 24);
+  if (!b || a === b || CATS().includes(b)) return false;
+  S.cats = CATS().map(c => c === a ? b : c);
+  S.tx.forEach(t => { if (t.cat === a) t.cat = b; });
+  (S.rem || []).forEach(r => { if (r.cat === a) r.cat = b; });
+  Object.values(S.plans || {}).forEach(p => { if (a in p) { p[b] = p[a]; delete p[a]; } });
+  return true;
 }
 
 function envModal(id) {
@@ -1113,7 +1140,7 @@ function exportXlsx() {
     ...S.tx.slice().sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)).map(t => [t.d, t.h, TYPES[t.t], sign(t), t.fee || '', placeName(t.acc), t.to ? placeName(t.to) : '', t.cat || (t.t === 'lend' || t.t === 'back' ? 'Argent prêté' : ''), t.who ? t.who + (t.label ? ' · ' + t.label : '') : (t.label || ''), t.need || ''])];
   const bal = [['Compte', 'Solde de départ', "Solde aujourd'hui"], ...S.acc.map(a => [a.name, a.start || 0, B[a.id]]), ...S.ep.map(x => ['Épargne · ' + x.name, x.start || 0, E[x.id]]), ['Reste à dépenser', '', reste()], ['Total épargne', '', epTotal()]];
   const mk = mkOf(today());
-  const bud = [['Catégorie', 'Budget par cycle', 'Dépensé ' + cycleLabel(mk)], ...DEP_CATS.map(c => [c, S.budget[c] || 0, spentCat(c, mk)])];
+  const bud = [['Catégorie', 'Prévu ' + cycleLabel(mk), 'Réel ' + cycleLabel(mk)], ...CATS().map(c => [c, planOf(mk)[c] || 0, spentCat(c, mk)])];
   const loans = [['Date', 'Personne', 'Montant', 'Compte', 'Note'], ...openLoans().map(l => [l.d, l.who, l.amt, placeName(l.acc), l.label || ''])];
   const blob = window.CaurisXlsx([
     {name:'Opérations', cols:[12, 8, 14, 12, 8, 24, 24, 16, 30, 14], rows:ops},
@@ -1172,7 +1199,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, v = b.dataset.v;
   switch (act) {
-    case 'tab': ui.tab = v; ui.sub = null; render(); $('view').scrollTop = 0; break;
+    case 'tab': ui.tab = v; ui.sub = null; if (v === 'budget') ui.bMk = null; render(); $('view').scrollTop = 0; break;
     case 'go': ui.sub = v; ui.wipeArmed = false; ui.remDel = null; ui.debtDel = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
     case 'up': ui.sub = null; render(); break;
     case 'hide': S.hide = !S.hide; save(); render(); break;
@@ -1194,7 +1221,7 @@ document.addEventListener('click', async e => {
     case 'openSaisie': openSaisie(v === 'trf-ep' ? {mode:'trf', acc:'sg', to:'ep'} : {}); break;
     case 'close': closeSheet(); break;
     case 'sMode': saisie.mode = v; if (v === 'trf' && saisie.to === saisie.acc) saisie.to = saisie.acc === 'djamo' ? 'sg' : 'djamo'; if (v === 'dep' && saisie.acc === 'ep') saisie.acc = 'sg'; renderSaisie(); break;
-    case 'quick': { const [l, n, c, ac] = v.split('|'); Object.assign(saisie, {label:l, amt:n, cat:DEP_CATS.includes(c) ? c : 'Autre', acc:accOf(ac) ? ac : 'cash'}); renderSaisie(); break; }
+    case 'quick': { const [l, n, c, ac] = v.split('|'); Object.assign(saisie, {label:l, amt:n, cat:CATS().includes(c) ? c : 'Autre', acc:accOf(ac) ? ac : 'cash'}); renderSaisie(); break; }
     case 'sAcc': saisie.acc = v; renderSaisie(); break;
     case 'sTo': saisie.to = v; renderSaisie(); break;
     case 'sEnv': saisie[b.dataset.k] = v; renderSaisie(); break;
@@ -1223,11 +1250,16 @@ document.addEventListener('click', async e => {
       snap(); S.tx = S.tx.filter(x => x.id !== v && !(t.t === 'lend' && x.t === 'back' && x.ref === v));
       save(); closeSheet(); render(); toast('Opération supprimée'); break;
     }
-    case 'editB': budgetModal(v); break;
+    case 'editB': planModal(mkOf(today())); break;
     case 'bQuick': $('bAmt').value = nb(+v); break;
-    case 'bSave': { snap(); const n = num($('bAmt').value); if (n) S.budget[v] = n; else delete S.budget[v]; save(); closeSheet(); render(); toast(`Budget ${v} : ${n ? nb(n) : 'aucun'}`); break; }
-    case 'bAll': budgetAllModal(); break;
-    case 'bAllSave': { snap(); document.querySelectorAll('[data-ball]').forEach(el => { const c = el.dataset.ball, n = num(el.value); if (n) S.budget[c] = n; else delete S.budget[c]; }); save(); closeSheet(); render(); toast(`Charges fixes : ${m(budgetTotal())} par cycle`); break; }
+    
+    case 'bMk': ui.bMk = v; render(); $('view').scrollTop = 0; break;
+    case 'plan': planModal(v); break;
+    case 'planCopy': { const [src, dst] = v.split('|'); snap(); S.plans[dst] = Object.assign({}, planOf(src)); save(); render(); planModal(dst); break; }
+    case 'planSave': { const mk = ui.planMk || mkOf(today()); snap(); const p = {}; document.querySelectorAll('[data-ball]').forEach(el => { const n = num(el.value); if (n) p[el.dataset.ball] = n; }); if (Object.keys(p).length) S.plans[mk] = p; else delete S.plans[mk]; save(); closeSheet(); ui.bMk = mk; render(); toast(`Plan ${cycleLabel(mk)} : ${m(budgetTotal(mk))}`); break; }
+    case 'cats': catsModal(); break;
+    case 'catAdd': { const n = ($('catNew')?.value || '').trim().slice(0, 24); if (!n || CATS().includes(n)) { toast(n ? 'Ce poste existe déjà' : 'Donne un nom au poste', false); break; } S.cats = CATS().slice(); S.cats.splice(Math.max(0, S.cats.indexOf('Dettes')), 0, n); save(); catsModal(); render(); break; }
+    case 'catDel': { if (ui.catDel !== v) { ui.catDel = v; catsModal(); break; } ui.catDel = null; snap(); S.cats = CATS().filter(c => c !== v); S.tx.forEach(t => { if (t.cat === v) t.cat = 'Autre'; }); (S.rem || []).forEach(r => { if (r.cat === v) r.cat = 'Autre'; }); Object.values(S.plans).forEach(p => { delete p[v]; }); save(); catsModal(); render(); toast(`Poste ${v} retiré`); break; }
     case 'editEnv': envModal(v); break;
     case 'envLock': { const x = envOf(v); if (!x) break; x.locked = !x.locked; save(); render(); envModal(v); break; }
     case 'interest': openSaisie({mode:'rev', acc:'ep', env:v, revCat:'Intérêts', label:'Intérêts'}); break;
@@ -1390,7 +1422,8 @@ document.addEventListener('change', e => {
   if (el.id === 'seuil') { S.seuil = +el.value; save(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
-  if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total : <b>' + m(t) + '</b>'; }
+  if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }
+  if (el.dataset.cat != null && ui.modal === 'cats') { if (renameCat(el.dataset.cat, el.value)) { save(); catsModal(); render(); } else el.value = el.dataset.cat; }
   if (el.dataset.f === 'charges') { S.charges = num(el.value); save(); render(); }
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
@@ -1429,7 +1462,7 @@ function readQuick() {
   const a = num(p.get('montant') || p.get('m'));
   if (a) pre.amt = String(a).slice(0, 9);
   if (p.get('note')) pre.label = p.get('note').slice(0, 40);
-  const c = p.get('cat'); if (c && DEP_CATS.includes(c)) pre.cat = c;
+  const c = p.get('cat'); if (c && CATS().includes(c)) pre.cat = c;
   history.replaceState(null, '', location.pathname);
   return p.has('ajout') || p.has('montant') || p.has('m') || p.has('note') || p.has('type') ? pre : null;
 }
