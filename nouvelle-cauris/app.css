@@ -128,7 +128,7 @@ h2 small{font-size:11.5px;color:var(--sub);font-weight:500;text-align:right;opac
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:25px;height:25px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
 .sw.on{background:var(--brand)}.sw.on::after{transform:translateX(20px)}
 .toast{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 96px);z-index:30;background:#1F1915;color:#FBF8F5;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;font-size:14px;transform:translateY(20px);opacity:0;pointer-events:none;transition:all .25s}
-.app.dark .toast{background:#201915}
+.app.dark .toast{background:#121212}
 .toast.on{transform:none;opacity:1;pointer-events:auto}
 .toast span{flex:1}.toast button{color:#E2774F;font-weight:700;height:32px}
 .notif{position:absolute;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 10px);z-index:31;background:var(--card);border-radius:20px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 12px 40px rgba(0,0,0,.25);transform:translateY(-130%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
