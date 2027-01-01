@@ -43,6 +43,7 @@ const ICON = {
   budget:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg>',
   chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>',
+  debt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   eyeoff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
@@ -140,6 +141,7 @@ function migrate() {
     if (i >= 0) S.acc.splice(i + 1, 0, d); else S.acc.push(d);
   });
   DEF().ep.forEach(d => { if (!S.ep.some(x => x.id === d.id)) S.ep.push(d); });
+  S.debts.forEach(d => { if (!d.kind) d.kind = /étudiant|etudiant|sgbci/i.test(d.name) ? 'fixe' : 'variable'; });
   const prec = S.ep.find(x => x.id === 'prec');
   if (prec && prec.note === 'Objectif : 6 mois de charges') prec.note = DEF().ep[0].note;
 }
@@ -190,7 +192,15 @@ const budgetSpent = mk => budgetCats().reduce((s, c) => s + spentCat(c, mk), 0);
 const epFlow = t => (t.t === 'trf' && isEp(t.to) && !isEp(t.acc)) ? t.amt : (t.t === 'rev' && isEp(t.acc)) ? t.amt : (t.t === 'trf' && isEp(t.acc) && !isEp(t.to)) ? -t.amt : 0;
 const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0), 0);
 const openLoans = () => S.tx.filter(t => t.t === 'lend' && !S.tx.some(x => x.t === 'back' && x.ref === t.id));
-const debtLeft = d => Math.max(0, (d.left || 0) - S.tx.reduce((s, t) => s + (t.t === 'dep' && t.debt === d.id ? t.amt : 0), 0));
+const debtPaid = d => S.tx.reduce((s, t) => s + (t.t === 'dep' && t.debt === d.id ? t.amt : 0), 0);
+const debtLeft = d => {
+  if (d.kind === 'fixe' && d.sched && d.sched.length) {
+    const {rows, last} = schedInfo(d);
+    if (last >= 0 && rows[last].after != null) return Math.max(0, rows[last].after);
+    if (last < 0 && !d.left && rows[0].after != null) return rows[0].after + (rows[0].principal || rows[0].amt || 0);
+  }
+  return Math.max(0, (d.left || 0) - debtPaid(d));
+};
 const debtsTotal = () => S.debts.reduce((s, d) => s + debtLeft(d), 0);
 const ecartsMk = mk => S.tx.reduce((s, t) => s + (t.t === 'adj' && inMk(t, mk) && t.amt < 0 ? -t.amt : 0), 0);
 const sortTx = list => list.slice().sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h) || S.tx.indexOf(b) - S.tx.indexOf(a));
@@ -247,6 +257,12 @@ function vAccueil() {
   const rems = S.rem.slice().sort((a, b) => a.day - b.day);
   const remPaid = id => S.tx.some(x => x.t === 'dep' && x.rem === id && inMk(x, mk));
   const mon = MS[dOf(t).getMonth()];
+  const soon = addDays(t, 7), dueSoon = [];
+  S.debts.forEach(d => {
+    if (d.kind === 'fixe' && d.sched && d.sched.length) { const {rows, next} = schedInfo(d); if (next >= 0 && rows[next].d <= soon) dueSoon.push({d:rows[next].d, name:d.name, amt:rows[next].amt, act:'schedPay', v:d.id + '|' + next}); }
+    else if (d.due && d.due <= soon && debtLeft(d) > 0) dueSoon.push({d:d.due, name:d.name, amt:debtLeft(d), act:'debtPay', v:d.id});
+  });
+  dueSoon.sort((a, b) => a.d.localeCompare(b.d));
   return `
   <div class="top">
     <button class="av" data-act="go" data-v="reglages" aria-label="Réglages">${initial()}</button>
@@ -285,6 +301,8 @@ function vAccueil() {
   <h2>Reste à payer <small>Rappels, jamais saisis seuls</small></h2>
   <div class="card list">${rems.length ? rems.map(x => `<div class="it"><div class="date"><small>${mon}</small><b>${x.day}</b></div><div class="t"><b>${esc(x.name)}</b><span>${remPaid(x.id) ? 'Payé et saisi' : esc(accOf(x.acc)?.name || '')}</span></div>${remPaid(x.id) ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="payRem" data-v="${x.id}">Saisir</button>`}</div>`).join('')
     : `<button class="it" data-act="go" data-v="rappels"><div class="t"><b>Aucun rappel</b><span>Ajoute tes paiements fixes : loyer, famille, prêt…</span></div><span class="chev">›</span></button>`}</div>
+  ${dueSoon.length ? `<h2>À rembourser <small>Tes promesses des 7 jours</small></h2>
+  <div class="card list">${dueSoon.map(x => `<div class="it"><div class="date" style="${x.d < t ? 'background:var(--orSoft);color:var(--or)' : ''}"><small>${MS[dOf(x.d).getMonth()]}</small><b>${dOf(x.d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${x.d < t ? 'Date promise passée' : x.d === t ? 'Aujourd\'hui' : fmtDay(x.d)}</span></div><span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="${x.act}" data-v="${x.v}">Rembourser</button></div>`).join('')}</div>` : ''}
   <h2>Aujourd'hui <small>${daySpent(t) ? '−' + m(daySpent(t)) : 'Rien de saisi'}</small></h2>
   <div class="card list">${txs.length ? txs.map(txRow).join('') : '<div class="empty">Aucune opération aujourd\'hui.</div>'}</div>
   <p class="note">Touche une opération pour la modifier ou la supprimer. <button class="link" data-act="go" data-v="journal" style="font-size:12.5px">Tout l'historique ›</button></p>`;
@@ -395,7 +413,7 @@ function vEpargne() {
   <div class="card list">${log.length ? log.map(t => { const f = epFlow(t); return `<button class="it" data-act="tx" data-v="${t.id}">${ci('Épargne')}<div class="t"><b>${esc(f >= 0 ? placeName(t.t === 'rev' ? t.acc : t.to).replace('Épargne · ', '') : 'Retrait de ' + placeName(t.acc).replace('Épargne · ', ''))}</b><span>${fmtShort(t.d)} · ${t.t === 'rev' ? esc(t.cat) : 'fait par toi'}</span></div><span class="amt ${f >= 0 ? 'pos' : ''}">${f >= 0 ? '+' : '−'}${m(Math.abs(f) || t.amt)}</span></button>`; }).join('') : '<div class="empty">Aucun virement pour l\'instant. Tu les fais toi-même, rien ne part tout seul.</div>'}</div>
   <h2>Dettes et prêts</h2>
   <div class="card list">
-    <button class="it" data-act="go" data-v="dettes">${ci('Éducation')}<div class="t"><b>Dettes à rembourser</b><span>${S.debts.length ? S.debts.map(d => esc(d.name)).join(', ') : 'Ajoute ton prêt étudiant'}</span></div><span class="amt">${S.debts.length ? m(S.debts.reduce((s, d) => s + debtLeft(d), 0)) : ''}</span><span class="chev">›</span></button>
+    <button class="it" data-act="tab" data-v="dettes">${ci('Éducation')}<div class="t"><b>Dettes à rembourser</b><span>${S.debts.length ? S.debts.map(d => esc(d.name)).join(', ') : 'Ajoute ton prêt étudiant'}</span></div><span class="amt">${S.debts.length ? m(S.debts.reduce((s, d) => s + debtLeft(d), 0)) : ''}</span><span class="chev">›</span></button>
     <button class="it" data-act="go" data-v="prete">${ci('Famille')}<div class="t"><b>Argent prêté</b><span>${loans.length ? loans.length + ' personne' + (loans.length > 1 ? 's te doivent' : ' te doit') + ' de l\'argent' : 'Personne ne te doit d\'argent'}</span></div><span class="amt">${lentT ? m(lentT) : ''}</span><span class="chev">›</span></button>
     <button class="it" data-act="go" data-v="envies">${ci('Loisirs')}<div class="t"><b>Liste d'envies</b><span>${S.envies.length} en réflexion${S.envSaved ? ' · ' + m(S.envSaved) + ' économisés' : ''}</span></div><span class="chev">›</span></button>
   </div>`;
@@ -521,25 +539,101 @@ function vPrete() {
   <p class="note">Le montant prêté sort du compte choisi. Quand on te rembourse, il revient sur le compte que tu indiques.</p>`;
 }
 
+function schedInfo(d) {
+  const rows = d.sched || [];
+  const paidIdx = new Set(S.tx.filter(t => t.t === 'dep' && t.debt === d.id && t.sched != null).map(t => t.sched));
+  const paid = rows.map((r, i) => r.d < S.since || paidIdx.has(i));
+  let last = -1; paid.forEach((p, i) => { if (p) last = i; });
+  return {rows, paid, last, next: paid.findIndex(p => !p), pre: rows.map(r => r.d < S.since)};
+}
+function debtIcon(d) { return ci(d.kind === 'fixe' ? 'Éducation' : 'Dettes'); }
+
 function vDettes() {
-  return `${backBtn()}
-  <h1>Dettes</h1><div class="sub">Suivi de tes remboursements</div>
-  ${S.debts.map(d => {
-    const left = debtLeft(d), paid = d.total ? Math.round((d.total - left) / d.total * 100) : 0;
-    const pays = sortTx(S.tx.filter(t => t.t === 'dep' && t.debt === d.id)).slice(0, 4);
-    return `<div class="card hero gap"><div class="row"><div class="grow"><div class="lbl">${esc(d.name)} · reste à rembourser</div><div class="big">${m(left)}<small>FCFA</small></div></div></div>
-    ${d.total ? `<div class="bar" style="margin-top:12px;height:10px"><i class="g" style="width:${Math.min(Math.max(paid, 0), 100)}%"></i></div><div class="sub" style="margin-top:8px">${paid} % remboursé sur ${m(d.total)}</div>` : ''}
-    ${pays.length ? `<div class="list" style="margin-top:10px">${pays.map(txRow).join('')}</div>` : ''}
-    <div class="inline"><button class="btn sm" data-act="debtPay" data-v="${d.id}">Noter une échéance${d.monthly ? ' · ' + m(d.monthly) : ''}</button><button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer' : 'Retirer'}</button></div></div>`;
-  }).join('') || '<div class="card gap"><div class="empty">Aucune dette suivie.</div></div>'}
+  const fixed = S.debts.filter(d => d.kind === 'fixe'), vari = S.debts.filter(d => d.kind !== 'fixe');
+  const tot = debtsTotal();
+  const fixedCard = d => {
+    const left = debtLeft(d), paidPct = d.total ? Math.round((d.total - left) / d.total * 100) : 0;
+    const {rows, paid, next, pre} = schedInfo(d);
+    const nx = next >= 0 ? rows[next] : null;
+    const show = ui.schedAll === d.id ? rows.map((r, i) => i) : rows.map((r, i) => i).filter(i => i >= Math.max(0, next - 1) && i < Math.max(0, next - 1) + 5);
+    return `<div class="card hero gap">
+      <div class="row"><div class="grow"><div class="lbl">${esc(d.name)} · reste à rembourser</div><div class="big">${m(left)}<small>FCFA</small></div></div></div>
+      ${d.total ? `<div class="bar" style="margin-top:12px;height:10px"><i class="g" style="width:${Math.min(Math.max(paidPct, 0), 100)}%"></i></div><div class="sub" style="margin-top:8px">${paidPct} % remboursé sur ${m(d.total)}${rows.length ? ' · ' + paid.filter(Boolean).length + ' échéances sur ' + rows.length : ''}</div>` : ''}
+      ${rows.length ? `
+        ${nx ? `<div class="row" style="margin-top:14px"><div class="date"><small>${MS[dOf(nx.d).getMonth()]}</small><b>${dOf(nx.d).getDate()}</b></div><div class="grow"><b>Prochaine échéance</b><div class="sub">${nx.principal ? 'Capital ' + m(nx.principal) + (nx.interest ? ' · intérêts ' + m(nx.interest) : '') : fmtDay(nx.d)}</div></div><span class="amt">${m(nx.amt)}</span></div>
+        <div class="inline"><button class="btn sm" data-act="schedPay" data-v="${d.id}|${next}">Noter ce paiement</button></div>` : `<div class="pill" style="margin-top:12px">Toutes les échéances sont payées</div>`}
+        <div class="list" style="margin-top:12px">${show.map(i => { const r = rows[i]; return `<div class="it"><div class="date"><small>${MS[dOf(r.d).getMonth()]}</small><b>${dOf(r.d).getDate()}</b></div><div class="t"><b>${m(r.amt)}</b><span>${dOf(r.d).getFullYear()}${r.after != null ? ' · reste ' + m(r.after) : ''}</span></div>${paid[i] ? `<span class="pill${pre[i] ? ' n' : ''}">${pre[i] ? 'Avant Cauris' : 'Payé'}</span>` : i === next ? '<span class="pill o">À venir</span>' : ''}</div>`; }).join('')}</div>
+        <div class="inline"><button class="btn sm sec" data-act="schedAll" data-v="${d.id}">${ui.schedAll === d.id ? 'Réduire' : 'Tout le tableau'}</button><button class="btn sm sec" data-act="schedImport" data-v="${d.id}">Remplacer le tableau</button></div>`
+      : `<p class="note">Ajoute le tableau d'amortissement pour suivre chaque échéance.</p><div class="inline"><button class="btn sm" data-act="schedImport" data-v="${d.id}">Ajouter le tableau d'amortissement</button><button class="btn sm sec" data-act="debtPay" data-v="${d.id}">Noter un paiement</button></div>`}
+      <div class="inline"><button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer le retrait' : 'Retirer du suivi'}</button></div>
+    </div>`;
+  };
+  const varRow = d => {
+    const left = debtLeft(d), pays = sortTx(S.tx.filter(t => t.t === 'dep' && t.debt === d.id)).slice(0, 3);
+    return `<div class="card gap"><div class="row">${debtIcon(d)}<div class="grow"><b>${esc(d.name)}</b><div class="sub">${m(left)} restants sur ${m(d.total)}${d.monthly ? ' · ' + m(d.monthly) + ' par mois' : ''}</div></div>${d.due && left > 0 ? `<span class="pill ${d.due < today() ? 'o' : d.due <= addDays(today(), 7) ? 'o' : 'n'}">${d.due < today() ? 'Promis le ' : 'Le '}${fmtShort(d.due)}</span>` : ''}</div>
+      ${d.total ? `<div class="bar" style="margin-top:10px;height:6px"><i class="g" style="width:${Math.min(Math.max(Math.round((d.total - left) / d.total * 100), 0), 100)}%"></i></div>` : ''}
+      ${pays.length ? `<div class="list" style="margin-top:8px">${pays.map(txRow).join('')}</div>` : ''}
+      <div class="inline">${left > 0 ? `<button class="btn sm" data-act="debtPay" data-v="${d.id}">Noter un remboursement</button>` : '<span class="pill">Remboursé</span>'}<button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer' : 'Retirer'}</button></div></div>`;
+  };
+  return `
+  <h1>Dettes</h1><div class="sub">Ce que tu dois, et ce qu'il reste à rembourser</div>
+  <div class="card hero gap"><div class="lbl">Reste à rembourser</div><div class="big">${m(tot)}<small>FCFA</small></div><div class="sub" style="margin-top:6px">${fixed.length} dette${fixed.length > 1 ? 's' : ''} fixe${fixed.length > 1 ? 's' : ''} · ${vari.filter(d => debtLeft(d) > 0).length} prêt${vari.length > 1 ? 's' : ''} variable${vari.length > 1 ? 's' : ''} en cours</div></div>
+  <h2>Dette fixe <small>Tableau d'amortissement</small></h2>
+  ${fixed.map(fixedCard).join('') || '<div class="card"><div class="empty">Ajoute ton prêt étudiant plus bas, puis son tableau d\'amortissement.</div></div>'}
+  <h2>Dettes variables <small>Petits prêts</small></h2>
+  ${vari.map(varRow).join('') || '<div class="card"><div class="empty">Aucun petit prêt en cours.</div></div>'}
   <h2>Ajouter une dette</h2>
-  <div class="field"><input id="dName" placeholder="Nom (ex. Prêt étudiant)" maxlength="30"></div>
+  <div class="seg">${[['variable', 'Variable'], ['fixe', 'Fixe']].map(([k, l]) => `<button class="${(ui.dKind || 'variable') === k ? 'on' : ''}" data-act="dKind" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="field gap"><input id="dName" placeholder="${ui.dKind === 'fixe' ? 'Nom (ex. Prêt étudiant)' : 'Qui t\'a prêté (ex. Djamo, un ami)'}" maxlength="30"></div>
   <div class="field gap"><span class="sub">Emprunté</span><input id="dTotal" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
-  <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">Reste aujourd'hui</span><input id="dLeft" inputmode="numeric" placeholder="${ui.dKind === 'fixe' ? 'ou depuis le tableau' : 'si déjà en cours'}" style="text-align:right"><span class="sub">FCFA</span></div>
   <div class="field gap"><span class="sub">Échéance</span><input id="dMonthly" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">par mois</span></div>
-  <div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu, prêt en cours</option>${S.acc.map(a => `<option value="${a.id}">Arrive aujourd'hui sur ${esc(a.name)}</option>`).join('')}</select></div>
+  ${ui.dKind === 'fixe' ? '' : `<div class="field gap"><span class="sub">L'argent</span><select id="dArrive"><option value="">Déjà reçu, prêt en cours</option>${S.acc.map(a => `<option value="${a.id}">Arrive aujourd'hui sur ${esc(a.name)}</option>`).join('')}</select></div>
+  <div class="field gap"><span class="sub">Rembourser le</span><input id="dDue" type="date" min="${today()}"></div>`}
   <button class="btn gap" data-act="debtAdd">Ajouter</button>
-  <p class="note">Un nouveau prêt ajoute l'argent au compte choisi, sans compter comme un revenu. Une échéance se saisit comme une dépense de la catégorie Dettes : elle baisse ton compte et le reste à rembourser. Les dettes sont déduites de ton patrimoine net.</p>`;
+  <p class="note">Un nouveau prêt ajoute l'argent au compte choisi, sans compter comme un revenu. Un remboursement se saisit comme une dépense de la catégorie Dettes : il baisse ton compte et le reste à rembourser. Les dettes sont déduites de ton patrimoine net.</p>`;
+}
+
+function parseSched(txt) {
+  const rows = [];
+  String(txt || '').split(/\r?\n/).forEach(line => {
+    const cells = line.split(/\t|;|\|/).map(c => c.trim()).filter(Boolean);
+    let di = -1, d = null;
+    cells.forEach((c, i) => {
+      if (di >= 0) return;
+      let mm = c.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+      if (mm) { const y = mm[3].length === 2 ? '20' + mm[3] : mm[3]; d = y + '-' + pad(+mm[2]) + '-' + pad(+mm[1]); di = i; return; }
+      mm = c.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (mm) { d = mm[1] + '-' + pad(+mm[2]) + '-' + pad(+mm[3]); di = i; }
+    });
+    if (di < 0) return;
+    const nums = cells.slice(di + 1).map(c => c.replace(/[\s\u00a0\u202f]/g, '').replace(/FCFA|F$/i, '')).filter(c => /^-?\d+([.,]\d+)?$/.test(c)).map(c => Math.round(parseFloat(c.replace(',', '.'))));
+    if (!nums.length) return;
+    const r = {d, amt: nums[0]};
+    if (nums.length >= 4) Object.assign(r, {principal: nums[1], interest: nums[2], after: nums[3]});
+    else if (nums.length === 3) Object.assign(r, {principal: nums[1], interest: nums[2]});
+    else if (nums.length === 2) r.after = nums[1];
+    rows.push(r);
+  });
+  return rows.sort((a, b) => a.d.localeCompare(b.d));
+}
+
+function schedModal(id) {
+  const d = S.debts.find(x => x.id === id); if (!d) return;
+  ui.modal = id; ui.schedDraft = null;
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Tableau d'amortissement</b><span style="width:52px"></span></div>
+    <div class="sub">Copie les lignes du tableau depuis Excel ou le PDF de la banque et colle-les ici, une échéance par ligne, dans cet ordre : date, échéance, capital, intérêts, capital restant. Seules la date et l'échéance sont obligatoires.</div>
+    <textarea id="schedTxt" class="ta" rows="8" placeholder="05/01/2027&#9;94 179&#9;…"></textarea>
+    <div class="inline"><button class="btn sm sec" data-act="schedFile">Choisir un fichier CSV</button></div>
+    <div class="prev" id="schedPrev" style="margin-top:10px"></div>
+    <button class="btn gap" data-act="schedSave" data-v="${id}">Enregistrer le tableau</button>
+    <p class="note">Les échéances datées d'avant le ${fmtShort(S.since)} comptent comme déjà payées, sans toucher à tes comptes.</p>`);
+}
+function schedPreview() {
+  const rows = parseSched($('schedTxt')?.value);
+  ui.schedDraft = rows;
+  const el = $('schedPrev'); if (!el) return;
+  el.innerHTML = rows.length ? `<b>${rows.length} échéance${rows.length > 1 ? 's' : ''}</b> du ${fmtShort(rows[0].d)} ${rows[0].d.slice(0, 4)} au ${fmtShort(rows[rows.length - 1].d)} ${rows[rows.length - 1].d.slice(0, 4)}` : 'Aucune ligne reconnue pour l\'instant';
 }
 
 /* ---------- saisie ---------- */
@@ -648,7 +742,7 @@ function saveSaisie() {
   if (!ok) return;
   const base = {id:s.editId || uid(), amt:a, d:s.d || today(), h:s.h || now(), label:(s.label || '').trim()};
   let t;
-  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, rem:s.rem || undefined, debt:s.debt || undefined});
+  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
   else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee});
   snap();
@@ -680,7 +774,7 @@ function txModal(id) {
 
 function txEdit(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
-  const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt};
+  const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt, sched:t.sched};
   if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null});
   if (t.t === 'rev') Object.assign(pre, isEp(t.acc) ? {acc:'ep', env:t.acc.slice(3), revCat:t.cat} : {acc:t.acc, revCat:t.cat});
   if (t.t === 'trf') Object.assign(pre, {fee:t.fee ? String(t.fee) : ''}, isEp(t.acc) ? {acc:'ep', fromEnv:t.acc.slice(3)} : {acc:t.acc}, isEp(t.to) ? {to:'ep', env:t.to.slice(3)} : {to:t.to});
@@ -838,7 +932,7 @@ function render() {
   sc.scrollTop = keep; ui._last = v;
   const nav = S.setup;
   $('nav').classList.toggle('hide', !nav); sc.classList.toggle('nonav', !nav);
-  const tabs = [['accueil', 'Accueil', ICON.home], ['budget', 'Budget', ICON.budget], null, ['analyses', 'Analyses', ICON.chart], ['epargne', 'Épargne', ICON.save]];
+  const tabs = [['accueil', 'Accueil', ICON.home], ['budget', 'Budget', ICON.budget], ['analyses', 'Analyses', ICON.chart], null, ['epargne', 'Épargne', ICON.save], ['dettes', 'Dettes', ICON.debt]];
   $('nav').innerHTML = tabs.map(t => t ? `<button class="${!ui.sub && ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}" aria-label="${t[1]}">${t[2]}${t[1]}</button>` : `<button class="plus" data-act="openSaisie" aria-label="Nouvelle opération">${ICON.plus}</button>`).join('');
   if (saisie) renderSaisie();
 }
@@ -919,15 +1013,43 @@ document.addEventListener('click', async e => {
     }
     case 'remDel': if (ui.remDel !== v) { ui.remDel = v; render(); break; } snap(); S.rem = S.rem.filter(r => r.id !== v); ui.remDel = null; save(); render(); toast('Rappel retiré'); break;
     case 'debtAdd': {
-      const n = $('dName').value.trim(), total = num($('dTotal').value), arrive = $('dArrive').value;
+      const n = $('dName').value.trim(), total = num($('dTotal').value), arrive = ui.dKind === 'fixe' ? '' : ($('dArrive')?.value || '');
       const left = num($('dLeft').value) || (arrive ? total : 0);
+      if (ui.dKind === 'fixe' && n && !left) {
+        snap(); const d = {id:uid(), kind:'fixe', name:n.slice(0, 30), total, left:0, monthly:num($('dMonthly').value)}; S.debts.push(d);
+        save(); render(); toast('Dette ajoutée, ajoute son tableau d\'amortissement'); break;
+      }
       if (!n || !left) { toast(arrive ? 'Indique le nom et le montant emprunté' : 'Indique le nom et le reste à rembourser', false); break; }
-      snap(); const d = {id:uid(), name:n.slice(0, 30), total:total || left, left, monthly:num($('dMonthly').value)}; S.debts.push(d);
+      const due = ui.dKind === 'fixe' ? '' : (/^\d{4}-\d{2}-\d{2}$/.test($('dDue')?.value || '') ? $('dDue').value : '');
+      snap(); const d = {id:uid(), kind: ui.dKind === 'fixe' ? 'fixe' : 'variable', name:n.slice(0, 30), total:total || left, left, monthly:num($('dMonthly').value), due: due || undefined}; S.debts.push(d);
       if (arrive && accOf(arrive)) S.tx.push({id:uid(), t:'borrow', amt:total || left, acc:arrive, debt:d.id, d:today(), h:now(), label:''});
       save(); render(); toast(arrive ? `Prêt ajouté, ${nb(total || left)} sur ${accOf(arrive).name}` : 'Dette ajoutée'); break;
     }
     case 'debtDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.debts = S.debts.filter(d => d.id !== v); ui.debtDel = null; save(); render(); toast('Dette retirée du suivi'); break;
-    case 'debtPay': { const d = S.debts.find(x => x.id === v); if (!d) break; openSaisie({mode:'dep', amt:d.monthly ? String(Math.min(d.monthly, debtLeft(d))) : '', acc:'sg', cat:'Dettes', label:d.name, need:'besoin', debt:d.id}); break; }
+    case 'dKind': ui.dKind = v; render(); break;
+    case 'schedAll': ui.schedAll = ui.schedAll === v ? null : v; render(); break;
+    case 'schedImport': schedModal(v); break;
+    case 'schedFile': $('schedFileIn').value = ''; $('schedFileIn').click(); break;
+    case 'schedSave': {
+      schedPreview(); const rows = ui.schedDraft || [];
+      if (!rows.length) { toast('Aucune échéance reconnue', false); break; }
+      const d = S.debts.find(x => x.id === v); if (!d) break;
+      snap(); d.sched = rows; if (!d.monthly) d.monthly = rows[rows.length > 1 ? 1 : 0].amt;
+      if (!d.total) d.total = rows[0].after != null ? rows[0].after + (rows[0].principal || 0) : rows.reduce((s, r) => s + (r.principal || 0), 0) || d.left;
+      save(); closeSheet(); render(); toast(`Tableau enregistré : ${rows.length} échéances`); break;
+    }
+    case 'schedPay': {
+      const [id, i] = v.split('|'), d = S.debts.find(x => x.id === id); if (!d || !d.sched) break;
+      const r = d.sched[+i];
+      openSaisie({mode:'dep', amt:String(r.amt), acc:'sg', cat:'Dettes', label:d.name, need:'besoin', debt:d.id, sched:+i, d:r.d <= today() && r.d >= S.since ? r.d : today()});
+      break;
+    }
+    case 'debtPay': {
+      const d = S.debts.find(x => x.id === v); if (!d) break;
+      const arrived = S.tx.find(t => t.t === 'borrow' && t.debt === d.id)?.acc;
+      openSaisie({mode:'dep', amt:String(d.monthly ? Math.min(d.monthly, debtLeft(d)) : debtLeft(d)), acc:d.kind === 'fixe' ? 'sg' : (arrived || 'sg'), cat:'Dettes', label:d.name, need:'besoin', debt:d.id});
+      break;
+    }
     case 'revNext': S.revDraft.step = 2; save(); render(); $('view').scrollTop = 0; break;
     case 'gapFound': { const gap = (S.revDraft.real[v] ?? B[v]) - B[v]; if (gap < 0) openSaisie({mode:'dep', amt:String(-gap), acc:v, cat:'Autre'}); else openSaisie({mode:'rev', amt:String(gap), acc:v, revCat:'Autre'}); break; }
     case 'gapLost': {
@@ -989,6 +1111,7 @@ document.addEventListener('click', async e => {
 $('veil').addEventListener('click', closeSheet);
 $('toastU').addEventListener('click', undo);
 $('restoreFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreFrom(f); });
+$('schedFileIn').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { if ($('schedTxt')) { $('schedTxt').value = String(r.result); schedPreview(); } }; r.readAsText(f); });
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'sCat') { saisie.cat = el.value; renderSaisie(); }
@@ -1001,6 +1124,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
+  if (el.id === 'schedTxt') schedPreview();
   if (el.id === 'sAmt') { saisie.amt = String(num(el.value) || '').slice(0, 9); renderSaisie(); const f = $('sAmt'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
   if (el.id === 'sFee') { saisie.fee = String(num(el.value) || ''); renderSaisie(); const f = $('sFee'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
   if (el.dataset.real && S.revDraft && S.revDraft.real) { S.revDraft.real[el.dataset.real] = snum(el.value); save(); }
