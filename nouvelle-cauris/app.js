@@ -487,6 +487,12 @@ function goalsBar(mk0) {
     </div>
   </section>`;
 }
+// mois de charges couverts par le fonds d'urgence : solde ÷ charges par mois de son objectif (sinon le plan du mois)
+function fundMonths() {
+  const x = S.ep.find(e => e.id === 'prec'); if (!x) return null;
+  const g = goalInfo(x), chg = g.gm === 'mois' ? g.chg : chargesM(), bal = g.gm === 'mois' ? g.main : (g.bal || 0);
+  if (!chg) return null; return (Math.floor(Math.max(bal, 0) / chg * 10) / 10).toLocaleString('fr-FR', {maximumFractionDigits:1});
+}
 function goalFigs() {
   // Épargne : les trois objectifs de long terme, une ligne chacun, sur fond noir
   const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)}));
@@ -511,7 +517,7 @@ function goalFigs() {
     return `<span class="gob"><i style="width:${p}%"></i>${o.g.whole && o.g.total > 12 ? Array.from({length:Math.floor((o.g.total - 1) / 12)}, (_, k) => `<u style="left:${(k + 1) * 12 / o.g.total * 100}%"></u>`).join('') : ''}</span>`;
   };
   // mois de charges couverts par la réserve (solde ÷ charges mensuelles de l'objectif)
-  const covOf = o => { const mult = o.x.mult || 6, c = o.g.target ? Math.min(o.g.main, o.g.target) * mult / o.g.target : 0; return (Math.floor(c * 10) / 10).toLocaleString('fr-FR', {maximumFractionDigits:1}); };
+  const covOf = o => { const c = o.g.chg ? Math.max(o.g.main, 0) / o.g.chg : 0; return (Math.floor(c * 10) / 10).toLocaleString('fr-FR', {maximumFractionDigits:1}); };
   const ring = (o, p) => { const C = 2 * Math.PI * 26; return `<svg class="gorg" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><circle class="on" cx="32" cy="32" r="26" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p / 100)}" style="--c:${C}"/></svg>`; };
   return `<section class="gobj"><div class="gohd"><h2>Objectif épargne</h2>${tot ? `<span><b>${m(got)}</b> sur ${m(tot)} · ${pAll} %</span>` : ''}</div>${gs.map(row).join('')}</section>`;
 }
@@ -585,7 +591,7 @@ function vAccueil() {
   const C = 2 * Math.PI * 40;
   const princ = PRINCIPES[day % PRINCIPES.length];
   const prec = E.prec ?? 0;
-  const marge = chargesM() ? (prec / chargesM()).toFixed(1).replace('.', ',') : null;
+  const marge = fundMonths(); // même calcul que l'anneau du fonds d'urgence dans Épargne
   const txs = sortTx(S.tx.filter(x => x.d === t));
   const isSun = dOf(t).getDay() === 0, wk = mondayOf(t), revDone = !!S.reviews[wk];
   const needBackup = !SY.on ? 'off' : SY.err && (!SY.lastOk || Date.now() - SY.lastOk > 2 * 864e5) ? 'err' : '';
