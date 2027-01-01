@@ -491,8 +491,8 @@ function goalFigs() {
   // objectif de chacun des comptes d'épargne : %, barre fine, atteint sur cible
   const gs = S.ep.filter(x => goalMode(x)).map(x => ({x, g:goalInfo(x)}));
   if (!gs.length) return '';
-  return `<div class="gfig">${gs.map(o => `<button data-act="${o.g.target ? 'editEnv' : 'envEditGo'}" data-v="${o.x.id}"><span class="gfl">${esc(o.x.name)}${goalTitle(o.x) ? ' · ' + goalTitle(o.x) : ''}</span>
-    ${o.g.target ? `<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span> %</b><div class="bar" style="height:3px"><i style="width:${Math.min(Math.max(o.g.p, 0), 100)}%"></i></div><span class="gfc">${m(Math.min(o.g.main, o.g.target))} sur ${m(o.g.target)}${o.g.whole ? ' · ' + o.g.mDone + ' / ' + o.g.total + ' mois' : o.g.end ? ' · fin ' + ymLabel(o.g.end) : ''}</span>`
+  return `<div class="gfig gfl3"><div class="gfh">Chaque objectif</div>${gs.map(o => `<button data-act="${o.g.target ? 'editEnv' : 'envEditGo'}" data-v="${o.x.id}"><span class="gfl">${esc(o.x.name)}${goalTitle(o.x) ? ' · ' + goalTitle(o.x) : ''}</span>
+    ${o.g.target ? `<b><span data-count="${Math.min(o.g.p, 999)}">${Math.min(o.g.p, 999)}</span> %</b><div class="gtr gmini"><i class="d1" style="width:${Math.min(Math.max(o.g.p, 0), 100)}%"></i>${o.g.p < 100 ? `<i class="pl" style="flex:1"></i>` : ''}</div><span class="gfc">${m(Math.min(o.g.main, o.g.target))} sur ${m(o.g.target)}${o.g.whole ? ' · ' + o.g.mDone + ' / ' + o.g.total + ' mois' : o.g.end ? ' · fin ' + ymLabel(o.g.end) : ''}</span>`
       : `<b>–</b><span class="gfc">${o.g.gm === 'vers' ? 'Fixe le versement mensuel' : o.g.gm === 'rembt' ? 'Fixe le montant et le versement par mois' : 'Saisis tes charges du mois'} ›</span>`}</button>`).join('')}</div>`;
 }
 function countUp() {
@@ -755,7 +755,7 @@ function vEpargne() {
   ${(() => {
     const goals = S.ep.filter(x => goalMode(x)), plain = S.ep.filter(x => !goalMode(x) && !x.locked), lockedP = S.ep.filter(x => !goalMode(x) && x.locked);
     const row = x => `<button class="it" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${DEF_NOTES.includes(x.note) ? '' : esc(x.note)}</span></div><span class="amt">${m(E[x.id])}</span></button>`;
-    return `${goals.length ? `<h2>Objectif épargne</h2>${goalFigs()}` : ''}
+    return `${goals.length ? `${goalsBar()}${goalFigs()}` : ''}
     ${plain.length ? `<h2>Comptes d'épargne <small>${m(plain.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${plain.map(row).join('')}</div>` : ''}
     <button class="btn gap" data-act="openSaisie" data-v="trf-ep">Virement vers l'épargne</button>
     ${lockedP.length ? `<h2>Épargne bloquée <small>${m(lockedP.reduce((t, x) => t + E[x.id], 0))}</small></h2><div class="card list">${lockedP.map(row).join('')}</div>
