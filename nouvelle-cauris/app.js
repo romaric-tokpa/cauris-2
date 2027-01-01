@@ -175,9 +175,125 @@ function load() {
     migrate();
   } else S = d;
 }
-function save() {
+function save(fromSync) {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast("Impossible d'enregistrer sur le téléphone : stockage plein ?", false); }
+  if (!fromSync && SY.on) { SY.dirty = true; SY.n = (SY.n || 0) + 1; sySave(); clearTimeout(syTimer); syTimer = setTimeout(syPush, 2500); }
+}
+
+/* ---------- sauvegarde en ligne : chiffrée sur le téléphone, envoyée à /api/sync (Turso) ---------- */
+const SKEY = 'cauris-sync';
+let SY = {}; try { SY = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) {}
+let syKey = null, syTimer = null, syBusy = false, syLastPull = 0;
+const sySave = () => { try { localStorage.setItem(SKEY, JSON.stringify(SY)); } catch (e) {} };
+const TE = new TextEncoder(), TD = new TextDecoder();
+const sb64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const sunb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function syAuth(code) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', TE.encode('cauris-auth|' + code))); return [...h].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function syKeyGet() {
+  if (syKey) return syKey;
+  const base = await crypto.subtle.importKey('raw', TE.encode(SY.code), 'PBKDF2', false, ['deriveKey']);
+  return syKey = await crypto.subtle.deriveKey({name:'PBKDF2', salt:TE.encode('cauris-sync-2027'), iterations:150000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
+}
+async function syEnc() {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await syKeyGet(), TE.encode(JSON.stringify({S, at:Date.now()})));
+  return {iv:sb64(iv), data:sb64(new Uint8Array(c))};
+}
+async function syDec(r) { return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:sunb64(r.iv)}, await syKeyGet(), sunb64(r.data)))); }
+async function syFetch(method, body, q = '') {
+  const res = await fetch('./api/sync' + q, {method, cache:'no-store', headers:{'content-type':'application/json', 'x-cauris-auth':SY.auth || ''}, body:body ? JSON.stringify(body) : undefined});
+  let j = null; try { j = await res.json(); } catch (e) {}
+  return {status:res.status, j};
+}
+const syErr = r => r.status === 401 ? 'Code incorrect' : r.status === 429 ? 'Trop d\'essais : réessaie dans 15 minutes' : r.status === 503 ? 'La base en ligne n\'est pas encore branchée dans Vercel' : r.status === 404 ? 'Sauvegarde en ligne introuvable : redéploie Cauris' : 'Le serveur ne répond pas bien (' + r.status + ')';
+function syMerge(loc, rem) {
+  const out = Object.assign({}, loc);
+  ['tx', 'debts', 'envies', 'rem'].forEach(k => { const ids = new Set((loc[k] || []).map(x => x.id)); out[k] = (loc[k] || []).concat((rem[k] || []).filter(x => x && x.id && !ids.has(x.id))); });
+  out.reviews = Object.assign({}, rem.reviews || {}, loc.reviews || {});
+  return out;
+}
+function syApply(rs) {
+  const lock = S.lock;
+  S = Object.assign(DEF(), rs);
+  S.lock = Object.assign(DEF().lock, rs.lock || {}, {face:lock.face && !!lock.cred, cred:lock.cred});
+  migrate(); save(true);
+}
+function syUi() { if (!saisie && !ui.modal && (ui.sub === 'reglages' || ui.tab === 'accueil' || !S.setup)) render(); }
+async function syPush() {
+  if (!SY.on || !S.setup || syBusy) return;
+  if (!navigator.onLine) { SY.err = null; sySave(); return; }
+  syBusy = true;
+  const sent = SY.n || 0;
+  try {
+    let r = await syFetch('PUT', Object.assign({baseRev:SY.rev || 0}, await syEnc()));
+    if (r.status === 409 && r.j && r.j.data) {
+      const remote = await syDec(r.j);
+      S = syMerge(S, remote.S || {}); save(true);
+      r = await syFetch('PUT', Object.assign({baseRev:r.j.rev}, await syEnc()));
+      if (!saisie && !ui.modal) render();
+    }
+    if (r.status === 200) { SY.rev = r.j.rev; SY.lastOk = Date.now(); SY.err = null; if ((SY.n || 0) === sent) SY.dirty = false; }
+    else SY.err = syErr(r);
+  } catch (e) { SY.err = navigator.onLine ? 'Sauvegarde en ligne impossible pour l\'instant' : null; }
+  syBusy = false; sySave(); syUi();
+  if (SY.dirty && !SY.err && (SY.n || 0) !== sent) { clearTimeout(syTimer); syTimer = setTimeout(syPush, 1500); }
+}
+async function syPull(force) {
+  if (!SY.on || syBusy || !navigator.onLine) return;
+  if (!force && Date.now() - syLastPull < 20e3) return;
+  syLastPull = Date.now();
+  if (SY.dirty) return syPush();
+  syBusy = true;
+  try {
+    const r = await syFetch('GET', null, '?rev=' + (SY.rev || 0));
+    if (r.status === 200) {
+      if (r.j.rev > (SY.rev || 0) && r.j.data && !SY.dirty) { const remote = await syDec(r.j); if (!SY.dirty) { syApply(remote.S); SY.rev = r.j.rev; if (!saisie && !ui.modal) render(); } }
+      SY.lastOk = Date.now(); SY.err = null;
+    } else SY.err = syErr(r);
+  } catch (e) { SY.err = 'Sauvegarde en ligne impossible pour l\'instant'; }
+  syBusy = false; sySave(); syUi();
+}
+async function syLink(code) {
+  const old = SY;
+  SY = {code, auth:await syAuth(code), rev:0}; syKey = null;
+  let r;
+  try { r = await syFetch('GET', null, ''); } catch (e) { SY = old; syKey = null; return {err:'Pas de réseau : réessaie connecté'}; }
+  if (r.status !== 200) { SY = old; syKey = null; return {err:syErr(r)}; }
+  if (!r.j.rev || !r.j.data) { SY.on = true; SY.dirty = true; sySave(); if (S.setup) await syPush(); return {ok:'empty'}; }
+  let remote;
+  try { remote = await syDec(r.j); } catch (e) { SY = old; syKey = null; return {err:'Ce code ne peut pas ouvrir la sauvegarde en ligne'}; }
+  if (!S.setup) { syApply(remote.S); SY.on = true; SY.rev = r.j.rev; SY.lastOk = Date.now(); sySave(); return {ok:'restored'}; }
+  ui.syChoice = {rev:r.j.rev, S:remote.S, at:r.j.updated_at};
+  sySave();
+  return {ok:'choice'};
+}
+function syStatus() {
+  if (!SY.on) return 'Pas encore connectée : tes données ne sont que sur ce téléphone';
+  if (SY.err) return SY.err;
+  if (!navigator.onLine && SY.dirty) return 'Hors ligne : tes derniers changements partiront dès le retour du réseau';
+  if (SY.dirty) return 'Envoi en cours…';
+  if (SY.lastOk) { const mn = Math.round((Date.now() - SY.lastOk) / 6e4); return 'À jour · ' + (mn < 1 ? "à l'instant" : mn < 60 ? 'il y a ' + mn + ' min' : mn < 1440 ? 'il y a ' + Math.round(mn / 60) + ' h' : 'il y a ' + Math.round(mn / 1440) + ' j'); }
+  return 'Connectée';
+}
+function syModal() {
+  ui.modal = 'sync';
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Sauvegarde en ligne</b><span style="width:52px"></span></div>
+    <div class="sub">Entre le code que tu as mis dans Vercel (CAURIS_CODE). Il chiffre tes données sur le téléphone avant l'envoi : sans lui, personne ne peut les lire, pas même la base.</div>
+    <div class="field gap"><input id="syCode" type="password" autocomplete="current-password" placeholder="Ton code (8 caractères ou plus)" maxlength="100"></div>
+    <button class="btn gap" data-act="syLink">Connecter</button>
+    <p class="note" id="syMsg"></p>`);
+  setTimeout(() => $('syCode')?.focus(), 80);
+}
+function syChoiceModal() {
+  const c = ui.syChoice; if (!c) return;
+  ui.modal = 'sync';
+  const when = c.at ? fmtShort(c.at.slice(0, 10)) + ' ' + c.at.slice(0, 4) : '?';
+  openModal(`<div class="sh"><span style="width:52px"></span><b>Deux versions</b><span style="width:52px"></span></div>
+    <div class="sub">Une sauvegarde existe déjà en ligne. Laquelle garder ?</div>
+    <button class="btn gap" data-act="syUse" data-v="remote">Celle en ligne · ${when} · ${(c.S.tx || []).length} opérations</button>
+    <button class="btn sec gap" data-act="syUse" data-v="local">Celle de ce téléphone · ${S.tx.length} opérations</button>
+    <p class="note">L'autre n'est pas effacée : la base garde les versions précédentes.</p>`);
 }
 
 const accOf = id => S.acc.find(a => a.id === id);
@@ -258,6 +374,7 @@ function vSetup() {
   <p class="note">Sert à calculer ta marge de sécurité en mois. Tu pourras tout changer plus tard dans Réglages.</p>
   </div>
   <button class="btn gap" data-act="setupDone" style="margin-top:22px">Commencer</button>
+  <button class="btn sec gap" data-act="syOpen">Récupérer mes données en ligne</button>
   <p class="note" style="text-align:center">Tes données restent sur ce téléphone. Rien n'est envoyé ailleurs.</p>`;
 }
 
@@ -273,7 +390,7 @@ function vAccueil() {
   const marge = S.charges ? (prec / S.charges).toFixed(1).replace('.', ',') : null;
   const txs = sortTx(S.tx.filter(x => x.d === t));
   const isSun = dOf(t).getDay() === 0, wk = mondayOf(t), revDone = !!S.reviews[wk];
-  const needBackup = S.tx.length > 0 && (!S.lastBackup || (Date.now() - S.lastBackup) > 7 * 864e5);
+  const needBackup = !SY.on ? 'off' : SY.err && (!SY.lastOk || Date.now() - SY.lastOk > 2 * 864e5) ? 'err' : '';
   const remDate = day => { const st = dOf(cyc.rawStart); let y = st.getFullYear(), m0 = st.getMonth(); if (Math.min(day, new Date(y, m0 + 1, 0).getDate()) < payDayIn(y, m0)) { m0++; if (m0 > 11) { m0 = 0; y++; } } return iso(new Date(y, m0, Math.min(day, new Date(y, m0 + 1, 0).getDate()))); };
   const rems = S.rem.map(x => Object.assign({}, x, {_d: remDate(x.day)})).sort((a, b) => a._d.localeCompare(b._d));
   const remPaid = id => S.tx.some(x => x.t === 'dep' && x.rem === id && inMk(x, mk));
@@ -308,7 +425,7 @@ function vAccueil() {
   <div class="card prin gap"><b>Principe du jour</b>${princ}</div>
   ${!isSun ? '' : revDone ? `<div class="card banner"><span class="ico" style="background:var(--greenSoft);color:var(--green)">${ICON.cal}</span><div class="grow"><b>Revue du dimanche faite</b><div class="sub">Tes soldes sont à jour</div></div></div>`
   : `<button class="card banner" data-act="go" data-v="revue"><span class="ico">${ICON.cal}</span><div class="grow"><b>Revue du dimanche</b><div class="sub">Ta semaine, puis tes soldes · 2 minutes</div></div><span class="chev">›</span></button>`}
-  ${needBackup ? `<button class="card banner" data-act="backup"><span class="ico" style="background:var(--card2);color:var(--ink)">${ICON.cloud}</span><div class="grow"><b>Sauvegarde tes données</b><div class="sub">${S.lastBackup ? 'Dernière il y a ' + Math.floor((Date.now() - S.lastBackup) / 864e5) + ' jours' : 'Aucune sauvegarde pour l\'instant'} · vers Drive ou Fichiers</div></div><span class="chev">›</span></button>` : ''}
+  ${needBackup ? `<button class="card banner" data-act="syOpen"><span class="ico" style="background:var(--card2);color:var(--ink)">${ICON.cloud}</span><div class="grow"><b>${needBackup === 'off' ? 'Protège tes données' : 'Sauvegarde en ligne en attente'}</b><div class="sub">${needBackup === 'off' ? 'Connecte la sauvegarde en ligne. Supprimer l\'icône efface ce qui est sur le téléphone.' : esc(SY.err)}</div></div><span class="chev">›</span></button>` : ''}
   <button class="card gap" style="width:100%;text-align:left;display:block" data-act="tab" data-v="budget">
     <div class="row" style="margin-bottom:10px"><b class="grow">Budget du ${cycleLabel(mk)}</b>${!bt ? `<span class="pill n">À fixer</span>` : over ? `<span class="pill o">${over} dépassement${over > 1 ? 's' : ''}</span>` : `<span class="pill">Dans les clous</span>`}</div>
     ${bt ? `<div class="row" style="align-items:baseline;margin-bottom:8px"><span style="font-size:22px;font-weight:800;letter-spacing:-.02em">${m(bs)}</span><span class="sub grow">sur ${m(bt)}</span><span class="sub">${pct} % ›</span></div>
@@ -474,6 +591,12 @@ function vReglages() {
   <h2>Comptes <small>Solde de départ au ${fmtShort(S.since)}</small></h2>
   <div class="card list set">${S.acc.map(a => `<div class="it" style="flex-wrap:wrap">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b><span>Aujourd'hui : ${m(B[a.id])}</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:150px;margin:0;padding:0 10px">${sgnBtn('start-' + a.id)}<input id="start-${a.id}" data-start="${a.id}" data-signed="1" inputmode="numeric" placeholder="0" value="${sfmt(a.start)}" style="text-align:right" aria-label="Solde de départ ${esc(a.name)}"></div></div>`).join('')}</div>
   <p class="note">Changer un solde de départ recalcule tout le suivi. Pour un écart du moment, fais plutôt la revue du dimanche.</p>
+  <h2>Sauvegarde en ligne <small>Automatique, chiffrée</small></h2>
+  <div class="card list">
+    <div class="it"><span class="dot${SY.on && !SY.err ? ' ok' : ''}"></span><div class="t"><b>${SY.on ? 'Connectée' : 'Pas connectée'}</b><span>${esc(syStatus())}</span></div>${SY.on ? `<button class="btn sm sec" data-act="syNow">Synchroniser</button>` : `<button class="btn sm" data-act="syOpen">Connecter</button>`}</div>
+    ${SY.on ? `<div class="it"><div class="t"><b>Déconnecter ce téléphone</b><span>La copie en ligne reste intacte</span></div><button class="btn sm sec" data-act="syOff">${ui.syOffArmed ? 'Confirmer' : 'Déconnecter'}</button></div>` : ''}
+  </div>
+  <p class="note">Chaque changement part tout seul dès qu'il y a du réseau. Sur un iPhone vide, « Récupérer mes données » remet tout en place avec ton code.</p>
   <h2>Sauvegarde et export</h2>
   <div class="card list">
     <div class="it"><div class="t"><b>Sauvegarder</b><span>${bk ? 'Dernière : ' + fmtShort(iso(bk)) + ' à ' + pad(bk.getHours()) + ':' + pad(bk.getMinutes()) : 'Aucune sauvegarde'} · vers Drive ou Fichiers</span></div><button class="btn sm sec" data-act="backup">Sauvegarder</button></div>
@@ -486,7 +609,7 @@ function vReglages() {
     <button class="it" data-act="go" data-v="journal"><div class="t"><b>Historique complet</b><span>Toutes tes opérations, mois par mois</span></div><span class="chev">›</span></button>
   </div>
   <h2>Données</h2>
-  <div class="card list"><button class="it" data-act="wipe"><div class="t"><b style="color:var(--or)">${ui.wipeArmed ? 'Touche encore pour tout effacer' : 'Effacer toutes les données'}</b><span>Sauvegarde d'abord : rien ne peut être récupéré ensuite</span></div></button></div>
+  <div class="card list"><button class="it" data-act="wipe"><div class="t"><b style="color:var(--or)">${ui.wipeArmed ? 'Touche encore pour tout effacer' : 'Effacer toutes les données'}</b><span>${SY.on ? 'Sur ce téléphone seulement : la copie en ligne reste' : 'Sauvegarde d\'abord : rien ne peut être récupéré ensuite'}</span></div></button></div>
   <p class="note">Tes données restent sur ce téléphone, rien n'est envoyé à un serveur. Cauris ${VERSION}.</p>`;
 }
 
@@ -566,34 +689,71 @@ function vPrete() {
   <p class="note">Le montant prêté sort du compte choisi. Quand on te rembourse, il revient sur le compte que tu indiques.</p>`;
 }
 
+const isFeeRow = r => !!r.fees && !r.principal;
 function schedInfo(d) {
   const rows = d.sched || [];
-  const paidIdx = new Set(S.tx.filter(t => t.t === 'dep' && t.debt === d.id && t.sched != null).map(t => t.sched));
-  const paid = rows.map((r, i) => r.d < S.since || paidIdx.has(i));
+  const txOf = rows.map(() => null);
+  S.tx.forEach(t => {
+    if (t.t !== 'dep' || t.debt !== d.id || t.sched == null) return;
+    let i = t.schedD ? rows.findIndex(r => r.d === t.schedD) : t.sched;
+    if (i >= 0 && i < rows.length && !txOf[i]) txOf[i] = t;
+  });
+  const pre = rows.map((r, i) => !txOf[i] && (r.st === 'paid' || r.d < S.since));
+  const paid = rows.map((r, i) => !!txOf[i] || pre[i]);
   let last = -1; paid.forEach((p, i) => { if (p) last = i; });
-  return {rows, paid, last, next: paid.findIndex(p => !p), pre: rows.map(r => r.d < S.since)};
+  const inst = rows.map((r, i) => i).filter(i => !isFeeRow(rows[i]));
+  return {rows, paid, last, next: paid.findIndex(p => !p), pre, txOf, inst, instPaid: inst.filter(i => paid[i]).length};
 }
 function debtIcon(d) { return ci(d.kind === 'fixe' ? 'Éducation' : 'Dettes'); }
 
 function vDettes() {
   const fixed = S.debts.filter(d => d.kind === 'fixe'), vari = S.debts.filter(d => d.kind !== 'fixe');
   const tot = debtsTotal();
+  const anim = ui._last !== 'dettes';
   const fixedCard = d => {
     const left = debtLeft(d), paidPct = d.total ? Math.round((d.total - left) / d.total * 100) : 0;
-    const {rows, paid, next, pre} = schedInfo(d);
-    const nx = next >= 0 ? rows[next] : null;
-    const show = ui.schedAll === d.id ? rows.map((r, i) => i) : rows.map((r, i) => i).filter(i => i >= Math.max(0, next - 1) && i < Math.max(0, next - 1) + 5);
+    const {rows, paid, next, pre, txOf, inst, instPaid} = schedInfo(d);
+    if (!rows.length) return `<div class="card hero gap">
+      <div class="lbl">${esc(d.name)} · reste à rembourser</div><div class="big">${m(left)}<small>FCFA</small></div>
+      <p class="note">Ajoute le tableau d'amortissement pour suivre chaque échéance.</p>
+      <div class="inline"><button class="btn sm" data-act="schedImport" data-v="${d.id}">Ajouter le tableau</button><button class="btn sm sec" data-act="debtPay" data-v="${d.id}">Noter un paiement</button><button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer' : 'Retirer'}</button></div></div>`;
+    const nx = next >= 0 ? rows[next] : null, end = rows[rows.length - 1];
+    const cost = rows.reduce((t, r, i) => t + (paid[i] ? 0 : Math.max(0, r.amt - (r.principal || 0))), 0);
+    const hasSplit = rows.some(r => r.principal != null);
+    const monYr = iso => MS[dOf(iso).getMonth()] + ' ' + iso.slice(0, 4);
+    const inDays = iso => { const n = daysBetween(today(), iso); return n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : n > 0 ? 'dans ' + n + ' jours' : 'depuis ' + (-n) + ' jour' + (-n > 1 ? 's' : ''); };
+    const payAcc = accOf('sg') || S.acc[0];
+    const parts = r => [['Capital', r.principal, 'g'], ['Intérêts', r.interest, 'o'], ['Taxe', r.tax, 'n'], ['Assurance', r.ins, 'n'], ['Frais', r.fees, 'n']].filter(x => x[1]);
+    const detail = r => parts(r).map(([l, v]) => `${l} ${m(v)}`).join(' · ');
+    const no = (r, i) => r.n || pad(i + 1);
+    const lo = Math.max(0, next < 0 ? rows.length - 3 : next - 1);
+    const show = ui.schedAll === d.id ? rows.map((r, i) => i) : rows.map((r, i) => i).filter(i => i >= lo && i < lo + 6);
+    let yr = '';
+    const rowHtml = i => {
+      const r = rows[i], open = ui.schedOpen === d.id + '|' + i, y = r.d.slice(0, 4);
+      const head = ui.schedAll === d.id && y !== yr ? (yr = y, `<div class="yr">${y}</div>`) : '';
+      const pill = paid[i] ? `<span class="pill${pre[i] ? ' n' : ''}">${pre[i] ? 'Réglé' : 'Payé'}</span>` : i === next ? `<span class="pill o">${r.d < today() ? 'En retard' : 'Prochaine'}</span>` : '';
+      return `${head}<button class="it sch${paid[i] ? ' done' : ''}${ui.justPaid === d.id + '|' + i ? ' just' : ''}" data-act="schedRow" data-v="${d.id}|${i}"><div class="date"><small>${MS[dOf(r.d).getMonth()]}</small><b>${dOf(r.d).getDate()}</b></div><div class="t"><b>${m(r.amt)}</b><span>N° ${esc(String(no(r, i)))}${r.after != null ? ' · reste ' + m(r.after) : ''}</span></div>${pill}</button>
+      ${open ? `<div class="schd">${hasSplit ? detail(r) || 'Pas de détail' : fmtDay(r.d)}${txOf[i] ? `<br>Noté le ${fmtShort(txOf[i].d)} sur ${esc(placeName(txOf[i].acc))} · <a data-act="tx" data-v="${txOf[i].id}">voir</a>` : pre[i] ? '<br>Réglé avant ton suivi, sans toucher à tes comptes' : ''}</div>` : ''}`;
+    };
     return `<div class="card hero gap">
-      <div class="row"><div class="grow"><div class="lbl">${esc(d.name)} · reste à rembourser</div><div class="big">${m(left)}<small>FCFA</small></div></div></div>
-      ${d.total ? `<div class="bar" style="margin-top:12px;height:10px"><i class="g" style="width:${Math.min(Math.max(paidPct, 0), 100)}%"></i></div><div class="sub" style="margin-top:8px">${paidPct} % remboursé sur ${m(d.total)}${rows.length ? ' · ' + paid.filter(Boolean).length + ' échéances sur ' + rows.length : ''}</div>` : ''}
-      ${rows.length ? `
-        ${nx ? `<div class="row" style="margin-top:14px"><div class="date"><small>${MS[dOf(nx.d).getMonth()]}</small><b>${dOf(nx.d).getDate()}</b></div><div class="grow"><b>Prochaine échéance</b><div class="sub">${nx.principal ? 'Capital ' + m(nx.principal) + (nx.interest ? ' · intérêts ' + m(nx.interest) : '') : fmtDay(nx.d)}</div></div><span class="amt">${m(nx.amt)}</span></div>
-        <div class="inline"><button class="btn sm" data-act="schedPay" data-v="${d.id}|${next}">Noter ce paiement</button></div>` : `<div class="pill" style="margin-top:12px">Toutes les échéances sont payées</div>`}
-        <div class="list" style="margin-top:12px">${show.map(i => { const r = rows[i]; return `<div class="it"><div class="date"><small>${MS[dOf(r.d).getMonth()]}</small><b>${dOf(r.d).getDate()}</b></div><div class="t"><b>${m(r.amt)}</b><span>${dOf(r.d).getFullYear()}${r.after != null ? ' · reste ' + m(r.after) : ''}</span></div>${paid[i] ? `<span class="pill${pre[i] ? ' n' : ''}">${pre[i] ? 'Avant Cauris' : 'Payé'}</span>` : i === next ? '<span class="pill o">À venir</span>' : ''}</div>`; }).join('')}</div>
-        <div class="inline"><button class="btn sm sec" data-act="schedAll" data-v="${d.id}">${ui.schedAll === d.id ? 'Réduire' : 'Tout le tableau'}</button><button class="btn sm sec" data-act="schedImport" data-v="${d.id}">Remplacer le tableau</button></div>`
-      : `<p class="note">Ajoute le tableau d'amortissement pour suivre chaque échéance.</p><div class="inline"><button class="btn sm" data-act="schedImport" data-v="${d.id}">Ajouter le tableau d'amortissement</button><button class="btn sm sec" data-act="debtPay" data-v="${d.id}">Noter un paiement</button></div>`}
-      <div class="inline"><button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer le retrait' : 'Retirer du suivi'}</button></div>
-    </div>`;
+      <div class="lbl">${esc(d.name)}</div>
+      <div class="big">${m(left)}<small>FCFA</small></div>
+      <div class="sub">restent à rembourser${d.total ? ' sur ' + m(d.total) : ''}</div>
+      ${d.total ? `<div class="bar${anim ? ' grow' : ''}" style="margin-top:16px;height:6px"><i class="g" style="width:${Math.min(Math.max(paidPct, 0), 100)}%"></i></div>` : ''}
+      <div class="kpis">${d.total ? `<div><b>${paidPct} %</b><span>remboursé</span></div>` : ''}<div><b>${instPaid}/${inst.length}</b><span>échéances</span></div><div><b>${monYr(end.d)}</b><span>dernière</span></div></div>
+    </div>
+    ${nx ? `<div class="card gap nextd">
+      <div class="row"><div class="date${nx.d < today() ? ' late' : ''}"><small>${MS[dOf(nx.d).getMonth()]}</small><b>${dOf(nx.d).getDate()}</b></div><div class="grow"><b>Prochaine échéance</b><div class="sub">${inDays(nx.d)} · n° ${esc(String(no(nx, next)))}</div></div><span class="amt">${m(nx.amt)}</span></div>
+      ${hasSplit && nx.principal != null ? `<div class="split">${parts(nx).map(([l, v, c]) => `<i class="${c}" style="flex:${v}"></i>`).join('')}</div><div class="legend">${parts(nx).map(([l, v, c]) => `<span><em class="${c}"></em>${l} ${m(v)}</span>`).join('')}</div>` : ''}
+      <button class="btn gap" data-act="schedOk" data-v="${d.id}|${next}">Valider · payé depuis ${esc(payAcc.name)}</button>
+      <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="schedPay" data-v="${d.id}|${next}">Autre compte ou autre montant</button></div>
+      <p class="note" style="text-align:center">Valider enregistre une dépense Dettes de ${m(nx.amt)} sur ${esc(payAcc.name)}${nx.after != null ? ' et passe le reste à ' + m(nx.after) : ''}.</p>
+    </div>` : `<div class="card gap"><div class="row">${debtIcon(d)}<div class="grow"><b>Prêt entièrement remboursé</b><div class="sub">Dernière échéance le ${fmtShort(end.d)} ${end.d.slice(0, 4)}</div></div></div></div>`}
+    ${cost ? `<p class="note">Il te reste ${m(cost)} d'intérêts${rows.some(r => r.ins) ? ', taxes et assurance' : ''} à payer d'ici ${monYr(end.d)}.</p>` : ''}
+    <h2>Échéancier <small>${ui.schedAll === d.id ? rows.length + ' lignes' : 'Touche une ligne pour le détail'}</small></h2>
+    <div class="card list">${show.map(rowHtml).join('')}</div>
+    <div class="inline"><button class="btn sm sec" data-act="schedAll" data-v="${d.id}">${ui.schedAll === d.id ? 'Réduire' : 'Tout le tableau'}</button><button class="btn sm sec" data-act="schedImport" data-v="${d.id}">Remplacer le tableau</button><button class="btn sm sec" data-act="debtDel" data-v="${d.id}">${ui.debtDel === d.id ? 'Confirmer le retrait' : 'Retirer du suivi'}</button></div>`;
   };
   const varRow = d => {
     const left = debtLeft(d), pays = sortTx(S.tx.filter(t => t.t === 'dep' && t.debt === d.id)).slice(0, 3);
@@ -606,7 +766,7 @@ function vDettes() {
   <h1>Dettes</h1><div class="sub">Ce que tu dois, et ce qu'il reste à rembourser</div>
   <div class="card hero gap"><div class="lbl">Reste à rembourser</div><div class="big">${m(tot)}<small>FCFA</small></div><div class="sub" style="margin-top:6px">${fixed.length} dette${fixed.length > 1 ? 's' : ''} fixe${fixed.length > 1 ? 's' : ''} · ${vari.filter(d => debtLeft(d) > 0).length} prêt${vari.length > 1 ? 's' : ''} variable${vari.length > 1 ? 's' : ''} en cours</div></div>
   <h2>Dette fixe <small>Tableau d'amortissement</small></h2>
-  ${fixed.map(fixedCard).join('') || '<div class="card"><div class="empty">Ajoute ton prêt étudiant plus bas, puis son tableau d\'amortissement.</div></div>'}
+  ${fixed.map(fixedCard).join('') || `<div class="card"><div class="empty">Importe le tableau d'amortissement de ton prêt : tout se remplit seul.</div><div class="inline" style="justify-content:center"><button class="btn sm" data-act="schedImport" data-v="new">Importer un tableau</button></div></div>`}
   <h2>Dettes variables <small>Petits prêts</small></h2>
   ${vari.map(varRow).join('') || '<div class="card"><div class="empty">Aucun petit prêt en cours.</div></div>'}
   <h2>Ajouter une dette</h2>
@@ -623,44 +783,67 @@ function vDettes() {
 
 function parseSched(txt) {
   const rows = [];
-  String(txt || '').split(/\r?\n/).forEach(line => {
-    const cells = line.split(/\t|;|\|/).map(c => c.trim()).filter(Boolean);
-    let di = -1, d = null;
-    cells.forEach((c, i) => {
-      if (di >= 0) return;
-      let mm = c.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
-      if (mm) { const y = mm[3].length === 2 ? '20' + mm[3] : mm[3]; d = y + '-' + pad(+mm[2]) + '-' + pad(+mm[1]); di = i; return; }
-      mm = c.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-      if (mm) { d = mm[1] + '-' + pad(+mm[2]) + '-' + pad(+mm[3]); di = i; }
-    });
-    if (di < 0) return;
-    const nums = cells.slice(di + 1).map(c => c.replace(/[\s\u00a0\u202f]/g, '').replace(/FCFA|F$/i, '')).filter(c => /^-?\d+([.,]\d+)?$/.test(c)).map(c => Math.round(parseFloat(c.replace(',', '.'))));
+  const dateOf = c => {
+    let mm = c.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+    if (mm) return (mm[3].length === 2 ? '20' + mm[3] : mm[3]) + '-' + pad(+mm[2]) + '-' + pad(+mm[1]);
+    mm = c.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    return mm ? mm[1] + '-' + pad(+mm[2]) + '-' + pad(+mm[3]) : null;
+  };
+  const numOf = c => {
+    c = String(c).replace(/[\s\u00a0\u202f]/g, '').replace(/FCFA|F$/i, '');
+    if (/^-?\d{1,3}(\.\d{3})+$/.test(c)) c = c.replace(/\./g, '');
+    return /^-?\d+([.,]\d+)?$/.test(c) ? Math.round(parseFloat(c.replace(',', '.'))) : null;
+  };
+  const KEYS = [[/^date/i, 'd'], [/^n[°o]|^num/i, 'n'], [/capital|amort/i, 'principal'], [/int[ée]r/i, 'interest'], [/taxe/i, 'tax'], [/assur/i, 'ins'], [/frais/i, 'fees'], [/reste|restant|solde/i, 'after'], [/statut|[ée]tat|pay[ée]/i, 'st'], [/[ée]ch[ée]ance|montant|mensualit/i, 'amt']];
+  let map = null;
+  String(txt || '').replace(/^\ufeff/, '').split(/\r?\n/).forEach(line => {
+    if (!line.trim()) return;
+    const raw = line.split(/\t|;|\|/).map(c => c.trim());
+    if (!map && !raw.some(dateOf) && raw.filter(c => /[a-zé]/i.test(c)).length >= 3 && raw.some(c => /date/i.test(c))) {
+      map = raw.map(c => { const k = KEYS.find(([re]) => re.test(c)); return k ? k[1] : null; });
+      return;
+    }
+    if (map) {
+      const r = {};
+      raw.forEach((c, i) => { const k = map[i]; if (!k || c === '') return; if (k === 'd') r.d = dateOf(c); else if (k === 'st') { if (/pay|cpt|r[ée]gl|oui|^x$|✓/i.test(c)) r.st = 'paid'; } else if (k === 'n') r.n = c; else { const v = numOf(c); if (v != null) r[k] = v; } });
+      if (!r.d) return;
+      if (r.amt == null) r.amt = ['principal', 'interest', 'tax', 'ins', 'fees'].reduce((t, k) => t + (r[k] || 0), 0);
+      if (!r.amt) return;
+      rows.push(r); return;
+    }
+    const cells = raw.filter(Boolean);
+    let di = cells.findIndex(dateOf); if (di < 0) return;
+    const d = dateOf(cells[di]);
+    const nums = cells.slice(di + 1).map(numOf).filter(v => v != null);
     if (!nums.length) return;
     const r = {d, amt: nums[0]};
     if (nums.length >= 4) Object.assign(r, {principal: nums[1], interest: nums[2], after: nums[3]});
     else if (nums.length === 3) Object.assign(r, {principal: nums[1], interest: nums[2]});
     else if (nums.length === 2) r.after = nums[1];
+    if (/pay|cpt|r[ée]gl/i.test(line)) r.st = 'paid';
     rows.push(r);
   });
   return rows.sort((a, b) => a.d.localeCompare(b.d));
 }
 
 function schedModal(id) {
-  const d = S.debts.find(x => x.id === id); if (!d) return;
+  const d = id === 'new' ? null : S.debts.find(x => x.id === id); if (id !== 'new' && !d) return;
   ui.modal = id; ui.schedDraft = null;
   openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Tableau d'amortissement</b><span style="width:52px"></span></div>
-    <div class="sub">Copie les lignes du tableau depuis Excel ou le PDF de la banque et colle-les ici, une échéance par ligne, dans cet ordre : date, échéance, capital, intérêts, capital restant. Seules la date et l'échéance sont obligatoires.</div>
-    <textarea id="schedTxt" class="ta" rows="8" placeholder="05/01/2027&#9;94 179&#9;…"></textarea>
-    <div class="inline"><button class="btn sm sec" data-act="schedFile">Choisir un fichier CSV</button></div>
+    ${d ? '' : `<div class="field"><span class="sub">Nom</span><input id="schedName" value="Prêt étudiant" maxlength="30"></div>`}
+    <div class="inline"><button class="btn sm" data-act="schedFile">Choisir le fichier</button></div>
+    <div class="sub" style="margin-top:12px">Ou colle les lignes ici, une échéance par ligne. Avec une ligne d'en-tête (Date, Échéance, Capital, Intérêts, Taxe, Assurance, Reste, Statut), chaque colonne est reconnue.</div>
+    <textarea id="schedTxt" class="ta" rows="5" placeholder="Date;Échéance;Capital;Intérêts;Reste"></textarea>
     <div class="prev" id="schedPrev" style="margin-top:10px"></div>
     <button class="btn gap" data-act="schedSave" data-v="${id}">Enregistrer le tableau</button>
-    <p class="note">Les échéances datées d'avant le ${fmtShort(S.since)} comptent comme déjà payées, sans toucher à tes comptes.</p>`);
+    <p class="note">Les lignes marquées payées, et celles datées d'avant le ${fmtShort(S.since)}, comptent comme réglées sans toucher à tes comptes.</p>`);
 }
 function schedPreview() {
   const rows = parseSched($('schedTxt')?.value);
   ui.schedDraft = rows;
   const el = $('schedPrev'); if (!el) return;
-  el.innerHTML = rows.length ? `<b>${rows.length} échéance${rows.length > 1 ? 's' : ''}</b> du ${fmtShort(rows[0].d)} ${rows[0].d.slice(0, 4)} au ${fmtShort(rows[rows.length - 1].d)} ${rows[rows.length - 1].d.slice(0, 4)}` : 'Aucune ligne reconnue pour l\'instant';
+  const done = rows.filter(r => r.st === 'paid' || r.d < S.since).length;
+  el.innerHTML = rows.length ? `<b>${rows.length} ligne${rows.length > 1 ? 's' : ''}</b> du ${fmtShort(rows[0].d)} ${rows[0].d.slice(0, 4)} au ${fmtShort(rows[rows.length - 1].d)} ${rows[rows.length - 1].d.slice(0, 4)}${done ? ` · ${done} déjà réglée${done > 1 ? 's' : ''}` : ''}` : 'Aucune ligne reconnue pour l\'instant';
 }
 
 /* ---------- saisie ---------- */
@@ -769,7 +952,7 @@ function saveSaisie() {
   if (!ok) return;
   const base = {id:s.editId || uid(), amt:a, d:s.d || today(), h:s.h || now(), label:(s.label || '').trim()};
   let t;
-  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined});
+  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
   else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee});
   snap();
@@ -1060,15 +1243,33 @@ document.addEventListener('click', async e => {
     case 'schedSave': {
       schedPreview(); const rows = ui.schedDraft || [];
       if (!rows.length) { toast('Aucune échéance reconnue', false); break; }
-      const d = S.debts.find(x => x.id === v); if (!d) break;
-      snap(); d.sched = rows; if (!d.monthly) d.monthly = rows[rows.length > 1 ? 1 : 0].amt;
-      if (!d.total) d.total = rows[0].after != null ? rows[0].after + (rows[0].principal || 0) : rows.reduce((s, r) => s + (r.principal || 0), 0) || d.left;
-      save(); closeSheet(); render(); toast(`Tableau enregistré : ${rows.length} échéances`); break;
+      snap();
+      let d = S.debts.find(x => x.id === v);
+      if (!d && v === 'new') { d = {id:uid(), kind:'fixe', name:($('schedName')?.value || '').trim().slice(0, 30) || 'Prêt', total:0, left:0, monthly:0}; S.debts.push(d); }
+      if (!d) break;
+      d.sched = rows;
+      const cnt = {}; rows.forEach(r => { if (!isFeeRow(r)) cnt[r.amt] = (cnt[r.amt] || 0) + 1; });
+      d.monthly = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || rows[0].amt;
+      const cap = rows.reduce((t, r) => t + (r.principal || 0), 0);
+      d.total = cap || (rows[0].after != null ? rows[0].after + (rows[0].principal || 0) : d.total || d.left);
+      save(); closeSheet(); ui.tab = 'dettes'; ui.sub = null; render(); toast(`Tableau enregistré : ${rows.length} lignes · reste ${m(debtLeft(d))}`); break;
+    }
+    case 'schedRow': ui.schedOpen = ui.schedOpen === v ? null : v; render(); break;
+    case 'schedOk': {
+      const [id, i] = v.split('|'), d = S.debts.find(x => x.id === id); if (!d || !d.sched) break;
+      const r = d.sched[+i]; if (!r) break;
+      const acc = accOf('sg') || S.acc[0], dt = r.d <= today() && r.d >= S.since ? r.d : today();
+      if (schedInfo(d).paid[+i]) { toast('Cette échéance est déjà réglée', false); break; }
+      if (r.amt > B[acc.id]) { toast(`Pas assez sur ${acc.name} : choisis le compte`, false); openSaisie({mode:'dep', amt:String(r.amt), acc:acc.id, cat:'Dettes', label:d.name, need:'besoin', debt:d.id, sched:+i, schedD:r.d, d:dt}); break; }
+      snap();
+      S.tx.push({id:uid(), t:'dep', amt:r.amt, acc:acc.id, cat:'Dettes', need:'besoin', label:d.name, debt:d.id, sched:+i, schedD:r.d, d:dt, h:now()});
+      ui.justPaid = id + '|' + i; save(); render(); setTimeout(() => { ui.justPaid = null; }, 1500);
+      toast(`Échéance validée · reste ${m(debtLeft(d))}`); break;
     }
     case 'schedPay': {
       const [id, i] = v.split('|'), d = S.debts.find(x => x.id === id); if (!d || !d.sched) break;
       const r = d.sched[+i];
-      openSaisie({mode:'dep', amt:String(r.amt), acc:'sg', cat:'Dettes', label:d.name, need:'besoin', debt:d.id, sched:+i, d:r.d <= today() && r.d >= S.since ? r.d : today()});
+      openSaisie({mode:'dep', amt:String(r.amt), acc:accOf('sg') ? 'sg' : S.acc[0].id, cat:'Dettes', label:d.name, need:'besoin', debt:d.id, sched:+i, schedD:r.d, d:r.d <= today() && r.d >= S.since ? r.d : today()});
       break;
     }
     case 'debtPay': {
@@ -1129,10 +1330,31 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'backup': backup(); break;
+    case 'syOpen': if (SY.on) { ui.tab = 'accueil'; ui.sub = 'reglages'; render(); $('view').scrollTop = 0; } else syModal(); break;
+    case 'syLink': {
+      const c = ($('syCode')?.value || '').trim();
+      if (c.length < 8) { $('syMsg').textContent = 'Le code fait au moins 8 caractères'; break; }
+      $('syMsg').textContent = 'Connexion…';
+      syLink(c).then(r => {
+        if (r.err) { if ($('syMsg')) $('syMsg').textContent = r.err; return; }
+        if (r.ok === 'choice') { syChoiceModal(); return; }
+        closeSheet(); render();
+        toast(r.ok === 'restored' ? 'Données récupérées. Bon retour !' : 'Sauvegarde en ligne connectée', false);
+      });
+      break;
+    }
+    case 'syUse': {
+      const c = ui.syChoice; if (!c) break;
+      if (v === 'remote') { snap(); syApply(c.S); SY.on = true; SY.rev = c.rev; SY.dirty = false; SY.lastOk = Date.now(); sySave(); closeSheet(); ui.syChoice = null; render(); toast('Version en ligne reprise'); }
+      else { SY.on = true; SY.rev = c.rev; SY.dirty = true; sySave(); ui.syChoice = null; closeSheet(); render(); syPush(); toast('Ce téléphone devient la référence', false); }
+      break;
+    }
+    case 'syNow': syPull(true).then(() => { render(); toast(SY.err || 'Sauvegarde en ligne à jour', false); }); break;
+    case 'syOff': if (!ui.syOffArmed) { ui.syOffArmed = true; render(); break; } ui.syOffArmed = false; SY = {}; syKey = null; sySave(); render(); toast('Téléphone déconnecté. La copie en ligne reste.', false); break;
     case 'export': exportXlsx(); break;
     case 'restore': $('restoreFile').value = ''; $('restoreFile').click(); break;
     case 'restoreOk': { const d = ui.restore; if (!d) break; snap(); S = Object.assign(DEF(), d.S); S.lock = Object.assign(DEF().lock, d.S.lock || {}); ui.restore = null; save(); closeSheet(); ui.sub = null; ui.tab = 'accueil'; render(); toast('Sauvegarde restaurée'); break; }
-    case 'wipe': if (!ui.wipeArmed) { ui.wipeArmed = true; render(); break; } localStorage.removeItem(KEY); S = DEF(); lastSnap = null; ui = {tab:'accueil', sub:null, aSeg:'mois', unlocked:true}; save(); render(); toast('Toutes les données sont effacées', false); break;
+    case 'wipe': if (!ui.wipeArmed) { ui.wipeArmed = true; render(); break; } SY = {}; syKey = null; sySave(); localStorage.removeItem(KEY); S = DEF(); lastSnap = null; ui = {tab:'accueil', sub:null, aSeg:'mois', unlocked:true}; save(); render(); toast('Toutes les données sont effacées', false); break;
   }
 });
 $('veil').addEventListener('click', closeSheet);
@@ -1197,9 +1419,18 @@ render();
 if (S.lock.pin) showLock(); else ui.unlocked = true;
 if (ui.unlocked && S.setup && pendingQuick) { const p = pendingQuick; pendingQuick = null; setTimeout(() => openSaisie(p), 200); }
 navigator.storage?.persist?.();
+if (SY.on) setTimeout(() => syPull(true), 600);
+window.addEventListener('online', () => syPull(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syPull(); else if (SY.dirty) syPush(); });
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js').catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !saisie) location.reload(); });
+  // Nouvelle version : on recharge seulement quand rien n'est en cours (jamais pendant une saisie ou l'écran de départ)
+  const busy = () => !S.setup || saisie || ui.modal || $('sheet').classList.contains('on') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+  let upd = false;
+  const apply = () => { if (upd && !busy()) location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; upd = true; apply(); });
+  document.addEventListener('visibilitychange', () => { if (upd && document.hidden && S.setup && !saisie && !ui.modal) location.reload(); });
+  document.addEventListener('focusout', () => setTimeout(apply, 300));
 }
 })();

@@ -1,6 +1,6 @@
 /* Cauris, service worker : l'appli s'ouvre sans réseau.
    Les données ne passent jamais par ici : elles restent dans le stockage du téléphone. */
-const VERSION = 'cauris-2027-01-01h';
+const VERSION = 'cauris-2027-01-01i';
 const SHELL = [
   './', './index.html', './app.css', './app.js', './xlsx.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png'
@@ -30,6 +30,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/api/')) return; // sauvegarde en ligne : toujours le réseau, jamais le cache
 
   // Navigation (y compris ?montant=... pour la saisie rapide) : la page de l'appli
   if (req.mode === 'navigate') {

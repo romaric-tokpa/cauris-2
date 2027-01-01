@@ -178,3 +178,17 @@ h2 small{font-size:13px;color:var(--sub);font-weight:500;text-align:right}
 .welcome .mk{width:84px;height:84px;border-radius:22.5%;margin:0 auto 18px;display:block;box-shadow:0 10px 30px rgba(0,0,0,.18)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .ta{width:100%;margin-top:12px;border:0;border-radius:14px;background:var(--card);box-shadow:var(--shadow);padding:12px 14px;font:14px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);resize:vertical;outline:none}
+/* sauvegarde en ligne */
+.dot{width:8px;height:8px;border-radius:99px;background:var(--orFill);flex:none;margin:0 4px}.dot.ok{background:var(--green)}
+/* prêt : page de la dette fixe */
+.kpis{display:flex;gap:22px;margin-top:14px}.kpis div{display:flex;flex-direction:column;gap:2px}.kpis b{font-size:15px;font-variant-numeric:tabular-nums}.kpis span{font-size:12px;color:var(--sub)}
+.bar.grow i{animation:barGrow 1s cubic-bezier(.2,.8,.2,1)}@keyframes barGrow{from{width:0}}
+.split{display:flex;gap:2px;height:6px;margin-top:16px;border-radius:99px;overflow:hidden}.split i{display:block;height:100%}
+.split i.g,.legend em.g{background:var(--green)}.split i.o,.legend em.o{background:var(--orFill)}.split i.n,.legend em.n{background:var(--track)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px;color:var(--sub)}.legend span{display:inline-flex;align-items:center;gap:6px}.legend em{width:7px;height:7px;border-radius:99px;display:inline-block}
+.nextd .btn.gap{margin-top:16px}.date.late{background:var(--orSoft);color:var(--or)}
+.it.sch.done .t b{color:var(--sub)}.it.sch .t span{font-variant-numeric:tabular-nums}
+.it.just{animation:paidIn 1.2s ease}@keyframes paidIn{0%{background:var(--greenSoft)}100%{background:transparent}}
+.schd{padding:2px 14px 12px 64px;font-size:12.5px;line-height:1.55;color:var(--sub);animation:fadeIn .25s ease}.schd a{color:var(--ink);text-decoration:underline;cursor:pointer}
+.yr{padding:12px 14px 4px;font-size:12px;font-weight:600;color:var(--sub);letter-spacing:.04em}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-3px)}}

@@ -6,9 +6,19 @@ C'est une appli web installable (PWA) : sur iPhone, on l'ouvre dans Safari, puis
 
 ## Où sont les données
 
-Sur le téléphone uniquement (stockage local du navigateur de l'appli installée).
-Aucun serveur, aucun compte, rien n'est envoyé ailleurs. Le dépôt ne contient aucun chiffre personnel :
-les soldes de départ se saisissent au premier lancement.
+D'abord sur le téléphone (stockage local de l'appli installée) : Cauris marche sans réseau.
+Le dépôt ne contient aucun chiffre personnel : les soldes de départ se saisissent au premier lancement.
+
+**Sauvegarde en ligne (facultative).** Dès qu'il y a du réseau, l'appli envoie ses données à
+`api/sync.js`, une fonction Vercel qui les range dans une base Turso. Les données sont chiffrées
+sur le téléphone (AES-GCM, clé tirée du code choisi) : la fonction et la base ne voient qu'un bloc illisible.
+La base garde aussi les 60 versions précédentes. Sur un iPhone vide, « Récupérer mes données en ligne »
+remet tout en place avec le code.
+
+Variables d'environnement Vercel (jamais dans le code) :
+- `CAURIS_TURSO_URL` : adresse de la base (`libsql://…`)
+- `CAURIS_TURSO_TOKEN` : jeton de la base
+- `CAURIS_CODE` : le code choisi, 8 caractères ou plus (le même se saisit une fois sur le téléphone)
 
 Pour garder la main :
 - **Sauvegarder** (Réglages) crée un fichier `.json` à envoyer vers Google Drive ou Fichiers.
