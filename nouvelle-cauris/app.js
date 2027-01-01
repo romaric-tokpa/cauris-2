@@ -150,7 +150,8 @@ const DEF = () => ({
     {id:'djamoc', name:'Carte Visa Djamo', short:'Carte Djamo', use:'Paiements par carte', start:0, parent:'djamo'}
   ],
   ep: [
-    {id:'prec', name:'Précaution', note:'Fonds d\'urgence · objectif 6 mois de charges', start:0, goal:0},
+    {id:'prec', name:'Fonds d\'urgence', note:'Fonds d\'urgence · objectif 6 mois de charges', start:0, goal:0},
+    {id:'recon', name:'Reconstitution', note:'', start:0, goal:0, gm:'rembt'},
     {id:'brvm', name:'Coffre BRVM', note:'Pour acheter des actions', start:0, goal:0},
     {id:'proj', name:'Projets', note:'Tes grands projets', start:0, goal:0},
     {id:'bloq', name:'Compte bloqué', note:'', start:0, goal:0, locked:true}
@@ -168,7 +169,8 @@ function migrate() {
     const i = d.parent ? S.acc.findIndex(a => a.id === d.parent) : -1;
     if (i >= 0) S.acc.splice(i + 1, 0, d); else S.acc.push(d);
   });
-  DEF().ep.forEach(d => { if (!S.ep.some(x => x.id === d.id)) S.ep.push(d); });
+  DEF().ep.forEach(d => { if (!S.ep.some(x => x.id === d.id)) { const i = d.id === 'recon' ? S.ep.findIndex(x => x.id === 'prec') : -1; if (i >= 0) S.ep.splice(i + 1, 0, d); else S.ep.push(d); } });
+  S.ep.forEach(x => { if (x.id === 'prec' && x.name === 'Précaution') x.name = 'Fonds d\'urgence'; });
   S.debts.forEach(d => { if (!d.kind) d.kind = /étudiant|etudiant|sgbci/i.test(d.name) ? 'fixe' : 'variable'; });
   S.tx.forEach(t => { if (t.cat && OLD_CATS[t.cat]) t.cat = OLD_CATS[t.cat]; });
   Object.keys(OLD_CATS).forEach(c => { if (S.budget[c]) { const n = OLD_CATS[c]; S.budget[n] = (S.budget[n] || 0) + S.budget[c]; delete S.budget[c]; } });
@@ -386,8 +388,12 @@ const ymOf = d => d.slice(0, 7);
 const ymAdd = (ym, n) => { const t = +ym.slice(0, 4) * 12 + (+ym.slice(5) - 1) + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
 const ymDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
 const ymLabel = ym => MONTHS[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4);
-const goalMode = x => x.gm != null ? x.gm : (x.id === 'prec' ? 'mois' : x.goal ? 'fixe' : '');
-const GM_LBL = {'':'Sans objectif', fixe:'Montant', mois:'Mois de charges', rembt:'Remboursement', vers:'Versement mensuel'};
+const goalMode = x => x.gm != null ? x.gm : (x.id === 'prec' ? 'mois' : x.id === 'bloq' ? 'vers' : x.goal ? 'fixe' : '');
+const loanEndYm = () => { const d = S.debts.find(d => d.kind === 'fixe' && d.sched && d.sched.length); return d ? ymOf(d.sched[d.sched.length - 1].d) : null; };
+const dayOf = x => x.day || (x.id === 'bloq' ? 30 : 25); // épargne obligatoire : au plus tard le 30, modifiable
+const untilOf = x => x.until || (x.id === 'bloq' ? loanEndYm() : null);
+const goalTitle = x => x.id === 'bloq' ? 'Épargne obligatoire' : x.id === 'recon' ? 'Reconstitution du fonds d\'urgence' : '';
+const GM_LBL = {'':'Sans objectif', fixe:'Montant', mois:'Mois de charges', rembt:'Reconstitution', vers:'Versement mensuel'};
 const sumAmt = l => l.reduce((t, x) => t + x.amt, 0);
 function goalInfo(x) {
   const gm = goalMode(x), bal = E[x.id], ym = ymOf(today()), mo = x.mo || 0, key = 'ep:' + x.id;
@@ -404,16 +410,17 @@ function goalInfo(x) {
   } else if (gm === 'vers') {
     const deps = into.filter(t => t.t === 'trf');
     g.main = bal; g.deposited = sumAmt(deps); g.done = deps.some(t => ymOf(t.d) === ym);
-    g.n = x.until && mo ? Math.max(ymDiff(ym, x.until) + (g.done ? 0 : 1), 0) : 0;
-    g.target = bal + g.n * mo; g.due = !g.done && mo > 0 && (!x.until || ym <= x.until);
+    g.n = untilOf(x) && mo ? Math.max(ymDiff(ym, untilOf(x)) + (g.done ? 0 : 1), 0) : 0;
+    g.target = mo && untilOf(x) ? bal + g.n * mo : 0; g.due = !g.done && mo > 0 && (!untilOf(x) || ym <= untilOf(x));
   }
   if (gm === 'mois' || gm === 'fixe') { g.left = Math.max(g.target - bal, 0); g.months = mo && g.left ? Math.ceil(g.left / mo) : 0; g.end = g.months ? ymAdd(ym, g.months) : null; }
   g.p = g.target ? Math.round(g.main / g.target * 100) : 0;
   return g;
 }
 function goalCard(x) {
-  const g = goalInfo(x), mo = m(g.mo), day = x.day || 25;
-  const sub = {mois: `${g.mult} mois de charges${g.chg ? ' · ' + m(g.chg) + ' par mois' : ''}`, fixe: 'Objectif', rembt: g.mo ? `${mo} par mois${x.from ? ' depuis ' + ymLabel(x.from) : ''}` : 'Remboursement', vers: g.mo ? `${mo} le ${day} de chaque mois${x.until ? " jusqu'en " + ymLabel(x.until) : ''}` : 'Versement mensuel'}[g.gm];
+  const g = goalInfo(x), mo = m(g.mo), day = dayOf(x);
+  const sub = {mois: `${g.mult} mois de charges${g.chg ? ' · ' + m(g.chg) + ' par mois' : ''}`, fixe: 'Objectif', rembt: g.mo ? `${mo}${x.day ? ' le ' + x.day : ''} chaque mois${x.from ? ' depuis ' + ymLabel(x.from) : ''}` : '', vers: g.mo ? `${mo} le ${day} de chaque mois${untilOf(x) ? " jusqu'en " + ymLabel(untilOf(x)) : ''}` : 'Versement mensuel'}[g.gm];
+  const sub2 = goalTitle(x) ? goalTitle(x) + (sub ? ' · ' + sub : '') : sub;
   const k = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   let kp = '', btn = '', hint = '';
   if (g.gm === 'mois' || g.gm === 'fixe') {
@@ -421,14 +428,14 @@ function goalCard(x) {
     else kp = k(m(g.left), 'reste') + (g.mo ? k(mo, 'par mois') : '') + (g.end ? k(cap(ymLabel(g.end)), 'fin prévue') : g.left ? '' : k('Atteint', ''));
   } else if (g.gm === 'rembt') {
     if (!g.target || !g.mo) hint = 'Fixe le montant total et le remboursement par mois';
-    else { kp = k(m(g.left), 'reste') + k(g.months || '0', 'mois restants') + (g.end ? k(cap(ymLabel(g.end)), 'fin prévue') : k('Remboursé', '')); if (g.due) btn = `<button class="btn sm" data-act="goalOk" data-v="${x.id}">Valider le remboursement de ${MONTHS[+today().slice(5, 7) - 1]} · ${mo}</button>`; }
+    else { kp = k(m(g.left), 'reste') + k(g.months || '0', 'mois restants') + (g.end ? k(cap(ymLabel(g.end)), 'fin prévue') : k('Remboursé', '')); if (g.due) btn = `<button class="btn sm" data-act="goalOk" data-v="${x.id}">Valider le versement ${x.day ? 'du ' + x.day + ' ' : 'de '}${MONTHS[+today().slice(5, 7) - 1]} · ${mo}</button>`; }
   } else if (g.gm === 'vers') {
     if (!g.mo) hint = 'Fixe le versement mensuel';
-    else { kp = k(m(g.deposited), 'versé') + (g.interest ? k(m(g.interest), 'intérêts') : '') + (x.until ? k(g.n, 'versements restants') : ''); if (g.due) btn = `<button class="btn sm" data-act="goalOk" data-v="${x.id}">Valider le versement du ${day} ${MONTHS[+today().slice(5, 7) - 1]} · ${mo}</button>`; }
+    else { kp = k(m(g.deposited), 'versé') + (g.interest ? k(m(g.interest), 'intérêts') : '') + (untilOf(x) ? k(g.n, 'versements restants') : ''); if (g.due) btn = `<button class="btn sm" data-act="goalOk" data-v="${x.id}">Valider le versement du ${day} ${MONTHS[+today().slice(5, 7) - 1]} · ${mo}</button>`; }
   }
-  const lbl = g.gm === 'rembt' ? `reçus sur ${m(g.target)}` : g.gm === 'vers' ? (x.until && g.mo ? `≈ ${m(g.target)} en ${ymLabel(x.until)}` : '') : g.target ? `sur ${m(g.target)}` : '';
+  const lbl = g.gm === 'rembt' ? `reçus sur ${m(g.target)}` : g.gm === 'vers' ? (untilOf(x) && g.mo ? `≈ ${m(g.target)} en ${ymLabel(untilOf(x))}` : '') : g.target ? `sur ${m(g.target)}` : '';
   return `<div class="gl">
-    <button class="glh" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${sub}</span></div><span class="chev">›</span></button>
+    <button class="glh" data-act="editEnv" data-v="${x.id}">${epIco(x)}<div class="t"><b>${esc(x.name)}</b><span>${sub2}</span></div><span class="chev">›</span></button>
     <div class="glv"><b>${m(g.main)}</b><small>FCFA</small><span>${lbl}</span></div>
     ${g.target ? `<div class="bar" style="height:3px"><i style="width:${Math.min(Math.max(g.p, 0), 100)}%"></i></div><div class="glp">${g.p} %</div>` : ''}
     ${kp ? `<div class="lk">${kp}</div>` : ''}${hint ? `<button class="sub glhint" data-act="editEnv" data-v="${x.id}">${hint} ›</button>` : ''}
@@ -439,6 +446,7 @@ const EP_ICON = {
   prec:'<path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/>',
   brvm:'<path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/>',
   proj:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/>',
+  recon:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/>',
   bloq:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   def:'<path d="M4 10h16v10H4z"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
 };
@@ -542,7 +550,8 @@ function vAccueil() {
   })()}
   <h2 class="row" style="align-items:baseline">Reste à payer<button class="lnk2 grow" data-act="go" data-v="avenir" style="text-align:right;margin:0">Tout le cycle ›</button></h2>
   <div class="card list">${rems.length ? rems.map(x => `<div class="it"><div class="date"><small>${MS[dOf(x._d).getMonth()]}</small><b>${dOf(x._d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${remPaid(x.id) ? '' : esc(accOf(x.acc)?.name || '') + (x.fee ? ' · dont ' + nb(x.fee) + ' de frais' : '')}</span></div>${remPaid(x.id) ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt + (x.fee || 0))}</span><button class="btn sm sec" data-act="payRem" data-v="${x.id}">Payer</button>`}</div>`).join('')
-    : `<button class="it" data-act="go" data-v="rappels"><div class="t"><b>Ajouter un rappel</b></div><span class="chev">›</span></button>`}</div>
+    : `<button class="it" data-act="go" data-v="rappels"><div class="t"><b>Ajouter un rappel</b></div><span class="chev">›</span></button>`}
+    ${upcomingOf(mk).filter(x => x.act === 'goalOk').map(x => `<div class="it"><div class="date"><small>${MS[dOf(x.d).getMonth()]}</small><b>${dOf(x.d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${x.paid ? '' : 'Au plus tard le ' + fmtShort(x.d)}</span></div>${x.paid ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="goalOk" data-v="${x.v}">Valider</button>`}</div>`).join('')}</div>
   ${dueSoon.length ? `<h2>À rembourser</h2>
   <div class="card list">${dueSoon.map(x => `<div class="it"><div class="date" style="${x.d < t ? 'background:var(--orSoft);color:var(--or)' : ''}"><small>${MS[dOf(x.d).getMonth()]}</small><b>${dOf(x.d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${x.d < t ? 'Date promise passée' : x.d === t ? 'Aujourd\'hui' : fmtDay(x.d)}</span></div><span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="${x.act}" data-v="${x.v}">Rembourser</button></div>`).join('')}</div>` : ''}
   <h2>Aujourd'hui <small>${daySpent(t) ? '−' + m(daySpent(t)) : ''}</small></h2>
@@ -807,7 +816,7 @@ function upcomingOf(mk) {
     if (dt.kind === 'fixe' && dt.sched && dt.sched.length) { const si = schedInfo(dt); si.rows.forEach((r, i) => { if (r.d >= start && r.d <= end && !isFeeRow(r)) out.push({d:r.d, name:dt.name, amt:r.amt, sub:'Échéance n° ' + (r.n || i + 1) + ' · SG courant', paid:si.paid[i], act:'tab', v:'dettes'}); }); }
     else if (dt.due && dt.due >= start && dt.due <= end && debtLeft(dt) > 0) out.push({d:dt.due, name:dt.name, amt:debtLeft(dt), sub:'Dette à rendre', paid:false, act:'debtPay', v:dt.id});
   });
-  S.ep.forEach(x => { if (goalMode(x) === 'vers' && x.mo && (!x.until || ymOf(start) <= x.until)) daysIn(x.day || 25).forEach(d => out.push({d, name:'Versement · ' + x.name, amt:x.mo, sub:'Épargne', paid:S.tx.some(t => t.t === 'trf' && t.to === 'ep:' + x.id && ymOf(t.d) === ymOf(d)), act:'goalOk', v:x.id})); });
+  S.ep.forEach(x => { if (goalMode(x) === 'vers' && x.mo && (!x.until || ymOf(start) <= x.until)) daysIn(dayOf(x)).forEach(d => out.push({d, name:goalTitle(x) || 'Versement · ' + x.name, amt:x.mo, sub:'Vers ' + x.name + ' · au plus tard ce jour', paid:S.tx.some(t => t.t === 'trf' && t.to === 'ep:' + x.id && ymOf(t.d) === ymOf(d)), act:'goalOk', v:x.id})); });
   return out.sort((a, b) => a.d.localeCompare(b.d) || a.name.localeCompare(b.name));
 }
 function vAvenir() {
@@ -1194,13 +1203,13 @@ function envModal(id) {
     <div class="lab">Nom</div><div class="field"><input id="evName" maxlength="24" value="${esc(x.name)}"></div>
     <div class="lab">À quoi elle sert</div><div class="field"><input id="evNote" maxlength="60" value="${esc(x.note)}"></div>
     <div class="lab">Objectif</div><div class="chips">${Object.keys(GM_LBL).map(k => `<button class="chip ${goalMode(x) === k ? 'on' : ''}" data-act="envGm" data-v="${k}">${GM_LBL[k]}</button>`).join('')}</div>
-    <div data-m="fixe rembt"><div class="lab"><span data-m="fixe">Montant visé</span><span data-m="rembt">Montant total à récupérer</span></div><div class="field"><input id="evGoal" inputmode="numeric" placeholder="0" value="${x.goal ? nb(x.goal) : ''}"><span class="sub">FCFA</span></div></div>
+    <div data-m="fixe rembt"><div class="lab"><span data-m="fixe">Montant visé</span><span data-m="rembt">Montant à reconstituer</span></div><div class="field"><input id="evGoal" inputmode="numeric" placeholder="0" value="${x.goal ? nb(x.goal) : ''}"><span class="sub">FCFA</span></div></div>
     <div data-m="mois"><div class="lab">Charges par mois</div><div class="field"><input id="evChg" inputmode="numeric" placeholder="${chargesM() ? nb(chargesM()) + ' (ton plan)' : '0'}" value="${x.chg ? nb(x.chg) : ''}"><span class="sub">FCFA</span></div>
       <div class="lab">Nombre de mois</div><div class="field"><input id="evMult" inputmode="numeric" placeholder="6" value="${x.mult && x.mult !== 6 ? x.mult : ''}"></div></div>
-    <div data-m="fixe mois rembt vers"><div class="lab"><span data-m="fixe mois">Versement prévu par mois</span><span data-m="rembt">Remboursé par mois</span><span data-m="vers">Versement mensuel</span></div><div class="field"><input id="evMo" inputmode="numeric" placeholder="0" value="${x.mo ? nb(x.mo) : ''}"><span class="sub">FCFA</span></div></div>
+    <div data-m="fixe mois rembt vers"><div class="lab"><span data-m="fixe mois">Versement prévu par mois</span><span data-m="rembt">Versé chaque mois</span><span data-m="vers">Versement mensuel</span></div><div class="field"><input id="evMo" inputmode="numeric" placeholder="0" value="${x.mo ? nb(x.mo) : ''}"><span class="sub">FCFA</span></div></div>
     <div data-m="rembt"><div class="lab">À partir de</div><div class="field"><input id="evFrom" type="month" value="${x.from || ymOf(today())}"></div></div>
-    <div data-m="vers"><div class="lab">Jour du versement</div><div class="field"><input id="evDay" inputmode="numeric" placeholder="25" value="${x.day && x.day !== 25 ? x.day : ''}"></div>
-      <div class="lab">Jusqu'à</div><div class="field"><input id="evUntil" type="month" value="${x.until || ''}"></div></div>
+    <div data-m="vers rembt"><div class="lab">Jour du versement</div><div class="field"><input id="evDay" inputmode="numeric" placeholder="${goalMode(x) === 'rembt' ? 'par ex. 5' : dayOf(x)}" value="${x.day ? x.day : ''}"></div></div>
+    <div data-m="vers"><div class="lab">Jusqu'à${x.id === 'bloq' && loanEndYm() && !x.until ? ' <small>(fin du prêt : ' + ymLabel(loanEndYm()) + ')</small>' : ''}</div><div class="field"><input id="evUntil" type="month" value="${x.until || ''}"></div></div>
     <div class="row" style="margin-top:14px"><div class="grow"><b>Épargne bloquée</b><div class="sub">Pas de retrait possible, hors mois de liberté</div></div><button class="sw ${x.locked ? 'on' : ''}" data-act="envLock" data-v="${id}" role="switch" aria-checked="${!!x.locked}"></button></div>
     <div class="lab">Solde de départ au ${fmtShort(S.since)}</div><div class="field"><input id="evStart" inputmode="numeric" placeholder="0" value="${x.start ? nb(x.start) : ''}"><span class="sub">FCFA</span></div>
     <button class="btn gap" data-act="envSave" data-v="${id}">Enregistrer</button>
@@ -1208,7 +1217,7 @@ function envModal(id) {
   gmShow();
 }
 function envDetail(x) {
-  ui.modal = x.id; const g = goalInfo(x), key = 'ep:' + x.id, mo = m(g.mo), day = x.day || 25;
+  ui.modal = x.id; const g = goalInfo(x), key = 'ep:' + x.id, mo = m(g.mo), day = dayOf(x);
   const hist = sortTx(S.tx.filter(t => t.acc === key || t.to === key)).slice(0, 6);
   const row = (l, v, sub) => `<div class="ln evr"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b>${v}</b></div>`;
   let rows = '';
@@ -1217,11 +1226,12 @@ function envDetail(x) {
     + (g.mo ? row('Versement prévu', mo + ' par mois') : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
   else if (g.gm === 'fixe') rows = row('Objectif', g.target ? m(g.target) : '–') + (g.target ? row('Reste à mettre', m(g.left)) : '') + (g.mo ? row('Versement prévu', mo + ' par mois') : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
   else if (g.gm === 'rembt') rows = row('Montant total', m(g.target)) + row('Reçu', m(g.main), g.count ? g.count + ' versement' + (g.count > 1 ? 's' : '') : '') + row('Reste', m(g.left)) + (g.mo ? row('Par mois', mo) + row('Mois restants', g.months || 0) : '') + (g.end ? row('Fin prévue', cap(ymLabel(g.end))) : '');
-  else if (g.gm === 'vers') rows = (g.mo ? row('Versement', `${mo} le ${day}`) : '') + row('Versé depuis le début', m(g.deposited)) + (g.interest ? row('Intérêts', m(g.interest)) : '') + (x.until ? row('Versements restants', g.n, "jusqu'en " + ymLabel(x.until)) + row('Projection', '≈ ' + m(g.target), 'sans compter les intérêts à venir') : '');
+  else if (g.gm === 'vers') rows = (g.mo ? row('Versement', `${mo} le ${day}`) : '') + row('Versé depuis le début', m(g.deposited)) + (g.interest ? row('Intérêts', m(g.interest)) : '') + (untilOf(x) ? row('Versements restants', g.n, "jusqu'en " + ymLabel(untilOf(x))) + row('Projection', '≈ ' + m(g.target), 'sans compter les intérêts à venir') : '');
   const main = g.gm === 'rembt' ? g.main : g.bal;
-  const act = g.due ? `<button class="btn gap brandb" data-act="goalOk" data-v="${x.id}">${g.gm === 'rembt' ? 'Valider le remboursement du mois' : 'Valider le versement du mois'} · ${mo}</button>`
+  const act = g.due ? `<button class="btn gap brandb" data-act="goalOk" data-v="${x.id}">${g.gm === 'rembt' ? 'Valider le versement reçu ce mois' : 'Valider le versement du mois'} · ${mo}</button>`
     : `<button class="btn gap brandb" data-act="envTrf" data-v="${x.id}">Virement vers ce compte</button>`;
   openModal(`<div class="sh"><button data-act="close">Fermer</button><b>${esc(x.name)}</b><button data-act="envEdit" data-v="${x.id}">Modifier</button></div>
+    ${goalTitle(x) ? `<div class="sub" style="text-align:center;margin-top:6px">${goalTitle(x)}${x.id === 'bloq' ? ' · liée au prêt' : ''}</div>` : ''}
     <div class="evtop">${g.target ? ringChart([Math.min(main, g.target)], g.target, `<b>${Math.min(g.p, 999)} %</b><small>${g.gm === 'rembt' ? 'reçu' : "de l'objectif"}</small>`) : epIco(x)}
       <div class="evbig"><div class="lbl">${g.gm === 'rembt' ? 'Reçu' : x.locked ? 'Solde bloqué' : 'Solde'}</div><b>${m(main)}</b><small>FCFA</small>${g.gm === 'rembt' ? `<div class="sub">Sur le compte : ${m(g.bal)}</div>` : ''}</div></div>
     ${rows ? `<div class="evrows">${rows}</div>` : `<div class="dnote">Pas d'objectif. Touche Modifier pour en fixer un.</div>`}
@@ -1561,7 +1571,7 @@ document.addEventListener('click', async e => {
       x.name = $('evName').value.trim().slice(0, 24) || x.name; x.note = $('evNote').value.trim().slice(0, 60);
       x.goal = num($('evGoal').value); x.start = num($('evStart').value);
       x.gm = ui.evGm || ''; x.mo = num($('evMo').value); x.chg = num($('evChg').value); x.mult = Math.min(Math.max(num($('evMult').value) || 6, 1), 60);
-      x.day = Math.min(Math.max(num($('evDay').value) || 25, 1), 31);
+      x.day = num($('evDay').value) ? Math.min(Math.max(num($('evDay').value), 1), 31) : (ui.evGm === 'vers' ? (x.id === 'bloq' ? 30 : 25) : 0);
       x.from = /^\d{4}-\d{2}$/.test($('evFrom').value) ? $('evFrom').value : null; x.until = /^\d{4}-\d{2}$/.test($('evUntil').value) ? $('evUntil').value : null;
       ui.evEdit = false; save(); render(); envModal(v); toast('Enregistré'); break;
     }
