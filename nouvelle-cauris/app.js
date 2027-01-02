@@ -1109,9 +1109,10 @@ function paySteps(st) {
   const rent = planOf(mk).Loyer || 0;
   if (rent && !out.some(x => /loyer/i.test(x.name || ''))) { const paidR = spentCat('Loyer', mk); out.push({name:'Loyer', sub: paidR >= rent ? 'Payé' : paidR ? `${m(paidR)} déjà payés` : 'Selon ton plan du cycle', amt:rent, ok: paidR >= rent, act:'payRent', v:st.id}); }
   // épargne forcée : ton versement mensuel sur le compte bloqué, à chaque paie (même si le 30 tombe hors du cycle)
-  S.ep.filter(x => x.locked).forEach(x => { if (out.some(o => o.act === 'goalOk' && o.v === x.id)) return;
-    const mo = x.mo || 30000, put = S.tx.filter(t => t.t === 'trf' && t.to === 'ep:' + x.id && t.d >= st.d && inMk(t, mk)).reduce((q, t) => q + t.amt, 0);
-    out.push({name:'Épargne forcée', sub:'', amt:mo, ok:false, put, act:'payBloq', v:st.id + '~' + x.id}); });
+  { const bq = S.ep.find(x => x.id === 'bloq') || S.ep.find(x => x.locked) || S.ep.find(x => /bloqu/i.test(x.name || ''));
+    if (bq) { for (let i = out.length - 1; i >= 0; i--) if (out[i].act === 'goalOk' && out[i].v === bq.id) out.splice(i, 1); // une seule ligne, la nôtre
+      const mo = bq.mo || 30000 /* le versement du cycle en cours seulement, pas de cumul */, put = S.tx.filter(t => t.t === 'trf' && t.to === 'ep:' + bq.id && !isEp(t.acc) && t.d >= st.d && inMk(t, mk)).reduce((q, t) => q + t.amt, 0);
+      out.push({name:'Épargne forcée', sub:'', amt:mo, ok:false, put, act:'payBloq', v:st.id + '~' + bq.id}); } }
   // famille : ce que tu envoies à la famille, montant que tu règles toi-même (repris d'une paie à l'autre)
   { const fam = S.payFam != null ? S.payFam : (planOf(mk).Famille || 0);
     out.push({name:'Famille', sub:'', amt:fam, ok:false, act:'payFam', v:st.id}); }
