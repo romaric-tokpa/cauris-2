@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05r'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05s'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -357,7 +357,7 @@ function calc() {
     else if (t.t === 'wishout') add(t.acc, t.amt);
     else if (t.t === 'back' || t.t === 'borrow') add(t.acc, t.amt - (t.fee || 0)); // frais à ta charge déduits
     else if (t.t === 'rev' || t.t === 'adj') add(t.acc, t.amt);
-    else if (t.t === 'trf') { add(t.acc, -(t.amt + (t.fee || 0))); add(t.to, t.amt); }
+    else if (t.t === 'trf') { const fi = t.feeIn ? (t.fee || 0) : 0; add(t.acc, -(t.amt + (t.fee || 0) - fi)); add(t.to, t.amt - fi); } // vers Djamo : les frais sont pris à l'arrivée
     else if (t.t === 'pass') add(t.acc, t.amt); // argent de passage : sur ton compte, mais pas à toi
     else if (t.t === 'passout') add(t.acc, -t.amt);
   }
@@ -375,6 +375,8 @@ const epTotal = () => S.ep.reduce((s, x) => s + E[x.id], 0);
 const epFree = () => S.ep.reduce((s, x) => s + (x.locked ? 0 : E[x.id]), 0);
 const epLocked = () => S.ep.reduce((s, x) => s + (x.locked ? E[x.id] : 0), 0);
 const inMk = (t, mk) => mkOf(t.d) === mk;
+// vers Djamo, les frais sont coupés sur l'argent qui arrive (1 000 envoyés, 990 reçus) ; ailleurs, ils sortent du compte de départ
+const FEE_IN = id => id === 'djamo';
 const feeOf = t => ['trf', 'dep', 'lend', 'borrow', 'back', 'repay', 'wish'].includes(t.t) ? (t.fee || 0) : 0;
 const spentCat = (c, mk) => S.tx.reduce((s, t) => s + (inMk(t, mk) ? ((t.t === 'dep' && t.cat === c ? t.amt : 0) + (c === 'Frais' ? feeOf(t) : 0)) : 0), 0);
 const monthSpent = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? (t.t === 'dep' ? t.amt : 0) + feeOf(t) : 0), 0);
@@ -728,7 +730,7 @@ const feeBox = (id, type) => { const lf = (S.tx.slice().reverse().find(t => t.t 
 function txRow(t) {
   const when = (t.d === today() ? '' : fmtShort(t.d) + ' · ') + t.h;
   const open = `<button class="it" data-act="tx" data-v="${t.id}">`;
-  if (t.t === 'trf') return `${open}${ci('Transfert')}<div class="t"><b>${esc(placeName(t.acc))} → ${esc(placeName(t.to))}</b><span>Transfert · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.label ? ' · ' + esc(t.label) : ''}</span></div><span class="amt">${m(t.amt)}</span></button>`;
+  if (t.t === 'trf') return `${open}${ci('Transfert')}<div class="t"><b>${esc(placeName(t.acc))} → ${esc(placeName(t.to))}</b><span>Transfert · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' + (t.feeIn ? ', reçu ' + nb(t.amt - t.fee) : '') : ''}${t.label ? ' · ' + esc(t.label) : ''}</span></div><span class="amt">${m(t.amt)}</span></button>`;
   if (t.t === 'rev') return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${esc(t.cat)} · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'adj') return `${open}${ci('Écart')}<div class="t"><b>Écart non retrouvé</b><span>Revue · ${esc(placeName(t.acc))} · ${when}</span></div><span class="amt ${t.amt < 0 ? 'neg' : 'pos'}">${t.amt < 0 ? '−' : '+'}${m(Math.abs(t.amt))}</span></button>`;
   if (t.t === 'lend') return `${open}${ci('Famille')}<div class="t"><b>Prêté à ${esc(t.who)}</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
@@ -744,7 +746,7 @@ function txRow(t) {
 
 // page d'un compte : tout ce qui l'a touché, avec le solde en fin de journée
 const effOn = (t, id) => {
-  if (t.t === 'trf') return (t.acc === id ? -(t.amt + (t.fee || 0)) : 0) + (t.to === id ? t.amt : 0);
+  if (t.t === 'trf') { const fi = t.feeIn ? (t.fee || 0) : 0; return (t.acc === id ? -(t.amt + (t.fee || 0) - fi) : 0) + (t.to === id ? t.amt - fi : 0); }
   if (t.acc !== id) return 0;
   if (['dep', 'lend', 'repay', 'wish'].includes(t.t)) return -(t.amt + (t.fee || 0));
   if (t.t === 'back' || t.t === 'borrow') return t.amt - (t.fee || 0);
@@ -1504,8 +1506,9 @@ function renderSaisie() {
     let prev = '', short = 0;
     if (s.mode === 'dep' && a) { const x = accOf(s.acc); short = a + fee - B[x.id]; prev = short > 0 ? `<span style="color:var(--or)">Pas assez sur ${esc(x.name)} : il manque <b style="color:var(--or)">${nb(short)}</b></span>` : `${esc(x.name)} : ${m(B[x.id])} → <b>${m(B[x.id] - a - fee)}</b>`; }
     if (s.mode === 'rev' && a) prev = s.acc === 'ep' ? `Va sur ton épargne : <b>hors reste à dépenser</b>` : `${esc(accOf(s.acc).name)} : ${m(B[s.acc])} → <b>${m(B[s.acc] + a)}</b>`;
+    const fIn = s.mode === 'trf' && FEE_IN(dst) && fee > 0;
     if (s.mode === 'trf' && a) {
-      short = a + fee - balOf(src);
+      short = a + (fIn ? 0 : fee) - balOf(src);
       if (short > 0) prev = `<span style="color:var(--or)">Pas assez sur ${esc(placeName(src))} : il manque <b style="color:var(--or)">${nb(short)}</b></span>`;
       else if (isEp(dst) && !isEp(src)) prev = `Ton reste à dépenser baisse de <b>${m(a + fee)}</b>`;
       else if (isEp(src) && !isEp(dst)) prev = `Ton reste à dépenser monte de <b>${m(a - fee)}</b>`;
@@ -1576,6 +1579,7 @@ function renderSaisie() {
       <div class="lab">Vers</div>${accTiles(s.to, 'sTo', true)}
       ${s.to === 'ep' ? envChips('env') : ''}
       ${feeField}
+      ${fIn && a ? `<div class="fin"><span>Frais pris à l'arrivée</span><b>${esc(placeName(dst))} reçoit ${m(a - fee)}</b></div>` : ''}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
     if (s.mode === 'pass') { const xk = s.pk === 'xch';
       body = `<div class="seg">${[['garde', 'Je garde pour lui'], ['xch', 'Échange']].map(([k, l]) => `<button class="${(xk ? 'xch' : 'garde') === k ? 'on' : ''}" data-act="sPk" data-v="${k}">${l}</button>`).join('')}</div>
@@ -1619,7 +1623,8 @@ function saveSaisie() {
     if (s.mode === 'dep' && a + fee + chg - plus > B[s.acc] && !s.force) { toast(`Solde insuffisant sur ${accOf(s.acc).name}`, false); return false; }
     if (s.mode === 'trf') {
       if (src === dst || (s.acc === 'ep' && s.to === 'ep' && s.fromEnv === s.env)) { toast('Choisis deux comptes différents', false); return false; }
-      if (a + fee > balOf(src)) { toast(`Solde insuffisant sur ${placeName(src)}`, false); return false; }
+      if (a + (FEE_IN(dst) ? 0 : fee) > balOf(src)) { toast(`Solde insuffisant sur ${placeName(src)}`, false); return false; }
+      if (FEE_IN(dst) && fee >= a) { toast('Les frais dépassent le montant envoyé', false); return false; }
     }
     return true;
   });
@@ -1636,7 +1641,7 @@ function saveSaisie() {
   else if (s.mode === 'dep' && s.editId) base.leg = undefined;
   if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, out:s.cat === 'Nourriture' && s.out ? true : undefined, need:s.need, tag:(s.tag || '').trim().slice(0, 30) || undefined, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
-  else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee});
+  else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee}, FEE_IN(dst) && fee ? {feeIn:true} : {});
   snap();
   const before = t.t === 'dep' ? spentCat(t.cat, mkOf(t.d)) - (s.editId ? (S.tx.find(x => x.id === s.editId)?.cat === t.cat ? S.tx.find(x => x.id === s.editId).amt : 0) : 0) : 0;
   if (s.editId) { const i = S.tx.findIndex(x => x.id === s.editId), old = S.tx[i]; if (old && old.items && t.t === 'dep') { t.items = old.items; t.shop = old.shop; } S.tx[i] = t; }
