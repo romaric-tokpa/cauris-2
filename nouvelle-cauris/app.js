@@ -1571,6 +1571,7 @@ function txModal(id) {
     <div class="card list">${txRow(t).replace('<button', '<div').replace(/<\/button>$/, '</div>').replace(/data-act="tx"/, '')}</div>
     <div class="sub" style="margin:10px 2px 0">${fmtDay(t.d)} à ${t.h}</div>
     ${editable ? `<button class="btn sec gap" data-act="txEdit" data-v="${id}">Modifier</button>` : ''}
+    ${t.t === 'pass' && passLeft(id) > 0 ? `<button class="btn gap" data-act="passOut" data-v="${id}">Remettre à ${esc(t.who)} · ${m(passLeft(id))}</button>` : ''}
     
     <button class="btn or gap" data-act="txDel" data-v="${id}">Supprimer l'opération</button>`);
 }
@@ -1579,7 +1580,7 @@ function txModal(id) {
 function passModal() {
   ui.modal = 'pass'; const l = passOpen();
   openModal(`<div class="sh"><button data-act="close">Fermer</button><b>Pas à moi</b><span style="width:52px"></span></div>
-    <div class="list">${l.length ? l.map(t => `<div class="it">${ci('Transfert')}<div class="t"><b>${esc(t.who)}</b><span>${esc(placeName(t.acc))} · ${fmtShort(t.d)}</span></div><span class="amt">${m(passLeft(t.id))}</span><button class="dic" data-act="passOut" data-v="${t.id}" aria-label="Remettre">→</button></div>`).join('') : '<div class="empty">Rien en garde</div>'}</div>`);
+    <div class="list">${l.length ? l.map(t => `<div class="it">${ci('Transfert')}<div class="t"><b>${esc(t.who)}</b><span>${esc(placeName(t.acc))} · ${fmtShort(t.d)}</span></div><span class="amt">${m(passLeft(t.id))}</span><button class="btn sm sec premit" data-act="passOut" data-v="${t.id}">Remettre</button></div>`).join('') : '<div class="empty">Rien en garde</div>'}</div>`);
 }
 function passOutModal(id, keep) {
   const p = S.tx.find(x => x.id === id); if (!p) return; if (!keep) ui.poAcc = p.acc; ui.modal = id; const left = passLeft(id), acc = ui.poAcc || p.acc;
