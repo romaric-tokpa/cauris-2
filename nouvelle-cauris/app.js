@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04u'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04v'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1011,6 +1011,7 @@ function vReglages() {
     <button class="it" data-act="go" data-v="revue"><div class="t"><b>Revue du dimanche</b></div><span class="chev">›</span></button>
     <button class="it" data-act="go" data-v="envies"><div class="t"><b>Liste d'envies</b><span>${S.envies.length} en réflexion${S.envSaved ? ' · ' + m(S.envSaved) + ' économisés' : ''}</span></div><span class="chev">›</span></button>
     <button class="it" data-act="go" data-v="journal"><div class="t"><b>Historique complet</b></div><span class="chev">›</span></button>
+    <button class="it" data-act="go" data-v="courses"><div class="t"><b>Mes courses</b><span>${courses().length ? courses().length + ' ticket' + (courses().length > 1 ? 's' : '') : 'Scanne tes tickets'}</span></div><span class="chev">›</span></button>
   </div>
   <h2>Données</h2>
   <div class="card list"><button class="it" data-act="wipe"><div class="t"><b style="color:var(--or)">${ui.wipeArmed ? 'Touche encore pour tout effacer' : 'Effacer toutes les données'}</b><span>${SY.on ? 'La copie en ligne reste' : ''}</span></div></button></div>
@@ -1460,7 +1461,7 @@ function openSaisie(pre = {}) {
   $('veil').classList.add('on'); $('sheet').classList.add('on');
   if (!saisie.amt) setTimeout(() => $('sAmt')?.focus({preventScroll:true}), 60);
 }
-function closeSheet() { $('veil').classList.remove('on'); $('sheet').classList.remove('on'); saisie = null; ui.modal = null; ui.payRet = false; }
+function closeSheet() { ui.scan = null; $('veil').classList.remove('on'); $('sheet').classList.remove('on'); saisie = null; ui.modal = null; ui.payRet = false; }
 
 function withoutEdit(fn) {
   // calcule les soldes comme si l'opération modifiée n'existait pas
@@ -1504,6 +1505,7 @@ function renderSaisie() {
     const feeField = `<div class="ln"><span>Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span>FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
     let body = '';
     if (s.mode === 'dep') body = `
+      ${s.editId || s.rem || s.debt ? '' : `<button class="scanl" data-act="scanOpen">${SCAN_ICO}<span>Scanner un ticket de courses</span></button>`}
       ${s.editId || s.rem || s.debt ? '' : (() => { const q = quickChips();
         return q.length ? `<div class="chips qk">${q.map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l || c)} <b>${nb(+v)}</b></button>`).join('')}</div>` : ''; })()}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
@@ -1599,7 +1601,7 @@ function saveSaisie() {
   else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee});
   snap();
   const before = t.t === 'dep' ? spentCat(t.cat, mkOf(t.d)) - (s.editId ? (S.tx.find(x => x.id === s.editId)?.cat === t.cat ? S.tx.find(x => x.id === s.editId).amt : 0) : 0) : 0;
-  if (s.editId) { const i = S.tx.findIndex(x => x.id === s.editId); S.tx[i] = t; }
+  if (s.editId) { const i = S.tx.findIndex(x => x.id === s.editId), old = S.tx[i]; if (old && old.items && t.t === 'dep') { t.items = old.items; t.shop = old.shop; } S.tx[i] = t; }
   else S.tx.push(t);
   if (s.envId) S.envies = S.envies.filter(e => e.id !== s.envId);
   // la monnaie rendue sur un autre compte, et le complément payé avec un autre compte, sont des transferts liés (pas des dépenses)
@@ -1663,6 +1665,92 @@ function repayModal(d) {
 }
 function openModal(html) { $('sheetIn').innerHTML = '<div class="sai">' + html + '</div>'; $('veil').classList.add('on'); $('sheet').classList.add('on'); }
 
+/* ---------- courses : un ticket scanné devient une dépense avec ses articles (la photo n'est jamais gardée) ---------- */
+const SCAN_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>';
+const itemKey = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const courses = () => S.tx.map((t, i) => [t, i]).filter(([t]) => t.t === 'dep' && Array.isArray(t.items)).sort((a, b) => (b[0].d + b[0].h).localeCompare(a[0].d + a[0].h) || b[1] - a[1]).map(x => x[0]); // la plus récente d'abord
+// le dernier achat du même article avant une date (pour comparer les prix)
+function lastBuy(name, skipId) { // skipId : la course elle-même ; on ne regarde que les courses plus anciennes qu'elle
+  const k = itemKey(name); if (!k) return null; const l = courses(), from = skipId ? l.findIndex(c => c.id === skipId) + 1 : 0;
+  for (const c of l.slice(Math.max(from, 0))) { const it = c.items.find(x => itemKey(x.n) === k); if (it) return {p:it.p, q:it.q || 1, d:c.d, shop:c.shop || c.label}; }
+  return null;
+}
+const unitP = (p, q) => q && q !== 1 ? p / q : p;
+function priceDiff(it, prev) { if (!prev) return ''; const d = Math.round(unitP(it.p, it.q) - unitP(prev.p, prev.q)); return `<small class="${d > 0 ? 'up' : ''}">${d === 0 ? 'même prix' : (d > 0 ? '+' : '−') + nb(Math.abs(d))} · ${fmtShort(prev.d)}</small>`; }
+
+function scanOpen() {
+  if (!SY.on || !SY.auth) { toast('Le scan passe par ta sauvegarde en ligne : active-la dans Réglages', false); return; }
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) scanFile(f); };
+  inp.click();
+}
+async function scanFile(file) {
+  const acc = saisie && saisie.acc || 'cash';
+  ui.scan = {busy:true}; ui.modal = 'course'; saisie = null;
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Ticket</b><span style="width:52px"></span></div><div class="scanw"><i></i><span>Lecture du ticket…</span></div>`);
+  let b64 = '';
+  try { // réduit la photo (plus rapide à envoyer) ; elle reste en mémoire le temps de l'envoi, puis elle est oubliée
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); b64 = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } catch (e) { ui.scan = null; closeSheet(); toast('Photo illisible, réessaie', false); return; }
+  let r, j = {};
+  try { r = await fetch('./api/scan', {method:'POST', cache:'no-store', headers:{'content-type':'application/json', 'x-cauris-auth':SY.auth}, body:JSON.stringify({image:b64, media:'image/jpeg'})}); j = await r.json().catch(() => ({})); }
+  catch (e) { ui.scan = null; closeSheet(); toast('Pas de réseau : le scan a besoin d\'internet', false); return; }
+  b64 = '';
+  if (ui.modal !== 'course') return; // tu as annulé pendant la lecture
+  if (!r.ok) {
+    ui.scan = null; closeSheet();
+    const why = r.status === 503 && j.missing ? 'Ajoute ' + j.missing.join(', ') + ' dans Vercel, puis redéploie' : r.status === 401 ? 'Code incorrect' : r.status === 422 ? 'Ticket illisible : reprends la photo bien à plat, avec de la lumière' : r.status === 502 && j.why === 'key' ? 'La clé ANTHROPIC_API_KEY est refusée : vérifie-la dans Vercel' : r.status === 404 ? 'Le scan n\'est pas encore sur le serveur : redéploie Cauris' : 'Le scan n\'a pas marché, réessaie';
+    toast(why, false); return;
+  }
+  const d = j.date && j.date <= today() && j.date >= S.since ? j.date : today();
+  ui.scan = {store:j.store || '', d, items:(j.items || []).map(x => ({n:x.name, q:x.qty || 1, p:x.price})), tick:j.total || 0, total:j.total || (j.items || []).reduce((q, x) => q + x.price, 0), acc, cat:'Nourriture'};
+  courseModal();
+}
+function courseModal() {
+  const c = ui.scan; if (!c) return; ui.modal = 'course';
+  const sum = c.items.reduce((q, x) => q + (+x.p || 0), 0), ids = byUse(dailyAccs().map(a => a.id));
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>${c.editId ? 'Course' : 'Ton ticket'}</b><span style="width:52px"></span></div>
+  <div class="csum"><input class="cstore" data-sc="store" value="${esc(c.store)}" placeholder="Magasin" aria-label="Magasin"><span>${fmtDay(c.d)}</span></div>
+  <div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" aria-label="Article">${priceDiff(x, lastBuy(x.n, c.editId))}</div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div>`).join('')}
+    <button class="rvl" data-act="scAdd" style="margin-top:6px">Ajouter une ligne</button></div>
+  <div class="ctot"><span>Total payé</span><input inputmode="numeric" data-sc="total" value="${nb(c.total)}" aria-label="Total payé"><span>FCFA</span></div>
+  ${sum !== c.total && c.items.length ? `<div class="sub" style="margin-top:6px">Les lignes font ${m(sum)}${c.tick ? ', le ticket dit ' + m(c.tick) : ''}.</div>` : ''}
+  <div class="lab">Payé avec</div>
+  <div class="cacc">${ids.map(id => `<button class="arow${c.acc === id ? ' on' : ''}" data-act="scAcc" data-v="${id}">${logo(id, true)}<span class="an">${esc(accOf(id).name)}</span><span class="ab">${m(B[id])}</span><span class="ack">${c.acc === id ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span></button>`).join('')}</div>
+  <div class="lab">Catégorie</div>
+  <div class="chips">${['Nourriture'].concat(CATS().filter(x => x !== 'Nourriture').slice(0, 7)).map(x => `<button class="chip${c.cat === x ? ' on' : ''}" data-act="scCat" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <button class="btn gap brandb" data-act="scSave" ${c.total > 0 ? '' : 'disabled'}>Enregistrer la course · ${m(c.total)}</button>
+  <div class="pdf">La photo n'est pas gardée. Seuls les articles et les prix restent.</div>`);
+}
+function courseSave() {
+  const c = ui.scan; if (!c || !(c.total > 0) || !accOf(c.acc)) return;
+  const items = c.items.filter(x => String(x.n || '').trim()).map(x => ({n:String(x.n).trim().slice(0, 80), q:+x.q || 1, p:Math.round(+x.p || 0)}));
+  snap();
+  if (c.editId) { const t = S.tx.find(x => x.id === c.editId); if (t) Object.assign(t, {amt:c.total, acc:c.acc, cat:c.cat, label:c.store || 'Courses', shop:c.store, items}); }
+  else S.tx.push({id:uid(), t:'dep', amt:c.total, acc:c.acc, cat:c.cat, need:'besoin', label:c.store || 'Courses', shop:c.store, items, d:c.d, h:now()});
+  const ed = !!c.editId; ui.scan = null; save(); closeSheet(); render();
+  toast(ed ? 'Course modifiée' : `Course enregistrée · ${m(c.total)}`);
+}
+function courseEdit(id) {
+  const t = S.tx.find(x => x.id === id); if (!t) return;
+  ui.scan = {editId:id, store:t.shop || t.label || '', d:t.d, items:(t.items || []).map(x => Object.assign({}, x)), tick:0, total:t.amt, acc:t.acc, cat:t.cat};
+  courseModal();
+}
+// mes courses : l'historique, et l'évolution du prix de chaque article d'un cycle à l'autre
+function vCourses() {
+  const mk = mkOf(today()), l = courses(), cyc = l.filter(t => inMk(t, mk)), tot = cyc.reduce((q, t) => q + t.amt, 0), plan = planOf(mk).Nourriture || 0;
+  const by = {}; l.slice().reverse().forEach(c => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; (by[k] = by[k] || {n:x.n, h:[]}).h.push({p:unitP(x.p, x.q), d:c.d}); }));
+  const arts = Object.values(by).filter(a => a.h.length > 1).sort((a, b) => b.h.length - a.h.length).slice(0, 15);
+  return `${backBtn()}<div class="sub">Courses</div><h1>Mes courses</h1>
+  <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>ce cycle${plan ? ' · ' + m(plan) + ' prévus' : ''}</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div>${plan ? `<div><b class="${tot > plan ? 'neg' : 'in'}">${Math.round(tot / plan * 100)} %</b><span>du budget</span></div>` : ''}</div>
+  <button class="scanl" data-act="scanOpen" style="margin-top:14px">${SCAN_ICO}<span>Scanner un ticket</span></button>
+  ${l.length ? `<h2>Tes courses</h2><div class="rvs2">${l.slice(0, 40).map(c => { const open = ui.courseOpen === c.id; return `<div class="rvr"><button class="rvh crow2" data-act="courseOpen" data-v="${c.id}"><div class="rvn"><b>${esc(c.shop || c.label || 'Courses')}</b><span>${fmtDay(c.d)} · ${c.items.length} article${c.items.length > 1 ? 's' : ''} · ${esc(accOf(c.acc)?.name || '')}</span></div><div class="rvb"><b>${m(c.amt)}</b></div></button>
+    ${open ? `<div class="cl">${c.items.map(x => `<div class="clr"><div class="cn"><span>${esc(x.n)}${x.q && x.q !== 1 ? ` <em>× ${nb(x.q)}</em>` : ''}</span>${priceDiff(x, lastBuy(x.n, c.id))}</div><b>${sfmt(x.p) || '0'}</b></div>`).join('')}<div class="rva" style="margin-left:0"><button class="rvl" data-act="courseEdit" data-v="${c.id}">Modifier</button></div></div>` : ''}</div>`; }).join('')}</div>` : `<div class="sub" style="margin-top:16px">Scanne ton premier ticket : tes articles et leurs prix apparaîtront ici.</div>`}
+  ${arts.length ? `<h2>Tes articles</h2><div class="rvs2">${arts.map(a => { const lst = a.h[a.h.length - 1], pv = a.h[a.h.length - 2], d = Math.round(lst.p - pv.p); return `<div class="rvr"><div class="rvh"><div class="rvn"><b>${esc(a.n)}</b><span>${a.h.length} achats · dernier le ${fmtShort(lst.d)}</span></div><div class="rvb"><b>${nb(Math.round(lst.p))}</b><em class="${d > 0 ? '' : 'dn'}">${d === 0 ? 'même prix' : (d > 0 ? '+' : '−') + nb(Math.abs(d))}</em></div></div></div>`; }).join('')}</div>` : ''}`;
+}
+
 function txModal(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
   ui.modal = id;
@@ -1670,7 +1758,8 @@ function txModal(id) {
   openModal(`<div class="sh"><button data-act="close">Fermer</button><b>Opération</b><span style="width:52px"></span></div>
     <div class="card list">${txRow(t).replace('<button', '<div').replace(/<\/button>$/, '</div>').replace(/data-act="tx"/, '')}</div>
     <div class="sub" style="margin:10px 2px 0">${fmtDay(t.d)} à ${t.h}</div>
-    ${editable ? `<button class="btn sec gap" data-act="txEdit" data-v="${id}">Modifier</button>` : ''}
+    ${t.items && t.items.length ? `<div class="cl" style="margin-top:12px">${t.items.map(x => `<div class="clr"><span>${esc(x.n)}${x.q && x.q !== 1 ? ` <em>× ${nb(x.q)}</em>` : ''}</span><b>${sfmt(x.p) || '0'}</b></div>`).join('')}</div>` : ''}
+    ${editable ? `<button class="btn sec gap" data-act="${t.items ? 'courseEdit' : 'txEdit'}" data-v="${id}">Modifier</button>` : ''}
     ${t.t === 'pass' && passLeft(id) > 0 ? `<button class="btn gap" data-act="passOut" data-v="${id}">Remettre à ${esc(t.who)} · ${m(passLeft(id))}</button>` : ''}
     
     <button class="btn or gap" data-act="txDel" data-v="${id}">Supprimer l'opération</button>`);
@@ -1965,7 +2054,7 @@ function render() {
 try { ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false})); } catch (e) {}
 /* ---------- navigation : retour, geste depuis le bord gauche ---------- */
 const NAV = [];
-const VIEWS = () => ({compte:vCompte, avenir:vAvenir, setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
+const VIEWS = () => ({compte:vCompte, avenir:vAvenir, setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels, courses:vCourses});
 const prevState = () => (ui.sub === 'revue' && S.revDraft && S.revDraft.step === 2 ? {tab:ui.tab, sub:'revue', rstep:1} : null) || NAV[NAV.length - 1] || (ui.sub ? {tab:ui.tab, sub:null} : ui.tab !== 'accueil' ? {tab:'accueil', sub:null} : null);
 function viewHtml(st) { const t = ui.tab, sb = ui.sub, rs = S.revDraft && S.revDraft.step; ui.tab = st.tab; ui.sub = st.sub; if (st.rstep && S.revDraft) S.revDraft.step = st.rstep; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) { h = '<h1>Page indisponible</h1>'; } ui.tab = t; ui.sub = sb; if (st.rstep && S.revDraft) S.revDraft.step = rs; return h; }
 function goBack(quiet) {
@@ -2287,6 +2376,14 @@ document.addEventListener('click', async e => {
     case 'revNext': if (!S.revDraft) break; S.revDraft.step = 2; save(); render(); $('view').scrollTop = 0; break;
     case 'gapCause': { const r = S.revDraft; if (!r) break; r.gaps = r.gaps || {}; const e = (r.ent || {})[v], gap = e != null ? e - B[v] : 0; r.gaps[v] = {gap, cause:b.dataset.c}; save(); render(); break; }
     case 'revClose': S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); break;
+    case 'scanOpen': scanOpen(); break;
+    case 'scDel': if (ui.scan) { ui.scan.items.splice(+v, 1); courseModal(); } break;
+    case 'scAdd': if (ui.scan) { ui.scan.items.push({n:'', q:1, p:0}); courseModal(); } break;
+    case 'scAcc': if (ui.scan) { ui.scan.acc = v; courseModal(); } break;
+    case 'scCat': if (ui.scan) { ui.scan.cat = v; courseModal(); } break;
+    case 'scSave': courseSave(); break;
+    case 'courseEdit': closeSheet(); setTimeout(() => courseEdit(v), 200); break;
+    case 'courseOpen': ui.courseOpen = ui.courseOpen === v ? null : v; render(); break;
     case 'rvAll': { const r = S.revDraft; if (!r) break; r.ok = r.ok || {}; r.ent = r.ent || {}; dailyAccs().forEach(a => { if (r.ent[a.id] == null && r.open !== a.id) r.ok[a.id] = B[a.id]; }); save(); render(); break; }
     case 'rvOk': { const r = S.revDraft; if (!r) break; r.ok = r.ok || {}; r.ent = r.ent || {}; r.ok[v] = B[v]; delete r.ent[v]; if (r.gaps) delete r.gaps[v]; if (r.open === v) r.open = null; save(); render(); break; }
     case 'rvEdit': { const r = S.revDraft; if (!r) break; r.ent = r.ent || {}; r.ok = r.ok || {}; delete r.ok[v]; delete r.ent[v]; if (r.gaps) delete r.gaps[v]; r.open = v; save(); render(); setTimeout(() => { const el = $('real-' + v); if (el && el.focus) el.focus(); }, 60); break; }
@@ -2444,6 +2541,7 @@ document.addEventListener('change', e => {
   if (el.id === 'salFixe') { S.fixe = num(el.value); save(); }
   if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); if (key.startsWith('payFam|')) S.payFam = num(el.value); save(); paydayModal(sid); render(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
+  if (el.dataset && el.dataset.sc && ui.scan && ui.modal === 'course' && el.dataset.sc !== 'store' && el.dataset.sc !== 'n') courseModal();
   if (el.dataset && el.dataset.real && S.revDraft && ui.sub === 'revue') { const rr = S.revDraft; rr.ent = rr.ent || {}; if (String(el.value).trim() === '') delete rr.ent[el.dataset.real]; else rr.ent[el.dataset.real] = snum(el.value); rr.open = null; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }
@@ -2452,6 +2550,8 @@ document.addEventListener('change', e => {
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
 document.addEventListener('input', e => {
+  if (e.target.dataset && e.target.dataset.sc && ui.scan) { const k = e.target.dataset.sc, i = +e.target.dataset.i, v = e.target.value;
+    if (k === 'store') ui.scan.store = v; else if (k === 'total') ui.scan.total = num(v); else if (ui.scan.items[i]) ui.scan.items[i][k] = k === 'p' ? snum(v) : v; }
   if (e.target.classList && e.target.classList.contains('pdin')) { const [sid, key] = (e.target.dataset.pkey || '').split('#'); if (sid && key) { S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(e.target.value); if (key.startsWith('payFam|')) S.payFam = num(e.target.value); } }
   if (e.target.id === 'jQ') { ui.jq = e.target.value; const r = $('jRes'); if (r && ui.jq.trim()) { r.innerHTML = jResults(); return; } const pos = e.target.selectionStart; render(); const q = $('jQ'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (/^ev(Goal|Mo|Chg|Mult|Day|Start)$/.test(e.target.id)) evPreview();
