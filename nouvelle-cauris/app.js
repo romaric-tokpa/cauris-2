@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04x'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04y'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1520,7 +1520,7 @@ function renderSaisie() {
     const feeField = `<div class="ln"><span>Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span>FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
     let body = '';
     if (s.mode === 'dep') body = `
-      ${s.editId || s.rem || s.debt ? '' : `<button class="scanl" data-act="scanOpen">${SCAN_ICO}<span>Scanner un ticket de courses</span></button>`}
+      ${s.editId || s.rem || s.debt ? '' : `<button class="scanl" data-act="courseNew">${SCAN_ICO}<span>Saisir une course</span></button>`}
       ${s.editId || s.rem || s.debt ? '' : (() => { const q = quickChips();
         return q.length ? `<div class="chips qk">${q.map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l || c)} <b>${nb(+v)}</b></button>`).join('')}</div>` : ''; })()}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
@@ -1680,8 +1680,8 @@ function repayModal(d) {
 }
 function openModal(html) { $('sheetIn').innerHTML = '<div class="sai">' + html + '</div>'; $('veil').classList.add('on'); $('sheet').classList.add('on'); }
 
-/* ---------- courses : un ticket scanné devient une dépense avec ses articles (la photo n'est jamais gardée) ---------- */
-const SCAN_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>';
+/* ---------- courses : saisies à la main, une dépense avec ses articles et leurs prix ---------- */
+const SCAN_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>';
 const itemKey = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const courses = () => S.tx.map((t, i) => [t, i]).filter(([t]) => t.t === 'dep' && Array.isArray(t.items)).sort((a, b) => (b[0].d + b[0].h).localeCompare(a[0].d + a[0].h) || b[1] - a[1]).map(x => x[0]); // la plus récente d'abord
 // le dernier achat du même article avant une date (pour comparer les prix)
@@ -1694,63 +1694,62 @@ const unitP = (p, q) => q && q !== 1 ? p / q : p;
 const tripsOf = id => S.tx.filter(x => x.trip && x.link === id); // le transport pris pour aller faire une course (poste Déplacements)
 function priceDiff(it, prev) { if (!prev) return ''; const d = Math.round(unitP(it.p, it.q) - unitP(prev.p, prev.q)); return `<small class="${d > 0 ? 'up' : ''}">${d === 0 ? 'même prix' : (d > 0 ? '+' : '−') + nb(Math.abs(d))} · ${fmtShort(prev.d)}</small>`; }
 
-function scanOpen() {
-  if (!SY.on || !SY.auth) { toast('Le scan passe par ta sauvegarde en ligne : active-la dans Réglages', false); return; }
-  // l'iPhone propose « Prendre une photo » ou la photothèque
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.cssText = 'position:fixed;left:-999px;opacity:0';
-  try { document.body.appendChild(inp); } catch (e) {}
-  inp.onchange = () => { const f = inp.files && inp.files[0]; try { inp.remove(); } catch (e) {} if (f) scanFile(f); };
-  inp.click();
+// une course saisie à la main : article + prix, les articles déjà achetés se retrouvent en un geste avec leur dernier prix
+function courseNew() {
+  const acc = saisie && accOf(saisie.acc) ? saisie.acc : 'cash';
+  saisie = null; ui.scan = {store:'', d:today(), items:[], total:0, auto:true, acc, cat:'Nourriture', trips:[], qn:'', qp:''};
+  courseModal(); setTimeout(() => { const el = $('cQn'); if (el && el.focus) el.focus(); }, 320);
 }
-async function scanFile(file) {
-  const acc = saisie && saisie.acc || 'cash';
-  ui.scan = {busy:true}; ui.modal = 'course'; saisie = null;
-  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Ticket</b><span style="width:52px"></span></div><div class="scanw"><i></i><span>Lecture du ticket…</span></div>`);
-  let b64 = '';
-  try { // réduit la photo (plus rapide à envoyer) ; elle reste en mémoire le temps de l'envoi, puis elle est oubliée
-    const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); b64 = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
-  } catch (e) { ui.scan = null; closeSheet(); toast('Photo illisible, réessaie', false); return; }
-  let r, j = {};
-  try { r = await fetch('./api/scan', {method:'POST', cache:'no-store', headers:{'content-type':'application/json', 'x-cauris-auth':SY.auth}, body:JSON.stringify({image:b64, media:'image/jpeg'})}); j = await r.json().catch(() => ({})); }
-  catch (e) { ui.scan = null; closeSheet(); toast('Pas de réseau : le scan a besoin d\'internet', false); return; }
-  b64 = '';
-  if (ui.modal !== 'course') return; // tu as annulé pendant la lecture
-  if (!r.ok) {
-    ui.scan = null; closeSheet();
-    const why = r.status === 503 && j.missing ? 'Ajoute ' + j.missing.join(', ') + ' dans Vercel, puis redéploie' : r.status === 401 ? 'Code incorrect' : r.status === 422 ? 'Ticket illisible : reprends la photo bien à plat, avec de la lumière' : r.status === 502 && j.why === 'key' ? 'La clé ANTHROPIC_API_KEY est refusée : vérifie-la dans Vercel' : r.status === 404 ? 'Le scan n\'est pas encore sur le serveur : redéploie Cauris' : 'Le scan n\'a pas marché, réessaie';
-    toast(why, false); return;
-  }
-  const d = j.date && j.date <= today() && j.date >= S.since ? j.date : today();
-  ui.scan = {store:j.store || '', d, items:(j.items || []).map(x => ({n:x.name, q:x.qty || 1, p:x.price})), tick:j.total || 0, total:j.total || (j.items || []).reduce((q, x) => q + x.price, 0), acc, cat:'Nourriture'};
-  courseModal();
+// tes articles déjà achetés, les plus fréquents d'abord, avec leur dernier prix
+function pastArts() {
+  const by = {}; courses().forEach((c, ci) => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; if (!by[k]) by[k] = {k, n:x.n, p:x.p, q:x.q || 1, c:0, r:ci}; by[k].c++; }));
+  return Object.values(by).sort((a, b) => b.c - a.c || a.r - b.r);
+}
+function sugHtml() {
+  const c = ui.scan; if (!c) return ''; const q = itemKey(c.qn), have = new Set(c.items.map(x => itemKey(x.n)));
+  const l = pastArts().filter(a => !have.has(a.k) && (!q || a.k.includes(q) || a.k.split(' ').some(w => w.startsWith(q)))).slice(0, q ? 6 : 8);
+  return l.map(a => `<button class="chip" data-act="scPick" data-v="${esc(a.k)}">${esc(a.n)} <b>${nb(a.p)}</b></button>`).join('');
+}
+function courseAddQuick() {
+  const c = ui.scan; if (!c) return; const n = String(c.qn || '').trim(); if (!n) return;
+  const prev = pastArts().find(a => a.k === itemKey(n)), p = String(c.qp).trim() === '' && prev ? prev.p : snum(c.qp);
+  c.items.push({n:prev && itemKey(prev.n) === itemKey(n) ? prev.n : n, q:1, p:+p || 0}); c.qn = ''; c.qp = '';
+  courseModal(); setTimeout(() => { const el = $('cQn'); if (el && el.focus) el.focus(); }, 30);
+}
+const courseSum = c => c.items.reduce((q, x) => q + (+x.p || 0), 0);
+// même ligne « Payé avec » que dans Nouvelle opération : une ligne, la liste s'ouvre au toucher
+function courseAcc(sel, key, pick) {
+  const c = ui.scan, CHEV = '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>', CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  if (c.open !== key) return `<button class="apick" data-act="scOpen" data-v="${key}">${logo(sel, true)}<span class="an">${esc(accOf(sel) ? accOf(sel).name : '')}</span><span class="ab">${m(B[sel])}</span><span class="ach">${CHEV}</span></button>`;
+  return `<div class="alist">${byUse(dailyAccs().map(a => a.id)).map(id => `<button class="arow${sel === id ? ' on' : ''}" data-act="${pick}" data-v="${key === 'm' ? id : key + '|' + id}">${logo(id, true)}<span class="an">${esc(accOf(id).name)}</span><span class="ab">${m(B[id])}</span><span class="ack">${sel === id ? CHK : ''}</span></button>`).join('')}</div>`;
 }
 function courseModal() {
   const c = ui.scan; if (!c) return; ui.modal = 'course';
-  const sum = c.items.reduce((q, x) => q + (+x.p || 0), 0), ids = byUse(dailyAccs().map(a => a.id));
-  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>${c.editId ? 'Course' : 'Ton ticket'}</b><span style="width:52px"></span></div>
-  <div class="csum"><input class="cstore" data-sc="store" value="${esc(c.store)}" placeholder="Magasin" aria-label="Magasin"><span>${fmtDay(c.d)}</span></div>
-  <div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" aria-label="Article">${priceDiff(x, lastBuy(x.n, c.editId))}</div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div>`).join('')}
-    <button class="rvl" data-act="scAdd" style="margin-top:6px">Ajouter une ligne</button></div>
-  <div class="lab">Transport pour y aller</div>
-  <div class="cl">${(c.trips || []).map((x, i) => `<div class="clr e"><div class="cn"><button class="ctr" data-act="scTripAcc" data-v="${i}">${logo(x.acc, true)}<span>${esc(accOf(x.acc)?.short || accOf(x.acc)?.name || '')}</span></button></div><input class="cp" inputmode="numeric" data-sc="tp" data-i="${i}" value="${x.amt ? nb(x.amt) : ''}" placeholder="0" aria-label="Transport"><button class="cx" data-act="scTripDel" data-v="${i}" aria-label="Retirer">×</button></div>${c.tripOpen === i ? `<div class="cacc">${byUse(dailyAccs().map(a => a.id)).map(id => `<button class="arow${x.acc === id ? ' on' : ''}" data-act="scTripPick" data-v="${i}|${id}">${logo(id, true)}<span class="an">${esc(accOf(id).name)}</span><span class="ab">${m(B[id])}</span></button>`).join('')}</div>` : ''}`).join('')}
-    <button class="rvl" data-act="scTripAdd" style="margin-top:6px">${(c.trips || []).length ? 'Ajouter un trajet' : 'Ajouter le transport'}</button></div>
-  <div class="ctot"><span>Total payé</span><input inputmode="numeric" data-sc="total" value="${nb(c.total)}" aria-label="Total payé"><span>FCFA</span></div>
-  ${sum !== c.total && c.items.length ? `<div class="sub" style="margin-top:6px">Les lignes font ${m(sum)}${c.tick ? ', le ticket dit ' + m(c.tick) : ''}.</div>` : ''}
-  ${(() => { const mk = mkOf(c.d), pl = planOf(mk)[c.cat] || 0; if (!pl) return ''; const spent = spentCat(c.cat, mk) - (c.editId ? ((S.tx.find(t => t.id === c.editId) || {}).amt || 0) : 0), left = pl - spent - c.total;
-    return `<div class="cbud"><span>${esc(c.cat)} · après cette course</span><b class="${left < 0 ? 'neg' : 'in'}">${left < 0 ? 'dépassé de ' + m(-left) : m(left) + ' restent'}</b><small>sur ${m(pl)} prévus ce cycle</small></div>`; })()}
-  <div class="lab">Payé avec</div>
-  <div class="cacc">${ids.map(id => `<button class="arow${c.acc === id ? ' on' : ''}" data-act="scAcc" data-v="${id}">${logo(id, true)}<span class="an">${esc(accOf(id).name)}</span><span class="ab">${m(B[id])}</span><span class="ack">${c.acc === id ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span></button>`).join('')}</div>
-  <div class="lab">Budget de cette course</div>
+  if (c.auto) c.total = courseSum(c);
+  const sum = courseSum(c), tr = (c.trips || []).reduce((q, x) => q + (+x.amt || 0), 0);
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>${c.editId ? 'Course' : 'Nouvelle course'}</b><span style="width:52px"></span></div>
+  <div class="csum"><input class="cstore" data-sc="store" value="${esc(c.store)}" placeholder="Magasin" aria-label="Magasin"><label class="cdate"><span>${c.d === today() ? 'Aujourd\'hui' : fmtShort(c.d)}</span><input type="date" data-sc="d" value="${c.d}" max="${today()}" min="${S.since}" aria-label="Date"></label></div>
+  <div class="cadd"><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Article" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"><input id="cQp" class="cp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="Prix" enterkeyhint="done" aria-label="Prix"><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div class="chips csug" id="cSug">${sugHtml()}</div>
+  ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" aria-label="Article">${priceDiff(x, lastBuy(x.n, c.editId))}</div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" placeholder="0" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div>`).join('')}</div>` : `<div class="sub" style="margin-top:10px">Tape un article et son prix, puis +. Tes articles habituels reviennent ici avec leur dernier prix.</div>`}
+  <div class="ctot"><span>Total payé</span><input inputmode="numeric" data-sc="total" value="${c.total ? nb(c.total) : ''}" placeholder="0" aria-label="Total payé"><span>FCFA</span></div>
+  ${!c.auto && sum !== c.total && c.items.length ? `<div class="sub" style="margin-top:6px">Tes articles font ${m(sum)}. <button class="rvl" data-act="scAuto">Prendre ce total</button></div>` : c.items.length ? `<div class="sub" style="margin-top:6px">${c.items.length} article${c.items.length > 1 ? 's' : ''}</div>` : ''}
+  <div class="lab">Payé avec</div>${courseAcc(c.acc, 'm', 'scAcc')}
+  <div class="lab">Budget</div>
   <div class="chips">${(() => { const pl = planOf(mkOf(c.d)), on = CATS().filter(x => pl[x] > 0 && x !== 'Nourriture'), rest = CATS().filter(x => x !== 'Nourriture' && !on.includes(x));
     return ['Nourriture'].concat(on, c.catAll ? rest : []).map(x => `<button class="chip${c.cat === x ? ' on' : ''}" data-act="scCat" data-v="${esc(x)}">${esc(x)}</button>`).join('') + (c.catAll || !rest.length ? '' : `<button class="chip" data-act="scCatAll">Autre…</button>`); })()}</div>
-  ${(() => { const tr = (c.trips || []).reduce((q, x) => q + (+x.amt || 0), 0); return tr ? `<div class="cbud"><span>Course complète</span><b>${m(c.total + tr)}</b><small>${m(c.total)} d'articles + ${m(tr)} de transport (compté dans Déplacements)</small></div>` : ''; })()}
-  <button class="btn gap brandb" data-act="scSave" ${c.total > 0 ? '' : 'disabled'}>Enregistrer la course · ${m(c.total + (c.trips || []).reduce((q, x) => q + (+x.amt || 0), 0))}</button>
-  <div class="pdf">La photo n'est pas gardée. Seuls les articles et les prix restent.</div>`);
+  ${(() => { const mk = mkOf(c.d), pl = planOf(mk)[c.cat] || 0; if (!pl) return ''; const spent = spentCat(c.cat, mk) - (c.editId ? ((S.tx.find(t => t.id === c.editId) || {}).amt || 0) : 0), left = pl - spent - c.total;
+    return `<div class="cbud"><span>${esc(c.cat)} · après cette course</span><b class="${left < 0 ? 'neg' : 'in'}">${left < 0 ? 'dépassé de ' + m(-left) : m(left) + ' restent'}</b><small>sur ${m(pl)} prévus ce cycle</small></div>`; })()}
+  <div class="lab">Transport pour y aller</div>
+  ${(c.trips || []).map((x, i) => `<div class="ctrip"><div class="ctr">${courseAcc(x.acc, String(i), 'scTripPick')}</div>${c.open === String(i) ? '' : `<input class="cp" inputmode="numeric" data-sc="tp" data-i="${i}" value="${x.amt ? nb(x.amt) : ''}" placeholder="0" aria-label="Transport"><button class="cx" data-act="scTripDel" data-v="${i}" aria-label="Retirer">×</button>`}</div>`).join('')}
+  <button class="rvl" data-act="scTripAdd" style="margin-top:8px">${(c.trips || []).length ? 'Ajouter un trajet' : 'Ajouter le transport'}</button>
+  ${tr ? `<div class="cbud"><span>Course complète</span><b>${m(c.total + tr)}</b><small>${m(c.total)} d'articles + ${m(tr)} de transport, compté dans Déplacements</small></div>` : ''}
+  <button class="btn gap brandb" data-act="scSave" ${c.total > 0 ? '' : 'disabled'}>Enregistrer${c.total + tr > 0 ? ' · ' + m(c.total + tr) : ''}</button>`);
 }
 function courseSave() {
-  const c = ui.scan; if (!c || !(c.total > 0) || !accOf(c.acc)) return;
+  const c = ui.scan; if (!c) return;
+  if (String(c.qn || '').trim() && snum(c.qp) > 0) { c.items.push({n:String(c.qn).trim(), q:1, p:snum(c.qp)}); c.qn = c.qp = ''; if (c.auto) c.total = courseSum(c); } // l'article tapé mais pas encore ajouté
+  if (!(c.total > 0) || !accOf(c.acc)) return;
   const items = c.items.filter(x => String(x.n || '').trim()).map(x => ({n:String(x.n).trim().slice(0, 80), q:+x.q || 1, p:Math.round(+x.p || 0)}));
   snap();
   let cid = c.editId;
@@ -1765,7 +1764,7 @@ function courseSave() {
 }
 function courseEdit(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
-  ui.scan = {editId:id, store:t.shop || t.label || '', d:t.d, items:(t.items || []).map(x => Object.assign({}, x)), tick:0, total:t.amt, acc:t.acc, cat:t.cat, trips:tripsOf(id).map(x => ({amt:x.amt, acc:x.acc}))};
+  ui.scan = {editId:id, store:t.shop || t.label || '', d:t.d, items:(t.items || []).map(x => Object.assign({}, x)), total:t.amt, auto:(t.items || []).reduce((q, x) => q + (+x.p || 0), 0) === t.amt, qn:'', qp:'', acc:t.acc, cat:t.cat, trips:tripsOf(id).map(x => ({amt:x.amt, acc:x.acc}))};
   courseModal();
 }
 // mes courses : l'historique, et l'évolution du prix de chaque article d'un cycle à l'autre
@@ -1784,12 +1783,12 @@ function vCourses() {
   const arts = Object.values(by).filter(a => a.h.length > 1).sort((a, b) => b.h.length - a.h.length).slice(0, 15);
   return `${backBtn()}<div class="sub">Courses</div><h1>Mes courses</h1>
   <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>en courses ce cycle</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div></div>
-  <button class="scanl" data-act="scanOpen" style="margin-top:14px">${SCAN_ICO}<span>Scanner un ticket</span></button>
+  <button class="scanl" data-act="courseNew" style="margin-top:14px">${SCAN_ICO}<span>Saisir une course</span></button>
   ${repasHtml(mk)}
   ${(() => { const g = {}; cyc.forEach(c => { g[c.cat] = (g[c.cat] || 0) + c.amt; }); const ks = Object.keys(g); if (ks.length < 1) return '';
     return `<h2>Par budget ce cycle</h2><div class="rvs2">${ks.sort((a, b) => g[b] - g[a]).map(k => { const pl = planOf(mk)[k] || 0, sp = spentCat(k, mk); return `<div class="rvr"><div class="rvh">${ci(k)}<div class="rvn"><b>${esc(k)}</b><span>${m(g[k])} en courses${pl ? ' · ' + m(pl) + ' prévus' : ''}</span></div><div class="rvb">${pl ? `<b class="${sp > pl ? 'neg' : 'in'}">${sp > pl ? '−' + nb(sp - pl) : nb(pl - sp)}</b><em class="dn">${sp > pl ? 'dépassé' : 'restent'}</em>` : ''}</div></div></div>`; }).join('')}</div>`; })()}
   ${l.length ? `<h2>Tes courses</h2><div class="rvs2">${l.slice(0, 40).map(c => { const open = ui.courseOpen === c.id; return `<div class="rvr"><button class="rvh crow2" data-act="courseOpen" data-v="${c.id}"><div class="rvn"><b>${esc(c.shop || c.label || 'Courses')}</b><span>${fmtDay(c.d)} · ${esc(c.cat)} · ${c.items.length} article${c.items.length > 1 ? 's' : ''}</span></div><div class="rvb"><b>${m(c.amt + tripsOf(c.id).reduce((q, x) => q + x.amt, 0))}</b>${tripsOf(c.id).length ? `<em class="dn">dont ${nb(tripsOf(c.id).reduce((q, x) => q + x.amt, 0))} transport</em>` : ''}</div></button>
-    ${open ? `<div class="cl">${c.items.map(x => `<div class="clr"><div class="cn"><span>${esc(x.n)}${x.q && x.q !== 1 ? ` <em>× ${nb(x.q)}</em>` : ''}</span>${priceDiff(x, lastBuy(x.n, c.id))}</div><b>${sfmt(x.p) || '0'}</b></div>`).join('')}<div class="rva" style="margin-left:0"><button class="rvl" data-act="courseEdit" data-v="${c.id}">Modifier</button></div></div>` : ''}</div>`; }).join('')}</div>` : `<div class="sub" style="margin-top:16px">Scanne ton premier ticket : tes articles et leurs prix apparaîtront ici.</div>`}
+    ${open ? `<div class="cl">${c.items.map(x => `<div class="clr"><div class="cn"><span>${esc(x.n)}${x.q && x.q !== 1 ? ` <em>× ${nb(x.q)}</em>` : ''}</span>${priceDiff(x, lastBuy(x.n, c.id))}</div><b>${sfmt(x.p) || '0'}</b></div>`).join('')}<div class="rva" style="margin-left:0"><button class="rvl" data-act="courseEdit" data-v="${c.id}">Modifier</button></div></div>` : ''}</div>`; }).join('')}</div>` : `<div class="sub" style="margin-top:16px">Saisis ta première course : tes articles et leurs prix apparaîtront ici.</div>`}
   ${arts.length ? `<h2>Tes articles</h2><div class="rvs2">${arts.map(a => { const lst = a.h[a.h.length - 1], pv = a.h[a.h.length - 2], d = Math.round(lst.p - pv.p); return `<div class="rvr"><div class="rvh"><div class="rvn"><b>${esc(a.n)}</b><span>${a.h.length} achats · dernier le ${fmtShort(lst.d)}</span></div><div class="rvb"><b>${nb(Math.round(lst.p))}</b><em class="${d > 0 ? '' : 'dn'}">${d === 0 ? 'même prix' : (d > 0 ? '+' : '−') + nb(Math.abs(d))}</em></div></div></div>`; }).join('')}</div>` : ''}`;
 }
 
@@ -1827,6 +1826,8 @@ function passOutModal(id, keep) {
 }
 function txEdit(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
+  if (Array.isArray(t.items)) return courseEdit(id); // une course se modifie dans son propre formulaire
+  if (t.trip && t.link && S.tx.some(x => x.id === t.link && Array.isArray(x.items))) return courseEdit(t.link);
   const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt, sched:t.sched, schedD:t.schedD, fee:t.fee ? String(t.fee) : ''};
   if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null, tag:t.tag || ''});
   if (t.t === 'rev') Object.assign(pre, isEp(t.acc) ? {acc:'ep', env:t.acc.slice(3), revCat:t.cat} : {acc:t.acc, revCat:t.cat});
@@ -2418,16 +2419,18 @@ document.addEventListener('click', async e => {
     case 'revNext': if (!S.revDraft) break; S.revDraft.step = 2; save(); render(); $('view').scrollTop = 0; break;
     case 'gapCause': { const r = S.revDraft; if (!r) break; r.gaps = r.gaps || {}; const e = (r.ent || {})[v], gap = e != null ? e - B[v] : 0; r.gaps[v] = {gap, cause:b.dataset.c}; save(); render(); break; }
     case 'revClose': S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); break;
-    case 'scanOpen': scanOpen(); break;
+    case 'courseNew': courseNew(); break;
+    case 'scQuick': courseAddQuick(); break;
+    case 'scPick': if (ui.scan) { const a = pastArts().find(x => x.k === v); if (a) { ui.scan.items.push({n:a.n, q:1, p:a.p}); ui.scan.qn = ''; ui.scan.qp = ''; courseModal(); } } break;
+    case 'scAuto': if (ui.scan) { ui.scan.auto = true; courseModal(); } break;
     case 'scDel': if (ui.scan) { ui.scan.items.splice(+v, 1); courseModal(); } break;
-    case 'scAdd': if (ui.scan) { ui.scan.items.push({n:'', q:1, p:0}); courseModal(); } break;
-    case 'scAcc': if (ui.scan) { ui.scan.acc = v; courseModal(); } break;
+    case 'scAcc': if (ui.scan) { ui.scan.acc = v; ui.scan.open = null; courseModal(); } break;
+    case 'scOpen': if (ui.scan) { ui.scan.open = ui.scan.open === v ? null : v; courseModal(); } break;
     case 'scCat': if (ui.scan) { ui.scan.cat = v; courseModal(); } break;
     case 'scCatAll': if (ui.scan) { ui.scan.catAll = true; courseModal(); } break;
     case 'scTripAdd': if (ui.scan) { (ui.scan.trips = ui.scan.trips || []).push({amt:0, acc:(ui.scan.trips.slice(-1)[0] || {}).acc || 'cash'}); courseModal(); setTimeout(() => { try { const el = document.querySelectorAll('.sai input[data-sc="tp"]'); const x = el[el.length - 1]; if (x && x.focus) x.focus(); } catch (e) {} }, 60); } break;
     case 'scTripDel': if (ui.scan && ui.scan.trips) { ui.scan.trips.splice(+v, 1); courseModal(); } break;
-    case 'scTripAcc': if (ui.scan) { ui.scan.tripOpen = ui.scan.tripOpen === +v ? null : +v; courseModal(); } break;
-    case 'scTripPick': if (ui.scan && ui.scan.trips) { const [i, id] = v.split('|'); if (ui.scan.trips[+i]) ui.scan.trips[+i].acc = id; ui.scan.tripOpen = null; courseModal(); } break;
+    case 'scTripPick': if (ui.scan && ui.scan.trips) { const [i, id] = v.split('|'); if (ui.scan.trips[+i]) ui.scan.trips[+i].acc = id; ui.scan.open = null; courseModal(); } break;
     case 'scSave': courseSave(); break;
     case 'courseEdit': closeSheet(); setTimeout(() => courseEdit(v), 200); break;
     case 'courseOpen': ui.courseOpen = ui.courseOpen === v ? null : v; render(); break;
@@ -2588,7 +2591,7 @@ document.addEventListener('change', e => {
   if (el.id === 'salFixe') { S.fixe = num(el.value); save(); }
   if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); if (key.startsWith('payFam|')) S.payFam = num(el.value); save(); paydayModal(sid); render(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
-  if (el.dataset && el.dataset.sc && ui.scan && ui.modal === 'course' && el.dataset.sc !== 'store' && el.dataset.sc !== 'n') courseModal();
+  if (el.dataset && el.dataset.sc && ui.scan && ui.modal === 'course' && !['store', 'n', 'qn', 'qp'].includes(el.dataset.sc)) { if (el.dataset.sc === 'd' && /^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) ui.scan.d = el.value < S.since ? S.since : el.value; courseModal(); }
   if (el.dataset && el.dataset.real && S.revDraft && ui.sub === 'revue') { const rr = S.revDraft; rr.ent = rr.ent || {}; if (String(el.value).trim() === '') delete rr.ent[el.dataset.real]; else rr.ent[el.dataset.real] = snum(el.value); rr.open = null; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }
@@ -2598,7 +2601,9 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.dataset && e.target.dataset.sc && ui.scan) { const k = e.target.dataset.sc, i = +e.target.dataset.i, v = e.target.value;
-    if (k === 'store') ui.scan.store = v; else if (k === 'total') ui.scan.total = num(v); else if (k === 'tp') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i].amt = num(v); } else if (ui.scan.items[i]) ui.scan.items[i][k] = k === 'p' ? snum(v) : v; }
+    if (k === 'qn') { ui.scan.qn = v; const g = $('cSug'); if (g) g.innerHTML = sugHtml(); }
+    else if (k === 'qp') ui.scan.qp = v; else if (k === 'd') {}
+    else if (k === 'store') ui.scan.store = v; else if (k === 'total') { ui.scan.total = num(v); ui.scan.auto = false; } else if (k === 'tp') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i].amt = num(v); } else if (ui.scan.items[i]) ui.scan.items[i][k] = k === 'p' ? snum(v) : v; }
   if (e.target.classList && e.target.classList.contains('pdin')) { const [sid, key] = (e.target.dataset.pkey || '').split('#'); if (sid && key) { S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(e.target.value); if (key.startsWith('payFam|')) S.payFam = num(e.target.value); } }
   if (e.target.id === 'jQ') { ui.jq = e.target.value; const r = $('jRes'); if (r && ui.jq.trim()) { r.innerHTML = jResults(); return; } const pos = e.target.selectionStart; render(); const q = $('jQ'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (/^ev(Goal|Mo|Chg|Mult|Day|Start)$/.test(e.target.id)) evPreview();
@@ -2623,6 +2628,8 @@ document.addEventListener('focusout', e => { if (e.target.dataset && e.target.da
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('sheet').classList.contains('on')) closeSheet();
   if (saisie && e.key === 'Enter' && document.activeElement.id === 'sAmt') { e.preventDefault(); $('sAmt').blur(); }
+  if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQn') { e.preventDefault(); const p = $('cQp'); if (p && p.focus) p.focus(); }
+  else if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQp') { e.preventDefault(); courseAddQuick(); }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => !S.theme && applyTheme());
 document.addEventListener('visibilitychange', () => {
