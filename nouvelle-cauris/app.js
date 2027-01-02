@@ -753,6 +753,16 @@ function incomeHtml(pred) {
   return `<div class="inc"><span class="incb">${l.map(([c, v], i) => `<i style="flex:${v};background:${i ? shade(i) : 'var(--brand)'}"></i>`).join('')}</span>
   ${l.map(([c, v], i) => `<div class="incr"><em style="background:${i ? shade(i) : 'var(--brand)'}"></em><span>${esc(c)}</span><b>${m(v)}</b><small>${Math.round(v / tot * 100)} %</small></div>`).join('')}</div>`;
 }
+// tous les postes, du plus gros au plus petit, avec une synthèse en une ligne
+function postesHtml(cats) {
+  const l = cats.filter(x => x.s > 0).sort((a, b) => b.s - a.s), tot = l.reduce((q, x) => q + x.s, 0);
+  if (!tot) return '';
+  const pc = x => Math.round(x.s / tot * 100) + ' %', hi = l[0], lo = l[l.length - 1];
+  return `<div class="lbl" style="margin-top:18px">Postes de dépense</div>
+  <div class="ysyn">Plus gros : <b>${esc(hi.c)}</b> ${pc(hi)}${l.length > 1 ? ` · plus petit : ${esc(lo.c)} ${pc(lo)}` : ''}</div>
+  <div class="list">${l.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>${pc(x)}</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>`;
+}
+const catsRange = (a, b) => { const by = {}; S.tx.forEach(t => { if (t.d < a || t.d > b) return; if (t.t === 'dep') by[t.cat] = (by[t.cat] || 0) + t.amt; const f = feeOf(t); if (f) by.Frais = (by.Frais || 0) + f; }); return Object.entries(by).map(([c, s]) => ({c, s})); };
 // bilan annuel
 function yearHtml(y) {
   const cmk = mkOf(today()), first = mkOf(S.since), mks = []; for (let i = 1; i <= 12; i++) { const k = y + '-' + pad(i); if (k >= first && k <= cmk) mks.push(k); }
@@ -770,9 +780,7 @@ function yearHtml(y) {
   <div class="lbl" style="margin-top:18px">D'où vient l'argent</div>${incomeHtml(inY)}
   ${cyc.length ? `<div class="lbl" style="margin-top:18px">Chaque cycle</div><div class="ycy">${cyc.map(c => `<div><span class="ycb"><i style="height:${Math.round(c.r / cmax * 100)}%"></i><b style="height:${Math.round(Math.max(c.sv, 0) / cmax * 100)}%"></b></span><small>${MS[+c.k.slice(5) - 1]}</small></div>`).join('')}</div><div class="sub">Trait clair : gagné · terracotta : épargné</div>` : ''}
   <div class="lbl" style="margin-top:18px">Regrets de l'année</div>${regretHtml(inY)}
-  ${cats.length ? `<div class="lbl" style="margin-top:18px">Dépenses par poste</div>
-  ${(() => { const t3 = cats.slice(0, 3), sh = t3.reduce((q, x) => q + x.s, 0); return `<div class="ysyn">${t3.map(x => `<b>${esc(x.c)}</b> ${spent ? Math.round(x.s / spent * 100) : 0} %`).join(' · ')}<span>${t3.length > 1 ? `Tes ${t3.length} plus gros postes font ${spent ? Math.round(sh / spent * 100) : 0} % de tes dépenses de l'année.` : `C'est ton seul poste de dépense cette année.`}</span></div>`; })()}
-  <div class="list">${cats.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>${spent ? Math.round(x.s / spent * 100) : 0} %</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>` : ''}`;
+  ${postesHtml(cats)}`;
 }
 function vAnalyses() {
   const t = today(), cmk = mkOf(t), mk = ui.aSeg !== 'jour' && ui.aSeg !== 'semaine' && ui.aMk && ui.aMk < cmk && ui.aMk >= mkOf(S.since) ? ui.aMk : cmk, pmk = prevMk(mk), ms = monthSpent(mk), pms = monthSpent(pmk), td = daySpent(t);
@@ -799,6 +807,7 @@ function vAnalyses() {
     top = `<div class="big">${m(td)}<small>FCFA</small></div><div class="sub">dépensés aujourd'hui, frais compris</div><div class="list" style="margin-top:12px">${l.map(txRow).join('') || '<div class="empty">Rien aujourd\'hui.</div>'}</div>`;
   } else if (ui.aSeg === 'semaine') {
     top = `<div class="big">${m(week.reduce((a, b) => a + b, 0))}<small>FCFA</small></div><div class="sub">cette semaine · aujourd'hui en orange</div><div class="wk">${week.map((v, i) => `<div><em>${v ? (v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : nb(v)) : '–'}</em><i class="${i === ti ? 't' : ''}" style="height:${v / wmax * 80}%"></i><span>${'LMMJVSD'[i]}</span></div>`).join('')}</div>`;
+    top += postesHtml(catsRange(mon, t));
   } else {
     const main = cats.slice(0, 6), rest = cats.slice(6).reduce((t, x) => t + x.s, 0);
     const parts = rest ? main.concat([{c:'Autres', s:rest}]) : main;
@@ -811,7 +820,7 @@ function vAnalyses() {
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / ms * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
-      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + incomeHtml(x => inMk(x, mk)) + r50 + `<div class="lbl" style="margin-top:18px">Regrets du cycle</div>` + regretHtml(x => inMk(x, mk));
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + incomeHtml(x => inMk(x, mk)) + postesHtml(cats) + r50 + `<div class="lbl" style="margin-top:18px">Regrets du cycle</div>` + regretHtml(x => inMk(x, mk));
   }
 
   return `
