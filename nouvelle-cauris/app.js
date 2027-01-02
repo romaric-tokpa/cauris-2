@@ -677,7 +677,7 @@ function vAccueil() {
     const pos = grp.reduce((t, g) => t + Math.max(g.v, 0), 0);
     return `<h2>Comptes du quotidien <small>${m(r)}</small></h2>
     ${pos ? `<div class="sb">${grp.filter(g => g.v > 0).map(g => `<i style="flex:${g.v};background:${shade(g.i)}"></i>`).join('')}</div>` : ''}
-    <div class="acl">${grp.map(g => `<div class="ac"><i style="background:${shade(g.i)}"></i><b>${esc(g.a.name)}</b><span class="n ${B[g.a.id] < 0 ? 'neg' : ''}">${m(B[g.a.id])}</span><em>${pos && g.v > 0 ? Math.round(g.v / pos * 100) + ' %' : ''}</em></div>${kids(g.a.id).map(c => `<div class="ac kid"><span>Carte</span><span class="n ${B[c.id] < 0 ? 'neg' : ''}">${m(B[c.id])}</span><button class="swap" data-act="cardTrf" data-v="${c.id}" aria-label="Transfert entre ${esc(g.a.name)} et sa carte">⇄</button></div>`).join('')}`).join('')}</div>`;
+    <div class="acl">${grp.map(g => `<div class="ac" data-act="accView" data-v="${g.a.id}"><i style="background:${shade(g.i)}"></i><b>${esc(g.a.name)}</b><span class="n ${B[g.a.id] < 0 ? 'neg' : ''}">${m(B[g.a.id])}</span><em>${pos && g.v > 0 ? Math.round(g.v / pos * 100) + ' %' : ''}</em></div>${kids(g.a.id).map(c => `<div class="ac kid" data-act="accView" data-v="${c.id}"><span>Carte</span><span class="n ${B[c.id] < 0 ? 'neg' : ''}">${m(B[c.id])}</span><button class="swap" data-act="cardTrf" data-v="${c.id}" aria-label="Transfert entre ${esc(g.a.name)} et sa carte">⇄</button></div>`).join('')}`).join('')}</div>`;
   })()}
   <h2 class="row" style="align-items:baseline">Reste à payer<button class="lnk2 grow" data-act="go" data-v="avenir" style="text-align:right;margin:0">Tout le cycle ›</button></h2>
   <div class="card list">${rems.length ? rems.map(x => `<div class="it"><div class="date"><small>${MS[dOf(x._d).getMonth()]}</small><b>${dOf(x._d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${remPaid(x.id) ? '' : esc(accOf(x.acc)?.name || '') + (x.fee ? ' · dont ' + nb(x.fee) + ' de frais' : '')}</span></div>${remPaid(x.id) ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt + (x.fee || 0))}</span><button class="btn sm sec" data-act="payRem" data-v="${x.id}">Payer</button>`}</div>`).join('')
@@ -709,6 +709,31 @@ function txRow(t) {
   return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.tag ? ' · ' + esc(t.tag) : ''}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
 
+// page d'un compte : tout ce qui l'a touché, avec le solde en fin de journée
+const effOn = (t, id) => {
+  if (t.t === 'trf') return (t.acc === id ? -(t.amt + (t.fee || 0)) : 0) + (t.to === id ? t.amt : 0);
+  if (t.acc !== id) return 0;
+  if (['dep', 'lend', 'repay', 'wish'].includes(t.t)) return -(t.amt + (t.fee || 0));
+  if (t.t === 'back' || t.t === 'borrow') return t.amt - (t.fee || 0);
+  return t.amt; // rev, adj, wishout
+};
+function vCompte() {
+  const a = accOf(ui.accId); if (!a) return backBtn() + '<div class="empty">Compte introuvable</div>';
+  const mk = ui.cMk || mkOf(today()), all = !!ui.cAll;
+  const mine = S.tx.filter(t => effOn(t, a.id) !== 0 || (t.acc === a.id || t.to === a.id));
+  const list = sortTx(mine.filter(t => all || inMk(t, mk)));
+  const inn = list.reduce((q, t) => q + Math.max(effOn(t, a.id), 0), 0), out = list.reduce((q, t) => q + Math.max(-effOn(t, a.id), 0), 0);
+  const endOf = d => (a.start || 0) + mine.reduce((q, t) => q + (t.d <= d ? effOn(t, a.id) : 0), 0);
+  const days = []; list.forEach(t => { const g = days[days.length - 1]; if (g && g.d === t.d) g.l.push(t); else days.push({d:t.d, l:[t]}); });
+  const row = t => { const v = effOn(t, a.id); return txRow(t).replace(/<span class="amt[^"]*">[^<]*<\/span><\/button>$/, `<span class="amt ${v > 0 ? 'pos' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${m(Math.abs(v))}</span></button>`); };
+  const canNext = mk < mkOf(today()), canPrev = mk > mkOf(S.since || today());
+  return `${backBtn()}<div class="acch">${logo(a.id, true)}<h1>${esc(a.name)}</h1></div>
+  <div class="big ${B[a.id] < 0 ? 'neg' : ''}" data-count="${B[a.id]}">${m(B[a.id])}<small>FCFA</small></div>
+  <div class="seg jsc">${[[0, 'Par cycle'], [1, 'Tout']].map(([k, l]) => `<button class="${(all ? 1 : 0) === k ? 'on' : ''}" data-act="cAll" data-v="${k}">${l}</button>`).join('')}</div>
+  ${all ? '' : `<div class="mnav"><button data-act="cMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cycleRange(mk).start)} – ${fmtShort(cycleRange(mk).end)}</span></b><button data-act="cMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`}
+  ${list.length ? `<div class="jtot"><span>${list.length} opération${list.length > 1 ? 's' : ''}</span>${inn ? `<span>entrées <b class="in">${m(inn)}</b></span>` : ''}${out ? `<span>sorties <b>${m(out)}</b></span>` : ''}</div>` : ''}
+  ${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>solde ${m(endOf(g.d))}</span></div><div class="list jl">${g.l.map(row).join('')}</div>`).join('') || `<div class="emptyst"><div class="sub">Aucune opération ${all ? 'sur ce compte' : 'sur ce cycle'}</div></div>`}`;
+}
 const norm = x => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // recherche du journal : libellé, poste, compte, personne, montant (sans accents)
 function jMatch(t, q) { const d = t.debt ? S.debts.find(x => x.id === t.debt)?.name : '';
@@ -790,9 +815,10 @@ function incomeHtml(pred) {
 // jours sans dépense du cycle : un point par jour écoulé (virements, épargne et remboursements ne comptent pas)
 function noSpendHtml(mk) {
   const {start, end} = cycleRange(mk), t = today(), last = end < t ? end : t; if (start > last) return '';
-  const days = []; for (let d = start; d <= last; d = addDays(d, 1)) days.push({d, free: !S.tx.some(x => x.t === 'dep' && x.d === d)});
-  const n = days.filter(x => x.free).length;
-  return `<div class="lbl" style="margin-top:18px">Jours sans dépense</div><div class="nsd">${days.map(x => `<i class="${x.free ? 'on' : ''}" title="${fmtShort(x.d)}"></i>`).join('')}</div><div class="sub">${n} jour${n > 1 ? 's' : ''} sans dépense sur ${days.length}</div>`;
+  // fondu dans le résumé du cycle : un point par jour du cycle, plein quand rien n'a été dépensé, à venir en pointillé
+  const days = []; for (let d = start; d <= end; d = addDays(d, 1)) days.push({d, fut: d > last, free: d <= last && !S.tx.some(x => x.t === 'dep' && x.d === d)});
+  const n = days.filter(x => x.free).length, past = days.filter(x => !x.fut).length;
+  return `<div class="nsd2"><div class="nsr">${days.map((x, i) => `<i class="${x.free ? 'on' : x.fut ? 'fu' : ''}" style="animation-delay:${Math.min(i * 12, 360)}ms"></i>`).join('')}</div><span><b>${n}</b> jour${n > 1 ? 's' : ''} sans dépense sur ${past}</span></div>`;
 }
 // occasions : ce que chaque étiquette t'a coûté en tout, tous postes confondus
 function occHtml() {
@@ -863,13 +889,13 @@ function vAnalyses() {
     const ctr = cap(cycleLabel(mk)), cr = cycleRange(mk), canP = prevMk(mk) >= mkOf(S.since), canN = mk < cmk;
     const bt = budgetTotal(mk), over = bt && ms > bt;
     const mnav = `<div class="mnav"><button data-act="aMk" data-v="${prevMk(mk)}" ${canP ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${ctr}<span class="sub" style="display:block;font-weight:500">${fmtShort(cr.start)} – ${fmtShort(cr.end)}${mk === cmk ? ' · en cours' : ''}</span></b><button data-act="aMk" data-v="${nextMk(mk)}" ${canN ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`;
-    const money = `<div class="lk acy"><div><b>${m(recv)}</b><span>reçu</span></div><div><b>${m(ms)}</b><span>dépensé</span></div><div><b>${m(ep)}</b><span>épargné${rate !== null ? ' · ' + rate + ' %' : ''}</span></div></div>${bt ? `<div class="sub acyp ${over ? 'bad' : ''}">Prévu ${m(bt)} · ${over ? 'dépassé de ' + m(ms - bt) : mk === cmk ? 'reste ' + m(bt - ms) : 'respecté'}</div>` : ''}`;
+    const money = `<div class="lk acy"><div><b>${m(recv)}</b><span>reçu</span></div><div><b>${m(ms)}</b><span>dépensé</span></div><div><b>${m(ep)}</b><span>épargné${rate !== null ? ' · ' + rate + ' %' : ''}</span></div></div>${bt ? `<div class="sub acyp ${over ? 'bad' : ''}">Prévu ${m(bt)} · ${over ? 'dépassé de ' + m(ms - bt) : mk === cmk ? 'reste ' + m(bt - ms) : 'respecté'}</div>` : ''}${noSpendHtml(mk)}`;
     const r50 = goalsBar(mk) + rule5050Html(mk, true, 'Charges');
     top = mnav + (cats.length ? `<div class="lbl">Le cycle en un coup d'œil</div>
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / ms * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
-      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + noSpendHtml(mk) + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + fixVarHtml(x => inMk(x, mk)) + incomeHtml(x => inMk(x, mk)) + postesHtml(cats) + r50 + `<div class="lbl" style="margin-top:18px">Regrets du cycle</div>` + regretHtml(x => inMk(x, mk));
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + fixVarHtml(x => inMk(x, mk)) + incomeHtml(x => inMk(x, mk)) + postesHtml(cats) + r50 + `<div class="lbl" style="margin-top:18px">Regrets du cycle</div>` + regretHtml(x => inMk(x, mk));
   }
 
   return `
@@ -1780,7 +1806,7 @@ function render() {
 try { ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false})); } catch (e) {}
 /* ---------- navigation : retour, geste depuis le bord gauche ---------- */
 const NAV = [];
-const VIEWS = () => ({avenir:vAvenir, setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
+const VIEWS = () => ({compte:vCompte, avenir:vAvenir, setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
 const prevState = () => (ui.sub === 'revue' && S.revDraft && S.revDraft.step === 2 ? {tab:ui.tab, sub:'revue', rstep:1} : null) || NAV[NAV.length - 1] || (ui.sub ? {tab:ui.tab, sub:null} : ui.tab !== 'accueil' ? {tab:'accueil', sub:null} : null);
 function viewHtml(st) { const t = ui.tab, sb = ui.sub, rs = S.revDraft && S.revDraft.step; ui.tab = st.tab; ui.sub = st.sub; if (st.rstep && S.revDraft) S.revDraft.step = st.rstep; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) {} ui.tab = t; ui.sub = sb; if (st.rstep && S.revDraft) S.revDraft.step = rs; return h; }
 function goBack(quiet) {
@@ -1861,6 +1887,9 @@ document.addEventListener('click', async e => {
   if (b.dataset.pay) ui.payRet = true;
   switch (act) {
     case 'tab': ui.tab = v; ui.sub = null; if (v === 'analyses') ui.aMk = null; if (v === 'budget') ui.bMk = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
+    case 'accView': ui.accId = v; ui.cMk = null; ui.cAll = false; ui.sub = 'compte'; render(); $('view').scrollTop = 0; break;
+    case 'cAll': ui.cAll = v === '1'; render(); break;
+    case 'cMk': ui.cMk = v; render(); break;
     case 'go': ui.sub = v; ui.wipeArmed = false; ui.remDel = null; ui.debtDel = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
     case 'up': if (!goBack()) { ui.sub = null; render(); } break;
     case 'hide': S.hide = !S.hide; save(); render(); break;
