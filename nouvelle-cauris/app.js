@@ -114,9 +114,7 @@ const logo = (id, sm) => {
   const c = 'lg' + (sm ? ' sm' : '');
   if (CARD_BG[id]) return `<span class="${c}" style="background:${CARD_BG[id]}${id === 'djamoc' ? ';box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)' : ''}">${CARD}</span>`;
   if (id === 'sg') return `<span class="${c}" style="background:linear-gradient(#E60028 50%,#111 50%)">SG</span>`;
-  if (id === 'om') return `<span class="${c}" style="background:#FF7900">OM</span>`;
-  if (id === 'wave') return `<span class="${c}" style="background:#1DC3F0">${WAVE}</span>`;
-  if (id === 'djamo') return `<span class="${c}" style="background:#111;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)">D</span>`;
+  if (id === 'om' || id === 'wave' || id === 'djamo') return `<span class="${c} im${id === 'wave' ? '' : ' dk'}"><img src="icons/acc-${id}.png" alt="" draggable="false"></span>`; // les vrais logos de tes applis
   if (id === 'cash') return `<span class="${c}" style="background:#8E6B4F">${NOTE}</span>`;
   return `<span class="${c}" style="background:#C0562F"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/></svg></span>`;
 };
