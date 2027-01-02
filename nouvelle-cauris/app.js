@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05m'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05n'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1753,13 +1753,17 @@ function pickSug(f) {
   courses().forEach(t => { const v = f === 'store' ? t.shop : t.title; const k = itemKey(v); if (k && !seen.has(k)) { seen.add(k); out.push(v); } });
   return out.filter(v => itemKey(v) !== q && (!q || artMatch(q, itemKey(v)))).slice(0, 4).map(v => `<button class="chip" data-act="scPickF" data-k="${f}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
 }
+function rowW(c) { const w = parseFloat(String(c.qw || '').replace(',', '.')); return w > 0 ? {wv:w, wu:c.qwu === 'kg' ? 'kg' : 'g'} : null; }
+function rowReset(c) { c.qn = ''; c.qp = ''; c.qw = ''; c.qq = 1; c.qwu = 'g'; }
+// un article saisi d'un coup : nom, poids, quantité et prix à l'unité ; le dernier ajouté passe en haut de la liste
 function courseAddQuick() {
   const c = ui.scan; if (!c) return; const n = String(c.qn || '').trim(); if (!n) return;
-  const prev = pastArts().find(a => a.k === itemKey(n)), p = String(c.qp).trim() === '' && prev ? prev.p : snum(c.qp);
-  const same = c.items.find(x => itemKey(x.n) === itemKey(n) && Math.round((+x.p || 0) / (x.q || 1)) === Math.round(+p || 0));
-  if (same) { same.q = (same.q || 1) + 1; same.p = Math.round((+p || 0) * same.q); } // le même article deux fois : une seule ligne × 2
-  else c.items.push(Object.assign({n:prev && itemKey(prev.n) === itemKey(n) ? prev.n : n, q:1, p:+p || 0}, prev && prev.wv ? {wv:prev.wv, wu:prev.wu} : {})); c.qn = ''; c.qp = '';
-  courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); // tout de suite : l'iPhone garde le clavier ouvert
+  const prev = pastArts().find(a => a.k === itemKey(n)), u = String(c.qp).trim() === '' && prev ? prev.p : snum(c.qp), q = Math.max(1, Math.min(99, c.qq || 1));
+  const w = rowW(c) || (prev && prev.wv && itemKey(prev.n) === itemKey(n) ? {wv:prev.wv, wu:prev.wu} : null);
+  const j = c.items.findIndex(x => itemKey(x.n) === itemKey(n) && Math.round((+x.p || 0) / (x.q || 1)) === Math.round(+u || 0) && String(x.wv || '') + (x.wu || '') === (w ? String(w.wv) + w.wu : ''));
+  if (j >= 0) { const same = c.items.splice(j, 1)[0]; same.q = Math.min(99, (same.q || 1) + q); same.p = Math.round((+u || 0) * same.q); c.items.push(same); } // le même article : une seule ligne, quantités additionnées
+  else c.items.push(Object.assign({n:prev && itemKey(prev.n) === itemKey(n) ? prev.n : n, q, p:Math.round((+u || 0) * q)}, w || {}));
+  rowReset(c); courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); // tout de suite : l'iPhone garde le clavier ouvert
 }
 const wTxt = x => x && +x.wv > 0 ? String(x.wv).replace('.', ',') + ' ' + (x.wu === 'kg' ? 'kg' : 'g') : '';
 // la course ouverte est gardée à chaque changement (articles, trajet, magasin…), sur le téléphone et en ligne : rien ne se perd si l'appli se ferme
@@ -1831,9 +1835,10 @@ function courseModal() {
   <div class="chips csug" id="cTts">${pickSug('title')}</div>
   <div class="cshop"><small>Magasin</small><input data-sc="store" value="${esc(c.store)}" placeholder="Ex. Carrefour" autocomplete="off" aria-label="Magasin"></div>
   <div class="chips csug" id="cShs">${pickSug('store')}</div>
-  <div class="cadd"><label class="cf"><small>Article</small><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Ex. poulet" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"></label><label class="cf cfp"><small>Prix</small><input id="cQp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="0" enterkeyhint="done" aria-label="Prix"></label><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div class="cadd"><label class="cf"><small>Article</small><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Ex. poulet" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"></label></div>
+  <div class="cadd cadd2"><div class="cf cfw"><small>Poids</small><span class="cwi"><input id="cQw" data-sc="qw" inputmode="decimal" value="${esc(c.qw || '')}" placeholder="—" enterkeyhint="next" aria-label="Poids"><button class="wu${c.qwu !== 'kg' ? ' on' : ''}" data-act="scQwu" data-v="g">g</button><button class="wu${c.qwu === 'kg' ? ' on' : ''}" data-act="scQwu" data-v="kg">kg</button></span></div><div class="cf cfq"><small>Qté</small><span class="cq${(c.qq || 1) > 1 ? ' on' : ''}" id="cQqs"><button data-act="scQq" data-v="-1" aria-label="Moins">−</button><b id="cQq">${c.qq || 1}</b><button data-act="scQq" data-v="1" aria-label="Plus">+</button></span></div><label class="cf cfp"><small>Prix</small><input id="cQp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="0" enterkeyhint="done" aria-label="Prix à l'unité"></label><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="chips csug" id="cSug">${sugHtml()}</div>
-  ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" autocomplete="off" autocorrect="off" aria-label="Article"><span class="cdf" id="cDf${i}">${priceDiff(x, lastBuy(x.n, c.editId))}</span></div><span class="cq${(x.q || 1) > 1 ? ' on' : ''}"><button data-act="scQ" data-v="${i}|-1" aria-label="Moins">−</button><b>${x.q || 1}</b><button data-act="scQ" data-v="${i}|1" aria-label="Plus">+</button></span><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(Math.round((+x.p || 0) / (x.q || 1))) || ''}" placeholder="0" aria-label="Prix à l'unité"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div><div class="cmeta"><span class="cw">${+x.wv > 0 || c.wOpen === i ? `<input id="cW${i}" data-sc="wv" data-i="${i}" inputmode="decimal" value="${x.wv ? esc(String(x.wv).replace('.', ',')) : ''}" placeholder="Poids" aria-label="Poids"><button class="wu${x.wu !== 'kg' ? ' on' : ''}" data-act="scWu" data-v="${i}|g">g</button><button class="wu${x.wu === 'kg' ? ' on' : ''}" data-act="scWu" data-v="${i}|kg">kg</button>` : `<button class="cwb" data-act="scWOpen" data-v="${i}">+ poids</button>`}</span><span class="clt" id="cLt${i}">${(x.q || 1) > 1 ? `${x.q} × ${nb(Math.round(x.p / x.q))} = <b>${nb(x.p)}</b>` : ''}</span></div><div class="chips csug lsug" id="cLs${i}"></div>`).join('')}</div>` : ''}
+  ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" autocomplete="off" autocorrect="off" aria-label="Article"><span class="cdf" id="cDf${i}">${priceDiff(x, lastBuy(x.n, c.editId))}</span></div><span class="cq${(x.q || 1) > 1 ? ' on' : ''}"><button data-act="scQ" data-v="${i}|-1" aria-label="Moins">−</button><b>${x.q || 1}</b><button data-act="scQ" data-v="${i}|1" aria-label="Plus">+</button></span><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(Math.round((+x.p || 0) / (x.q || 1))) || ''}" placeholder="0" aria-label="Prix à l'unité"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div><div class="cmeta"><span class="cw">${+x.wv > 0 || c.wOpen === i ? `<input id="cW${i}" data-sc="wv" data-i="${i}" inputmode="decimal" value="${x.wv ? esc(String(x.wv).replace('.', ',')) : ''}" placeholder="Poids" aria-label="Poids"><button class="wu${x.wu !== 'kg' ? ' on' : ''}" data-act="scWu" data-v="${i}|g">g</button><button class="wu${x.wu === 'kg' ? ' on' : ''}" data-act="scWu" data-v="${i}|kg">kg</button>` : `<button class="cwb" data-act="scWOpen" data-v="${i}">+ poids</button>`}</span><span class="clt" id="cLt${i}">${(x.q || 1) > 1 ? `${x.q} × ${nb(Math.round(x.p / x.q))} = <b>${nb(x.p)}</b>` : ''}</span></div><div class="chips csug lsug" id="cLs${i}"></div>`).reverse().join('')}</div>` : ''}
   ${c.auto && !c.totEdit ? `<div class="ctot2"><div><span>Total payé</span><small>${c.items.length ? c.items.length + ' article' + (c.items.length > 1 ? 's' : '') : 'Ajoute tes articles'}</small></div><b id="cTot">${m(c.total)}</b></div><div class="rva" style="margin-left:0"><button class="rvl" data-act="scTotEdit">Ajuster le total</button></div>`
     : `<div class="ctot"><span>Total payé</span><input id="cTotIn" inputmode="numeric" data-sc="total" value="${c.total ? nb(c.total) : ''}" placeholder="0" aria-label="Total payé"><span>FCFA</span></div>${c.items.length && sum !== c.total ? `<div class="sub" style="margin-top:6px">Tes articles font ${m(sum)}. <button class="rvl" data-act="scAuto">Prendre ce total</button></div>` : ''}`}
   <div class="lab">Payé avec</div>${courseAcc(c.acc, 'm', 'scAcc')}
@@ -2542,7 +2547,9 @@ document.addEventListener('click', async e => {
     case 'revClose': S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); break;
     case 'courseNew': courseNew(); break;
     case 'scQuick': courseAddQuick(); break;
-    case 'scPick': if (ui.scan) { const a = pastArts().find(x => x.k === v); if (a) { ui.scan.items.push(Object.assign({n:a.n, q:1, p:a.p}, a.wv ? {wv:a.wv, wu:a.wu} : {})); ui.scan.qn = ''; ui.scan.qp = ''; courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); } } break;
+    case 'scQq': if (ui.scan) { const c = ui.scan; c.qq = Math.max(1, Math.min(99, (c.qq || 1) + +v)); const b = $('cQq'), sp = $('cQqs'); if (b) b.textContent = c.qq; if (sp && sp.classList) sp.classList.toggle('on', c.qq > 1); courseKeep(); } break;
+    case 'scQwu': if (ui.scan) { ui.scan.qwu = v === 'kg' ? 'kg' : 'g'; courseModal(); const el = $('cQw'); if (el && el.focus) el.focus(); } break;
+    case 'scPick': if (ui.scan) { const a = pastArts().find(x => x.k === v); if (a) { const c = ui.scan, q = Math.max(1, Math.min(99, c.qq || 1)), w = rowW(c) || (a.wv ? {wv:a.wv, wu:a.wu} : null); c.items.push(Object.assign({n:a.n, q, p:Math.round(a.p * q)}, w || {})); rowReset(c); courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); } } break;
     case 'scWOpen': if (ui.scan) { ui.scan.wOpen = +v; courseModal(); const el = $('cW' + v); if (el && el.focus) el.focus(); } break;
     case 'scWu': if (ui.scan) { const [i, u] = v.split('|'), it = ui.scan.items[+i]; if (it) { it.wu = u; courseModal(); } } break;
     case 'scQ': if (ui.scan) { const [i, d] = v.split('|'), it = ui.scan.items[+i]; if (it) { const q = it.q || 1, u = (+it.p || 0) / q, nq = Math.max(1, Math.min(99, q + +d)); it.q = nq; it.p = Math.round(u * nq); courseModal(); } } break;
@@ -2731,7 +2738,7 @@ document.addEventListener('change', e => {
   if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); if (key.startsWith('payFam|')) S.payFam = num(el.value); save(); paydayModal(sid); render(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
   if (el.dataset && el.dataset.sc === 'n' && ui.scan && ui.scan.items[+el.dataset.i]) { const it = ui.scan.items[+el.dataset.i], a = pastArts().find(x => x.k === itemKey(it.n)); if (a && a.n !== it.n) { it.n = a.n; el.value = a.n; } } // même article, même nom : l'historique des prix suit
-  if (el.dataset && el.dataset.sc && ui.scan && ui.modal === 'course' && !['store', 'title', 'n', 'qn', 'qp', 'p', 'tp', 'lf', 'lt', 'wv'].includes(el.dataset.sc)) { if (el.dataset.sc === 'd' && /^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) ui.scan.d = el.value < S.since ? S.since : el.value; courseModal(); }
+  if (el.dataset && el.dataset.sc && ui.scan && ui.modal === 'course' && !['store', 'title', 'n', 'qn', 'qp', 'qw', 'p', 'tp', 'lf', 'lt', 'wv'].includes(el.dataset.sc)) { if (el.dataset.sc === 'd' && /^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) ui.scan.d = el.value < S.since ? S.since : el.value; courseModal(); }
   if (el.dataset && el.dataset.real && S.revDraft && ui.sub === 'revue') { const rr = S.revDraft; rr.ent = rr.ent || {}; if (String(el.value).trim() === '') delete rr.ent[el.dataset.real]; else rr.ent[el.dataset.real] = snum(el.value); rr.open = null; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }
@@ -2745,7 +2752,7 @@ document.addEventListener('input', e => {
   if (e.target.dataset && e.target.dataset.sc && ui.scan) { const k = e.target.dataset.sc, i = +e.target.dataset.i, v = e.target.value;
     if (k === 'wv') { const it = ui.scan.items[i]; if (it) { const w = parseFloat(String(v).replace(',', '.')); it.wv = w > 0 ? w : ''; if (!it.wu) it.wu = 'g'; } }
     else if (k === 'qn') { ui.scan.qn = v; const g = $('cSug'); if (g) g.innerHTML = sugHtml(); }
-    else if (k === 'qp') ui.scan.qp = v; else if (k === 'd') {}
+    else if (k === 'qp') ui.scan.qp = v; else if (k === 'qw') ui.scan.qw = v; else if (k === 'd') {}
     else if (k === 'store') { ui.scan.store = v; const g = $('cShs'); if (g) g.innerHTML = pickSug('store'); } else if (k === 'title') { ui.scan.title = v; const g = $('cTts'); if (g) g.innerHTML = pickSug('title'); } else if (k === 'total') { ui.scan.total = num(v); ui.scan.auto = false; courseLive(); } else if (k === 'tp') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i].amt = num(v); courseLive(); } else if (k === 'lf' || k === 'lt') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i][k === 'lf' ? 'from' : 'to'] = v; } else if (ui.scan.items[i]) { const it = ui.scan.items[i]; if (k === 'p') { it.p = snum(v) * (it.q || 1); courseLive(); const lt = $('cLt' + i); if (lt) lt.innerHTML = (it.q || 1) > 1 ? `${it.q} × ${nb(snum(v))} = <b>${nb(it.p)}</b>` : ''; } else it[k] = v;
       if (k === 'n') { const g = $('cLs' + i); if (g) g.innerHTML = lineSug(i); }
       const df = $('cDf' + i); if (df) df.innerHTML = priceDiff(ui.scan.items[i], lastBuy(ui.scan.items[i].n, ui.scan.editId)); } }
@@ -2776,6 +2783,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('sheet').classList.contains('on')) closeSheet();
   if (saisie && e.key === 'Enter' && document.activeElement.id === 'sAmt') { e.preventDefault(); $('sAmt').blur(); }
   if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQn') { e.preventDefault(); const p = $('cQp'); if (p && p.focus) p.focus(); }
+  else if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQw') { e.preventDefault(); const p = $('cQp'); if (p && p.focus) p.focus(); }
   else if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQp') { e.preventDefault(); courseAddQuick(); }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => !S.theme && applyTheme());
