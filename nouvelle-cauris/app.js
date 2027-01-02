@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05h'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05i'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1760,29 +1760,35 @@ function pastLegs() { // tes étapes déjà faites, les plus fréquentes d'abord
   return Object.values(by).sort((a, b) => b.c - a.c || a.r - b.r);
 }
 function trajetHtml(c, dir) {
+  // la frise du parcours : le départ, puis chaque lieu atteint avec le moyen et le prix pour y arriver, jusqu'à l'arrivée
   const legs = (c.trips || []).map((x, i) => [x, i]).filter(([x]) => (x.dir || 'a') === dir), sub = legs.reduce((q, [x]) => q + (+x.amt || 0), 0);
   const last = legs.length ? legs[legs.length - 1][0] : null, have = new Set(legs.map(([x]) => itemKey(x.from) + '>' + itemKey(x.to) + '>' + (x.mode || '')));
-  const editing = legs.some(([x]) => !x.ok), sug = editing ? [] : pastLegs().filter(l => !have.has(l.k) && (!last || !last.to || itemKey(l.from) === itemKey(last.to))).slice(0, 4);
+  const edIdx = legs.findIndex(([x]) => !x.ok), editing = edIdx >= 0;
+  const sug = editing ? [] : pastLegs().filter(l => !have.has(l.k) && (!last || !last.to || itemKey(l.from) === itemKey(last.to))).slice(0, 4);
   const aller = (c.trips || []).filter(x => (x.dir || 'a') === 'a');
-  // le parcours validé : une ligne de temps, un point par lieu, un segment par moyen de transport
-  let prevTo = null;
-  const rows = legs.map(([x, i]) => {
-    if (!x.ok) return `<div class="leg lged"><div class="lgt"><input data-sc="lf" data-i="${i}" value="${esc(x.from || '')}" placeholder="De" autocomplete="off" aria-label="Départ"><span class="lga">→</span><input data-sc="lt" data-i="${i}" value="${esc(x.to || '')}" placeholder="À" autocomplete="off" aria-label="Arrivée"><input class="cp" inputmode="numeric" data-sc="tp" data-i="${i}" value="${x.amt ? nb(x.amt) : ''}" placeholder="Prix" aria-label="Prix"></div>
-      <div class="lgm">${MODES.map(md => `<button class="mchip${x.mode === md ? ' on' : ''}" data-act="scMode" data-v="${i}|${md}">${md}</button>`).join('')}</div>
-      ${courseAcc(x.acc, String(i), 'scTripPick')}
-      <div class="lgok"><button class="rvl" data-act="scTripDel" data-v="${i}">Retirer</button><button class="lgv" data-act="scLegOk" data-v="${i}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Valider l'étape</button></div></div>`;
-    const out = (prevTo !== null && itemKey(prevTo) === itemKey(x.from) ? '' : `<div class="tls"><i></i><span>${esc(x.from || '…')}</span></div>`)
-      + `<button class="tlg" data-act="scLegEdit" data-v="${i}"><span class="tlm">${esc(x.mode || 'Trajet')}</span>${logo(x.acc, true)}<b>${m(+x.amt || 0)}</b></button>`
-      + `<div class="tls"><i></i><span>${esc(x.to || '…')}</span></div>`;
-    prevTo = x.to; return out;
-  }).join('');
-  const okl = legs.filter(([x]) => x.ok).map(([x]) => x), stops = okl.length ? [okl[0].from].concat(okl.map(x => x.to)).filter(Boolean) : [];
-  const modes = [...new Set(okl.map(x => x.mode).filter(Boolean))];
+  const stop = (name, cls, sub2, amt, act, v, tag) => `<div class="fr ${cls}"${act ? ` role="button" data-act="${act}" data-v="${v}"` : ''}><span class="fm"><i></i><b></b></span><span class="fn"><span class="fp">${esc(name || '…')}${tag ? `<em>${tag}</em>` : ''}</span>${sub2 ? `<small>${sub2}</small>` : ''}</span>${amt != null ? `<span class="fa">${m(amt)}</span>` : ''}</div>`;
+  const editor = (x, i, first) => `<div class="fed">
+    ${first ? `<label class="fl"><small>Départ</small><input data-sc="lf" data-i="${i}" value="${esc(x.from || '')}" placeholder="Ex. Maison" autocomplete="off" aria-label="Départ"></label>` : `<div class="ffrom">Depuis <b>${esc(x.from || '…')}</b></div>`}
+    <label class="fl"><small>Arrivée</small><input data-sc="lt" data-i="${i}" value="${esc(x.to || '')}" placeholder="Ex. Gare" autocomplete="off" aria-label="Arrivée"></label>
+    <label class="fl"><small>Prix</small><input data-sc="tp" data-i="${i}" inputmode="numeric" value="${x.amt ? nb(x.amt) : ''}" placeholder="0" aria-label="Prix"><span>FCFA</span></label>
+    <div class="fmodes">${MODES.map(md => `<button class="mchip${x.mode === md ? ' on' : ''}" data-act="scMode" data-v="${i}|${md}">${md}</button>`).join('')}</div>
+    ${courseAcc(x.acc, String(i), 'scTripPick')}
+    <div class="fact"><button class="rvl" data-act="scTripDel" data-v="${i}">Retirer</button><button class="lgv" data-act="scLegOk" data-v="${i}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Valider l'étape</button></div></div>`;
+  let rows = '', prevTo = null;
+  legs.forEach(([x, i], k) => {
+    const first = k === 0, isLast = k === legs.length - 1;
+    if ((first && x.ok) || (!first && itemKey(prevTo) !== itemKey(x.from))) rows += stop(x.from || '…', 'start', first ? 'Départ' : '', null);
+    if (!x.ok) rows += editor(x, i, first);
+    else rows += stop(x.to, isLast && !editing ? 'end' : 'mid', [x.mode, accOf(x.acc) ? (accOf(x.acc).short || accOf(x.acc).name) : ''].filter(Boolean).map(esc).join(' · '), +x.amt || 0, 'scLegEdit', i, isLast && !editing ? 'Arrivée' : '');
+    prevTo = x.to;
+  });
+  const okl = legs.filter(([x]) => x.ok).map(([x]) => x);
+  const addRow = editing ? '' : legs.length ? `<div class="fr add" role="button" data-act="scLegAdd" data-v="${dir}"><span class="fm"><i></i></span><span class="fn"><span class="fp">Ajouter une étape</span></span></div>` : '';
   return `<div class="trj"><div class="trh"><b>${dir === 'a' ? 'Aller' : 'Retour'}</b><span id="cSub${dir}">${sub ? m(sub) : ''}</span></div>
-  ${rows ? `<div class="tl">${rows}</div>` : ''}
-  ${okl.length && !editing ? `<div class="trec"><b>${stops.map(esc).join(' → ')}</b><span>${okl.length} étape${okl.length > 1 ? 's' : ''}${modes.length ? ' · ' + modes.map(esc).join(', ') : ''} · ${m(okl.reduce((q, x) => q + (+x.amt || 0), 0))}</span></div>` : ''}
-  ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="scLegSug" data-v="${dir}|${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')}${l.mode ? ' · ' + esc(l.mode) : ''} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}
-  ${editing ? '' : `<div class="rva" style="margin-left:0"><button class="rvl" data-act="scLegAdd" data-v="${dir}">${legs.length ? 'Étape suivante' : dir === 'a' ? 'Ajouter l\'aller' : 'Ajouter le retour'}</button>${dir === 'r' && !legs.length && aller.length ? `<button class="rvl" data-act="scMirror">Même trajet au retour</button>` : ''}</div>`}</div>`;
+  ${rows || addRow ? `<div class="frise">${rows}${addRow}</div>` : ''}
+  ${okl.length && !editing ? `<div class="trec">${okl.length} étape${okl.length > 1 ? 's' : ''} · arrivé à ${esc(okl[okl.length - 1].to || '…')} · <b>${m(okl.reduce((q, x) => q + (+x.amt || 0), 0))}</b></div>` : ''}
+  ${!legs.length ? `<div class="tradd"><button class="trb" data-act="scLegAdd" data-v="${dir}"><svg viewBox="0 0 24 24"><path d="${dir === 'a' ? 'M5 19L19 5M9 5h10v10' : 'M19 5L5 19M15 19H5V9'}"/></svg>${dir === 'a' ? 'Ajouter l\'aller' : 'Ajouter le retour'}</button>${dir === 'r' && aller.length ? `<button class="rvl trm" data-act="scMirror">Même trajet qu'à l'aller</button>` : ''}</div>` : ''}
+  ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="scLegSug" data-v="${dir}|${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}</div>`;
 }
 // met à jour les totaux sans redessiner (le clavier reste ouvert)
 function courseLive() {
