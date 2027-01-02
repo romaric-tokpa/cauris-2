@@ -1580,7 +1580,9 @@ function txModal(id) {
 function passModal() {
   ui.modal = 'pass'; const l = passOpen();
   openModal(`<div class="sh"><button data-act="close">Fermer</button><b>Pas à moi</b><span style="width:52px"></span></div>
-    <div class="list">${l.length ? l.map(t => `<div class="it">${ci('Transfert')}<div class="t"><b>${esc(t.who)}</b><span>${esc(placeName(t.acc))} · ${fmtShort(t.d)}</span></div><span class="amt">${m(passLeft(t.id))}</span><button class="btn sm sec premit" data-act="passOut" data-v="${t.id}">Remettre</button></div>`).join('') : '<div class="empty">Rien en garde</div>'}</div>`);
+    ${l.length ? `<div class="psum"><b>${m(heldTotal())}</b><small>FCFA à remettre</small></div>
+    <div class="plist">${l.map((t, i) => `<div class="prow" style="animation-delay:${i * 50}ms"><div class="pt"><b>${esc(t.who)}</b><span>${esc(placeName(t.acc))} · ${fmtShort(t.d)}${passLeft(t.id) < t.amt ? ' · sur ' + nb(t.amt) : ''}</span></div><span class="pa">${m(passLeft(t.id))}</span><button class="prm" data-act="passOut" data-v="${t.id}">Remettre</button></div>`).join('')}</div>`
+      : '<div class="empty" style="padding:24px 0">Rien en garde</div>'}`);
 }
 function passOutModal(id, keep) {
   const p = S.tx.find(x => x.id === id); if (!p) return; if (!keep) ui.poAcc = p.acc; ui.modal = id; const left = passLeft(id), acc = ui.poAcc || p.acc;
