@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05q'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05r'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -739,7 +739,7 @@ function txRow(t) {
   if (t.t === 'passout') { const p = S.tx.find(x => x.id === t.ref); return `${open}${ci('Transfert')}<div class="t"><b>Remis · ${esc(p?.who || '')}</b><span>Pas à toi · ${esc(placeName(t.acc))} · ${when}${t.label ? ' · ' + esc(t.label) : ''}</span></div><span class="amt sv">−${m(t.amt)}</span></button>`; }
   if (t.t === 'repay') return `${open}${ci('Dettes')}<div class="t"><b>Remboursé · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Dette, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
   if (t.items) { const tr = tripsOf(t.id).reduce((q, x) => q + x.amt, 0); return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || 'Courses')}</b><span>Course${t.shop && t.shop !== t.label ? ' · ' + esc(t.shop) : ''} · ${esc(t.cat)} · ${t.items.length} article${t.items.length > 1 ? 's' : ''}${tr ? ' · ' + nb(tr) + ' de trajet' : ''} · ${when}</span></div><span class="amt neg">−${m(t.amt + tr)}</span></button>`; }
-  return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.tag ? ' · ' + esc(t.tag) : ''}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
+  return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.out ? ' · dehors' : ''}${t.tag ? ' · ' + esc(t.tag) : ''}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
 
 // page d'un compte : tout ce qui l'a touché, avec le solde en fin de journée
@@ -944,7 +944,7 @@ function vAnalyses() {
   <h1>Analyses</h1>
   <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Cycle'], ['annee', 'Année']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="card gap">${top}</div>
-  ${ui.aSeg === 'annee' ? '' : (() => { const cm = mkOf(t), cc = courses().filter(x => inMk(x, cm)), ct = cc.reduce((q, x) => q + x.amt, 0); const rd = spentCat('Repas dehors', cm); return `<button class="scanl" data-act="go" data-v="courses" style="margin-top:14px;color:var(--ink)">${SCAN_ICO}<span style="flex:1">Mes courses</span><span class="sub">${cc.length ? m(ct) + ' ce cycle' : 'Aucune ce cycle'}${rd ? ' · ' + m(rd) + ' dehors' : ''}</span><span class="chev">›</span></button>`; })()}
+  ${ui.aSeg === 'annee' ? '' : (() => { const cm = mkOf(t), cc = courses().filter(x => inMk(x, cm)), ct = cc.reduce((q, x) => q + x.amt, 0); const wk = ui.aSeg === 'semaine' || ui.aSeg === 'jour', ro = wk ? outOf(x => x.d >= mon && x.d <= t) : outOf(x => inMk(x, mk)); return `<button class="scanl" data-act="go" data-v="courses" style="margin-top:14px;color:var(--ink)">${SCAN_ICO}<span style="flex:1">Mes courses</span><span class="sub">${cc.length ? m(ct) + ' ce cycle' : 'Aucune ce cycle'}</span><span class="chev">›</span></button><div class="rdo"><span>Repas dehors<small>${wk ? 'cette semaine' : mk === cmk ? 'ce cycle' : cycleLabel(mk)}</small></span><b class="${ro.n ? '' : 'in'}">${outTxt(ro)}</b></div>`; })()}
   <div class="kpis akpi gap">
     <div class="card"><span class="sub">Taux d'épargne</span><b>${rate === null ? '–' : rate + ' %'}</b><span class="sub">${rate === null ? '' : m(ep) + ' mis de côté sur ' + m(recv) + ' reçus'}</span></div>
     <div class="card"><span class="sub">Frais du cycle</span><b>${m(spentCat('Frais', mk))}</b><span class="sub">${m(fraisY)} sur l'année</span></div>
@@ -1549,6 +1549,7 @@ function renderSaisie() {
         const mk0 = mkOf(s.d || today()), pl = planOf(mk0)[s.cat]; if (!pl) return '';
         const left = withoutEdit(() => pl - spentCat(s.cat, mk0)) - num(s.amt) - (s.cat === 'Frais' ? 0 : 0);
         return `<div class="crest${left < 0 ? ' over' : ''}">${esc(s.cat)} · ${left < 0 ? 'dépassé de ' + m(-left) : 'reste ' + m(left)}</div>`; })()}
+      ${s.cat === 'Nourriture' ? `<div class="chips" style="margin-top:8px"><button class="chip${s.out ? ' on' : ''}" data-act="sOut">Repas dehors</button></div>` : ''}
       ${(() => { // options : une rangée discrète, une seule ouverte à la fois, chacune se referme
         const X = [['fee', 'Frais', +s.fee ? nb(+s.fee) : ''], ...(s.editId ? [] : [['chg', 'Monnaie rendue', +s.chg ? nb(+s.chg) : ''], ['plus', 'Deux comptes', +s.plus ? nb(+s.plus) : '']]), ['tag', 'Occasion', s.tag || '']];
         const chipsAcc = (sel, act) => `<div class="chips">${daily().filter(x => x.id !== s.acc).map(x => `<button class="chip ${sel === x.id ? 'on' : ''}" data-act="${act}" data-v="${x.id}">${esc(x.short)}</button>`).join('')}</div>`;
@@ -1633,7 +1634,7 @@ function saveSaisie() {
   } else
   if (s.mode === 'dep' && s.trajet && TRANS.includes(s.cat) && (String(s.lfrom || '').trim() || String(s.lto || '').trim() || s.mode2)) { const f = String(s.lfrom || '').trim().slice(0, 40), to = String(s.lto || '').trim().slice(0, 40); base.leg = {dir:'a', from:f, to, mode:s.mode2 || ''}; if (!base.label) base.label = (f || '…') + ' → ' + (to || '…') + (s.mode2 ? ' (' + s.mode2 + ')' : ''); }
   else if (s.mode === 'dep' && s.editId) base.leg = undefined;
-  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, tag:(s.tag || '').trim().slice(0, 30) || undefined, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
+  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, out:s.cat === 'Nourriture' && s.out ? true : undefined, need:s.need, tag:(s.tag || '').trim().slice(0, 30) || undefined, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
   else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee});
   snap();
@@ -1882,13 +1883,17 @@ function courseEdit(id) {
 }
 // mes courses : l'historique, et l'évolution du prix de chaque article d'un cycle à l'autre
 // repas dehors : ce que tu dépenses encore en nourriture prise dehors (seulement les opérations que tu as mises dans ce poste)
+// repas dehors : une dépense de Nourriture marquée d'un toucher, ou l'ancien poste « Repas dehors » ; reste dans ton budget Nourriture
+const isOut = x => x.t === 'dep' && (x.cat === 'Repas dehors' || (x.cat === 'Nourriture' && x.out));
+function outOf(f) { const l = S.tx.filter(x => isOut(x) && f(x)); return {n:l.length, s:l.reduce((q, x) => q + x.amt, 0)}; }
+const outTxt = o => o.n ? `${o.n} fois · ${m(o.s)}` : 'aucun';
 function repasHtml(mk) {
-  if (!CATS().includes('Repas dehors')) return '';
-  const l = []; let k = mk; for (let i = 0; i < 4; i++) { l.unshift({mk:k, s:spentCat('Repas dehors', k)}); k = prevMk(k); if (k < mkOf(S.since)) break; }
-  const mx = Math.max(...l.map(x => x.s), 1), cur = l[l.length - 1].s, prv = l.length > 1 ? l[l.length - 2].s : null;
-  return `<h2>Repas dehors</h2><div class="rpd"><div class="rph"><b class="${cur ? '' : 'in'}">${m(cur)}</b><span>ce cycle${prv != null ? ' · ' + m(prv) + ' le cycle d\'avant' : ''}</span></div>
+  const l = []; let k = mk; for (let i = 0; i < 4; i++) { const o = outOf(x => inMk(x, k)); l.unshift({mk:k, s:o.s, n:o.n}); k = prevMk(k); if (k < mkOf(S.since)) break; }
+  if (!l.some(x => x.n) && !CATS().includes('Repas dehors')) return '';
+  const mx = Math.max(...l.map(x => x.s), 1), cur = l[l.length - 1], prv = l.length > 1 ? l[l.length - 2] : null, wk = outOf(x => x.d >= mondayOf(today()) && x.d <= today());
+  return `<h2>Repas dehors</h2><div class="rpd"><div class="rph"><b class="${cur.s ? '' : 'in'}">${m(cur.s)}</b><span>ce cycle${cur.n ? ' · ' + cur.n + ' fois' : ''}${prv ? ' · ' + m(prv.s) + ' le cycle d\'avant' : ''}</span></div>
     <div class="rpb">${l.map(x => `<div><i style="height:${Math.max(3, Math.round(x.s / mx * 44))}px" class="${x.mk === mk ? 'on' : ''}"></i><span>${MS[+x.mk.slice(5) - 1] || ''}</span></div>`).join('')}</div>
-    <div class="sub">Ton objectif : tout préparer à la maison. Mets tes repas achetés dehors dans « Repas dehors ».</div></div>`;
+    <div class="sub">Cette semaine : ${outTxt(wk)}. Ton objectif : tout préparer à la maison.</div></div>`;
 }
 // une courbe fine : un point par achat, le dernier plus marqué ; un seul point s'affiche seul, sans rien inventer
 function curve(v, W, H) {
@@ -1973,7 +1978,7 @@ function txEdit(id) {
   if (Array.isArray(t.items)) return courseEdit(id); // une course se modifie dans son propre formulaire
   if (t.trip && t.link && S.tx.some(x => x.id === t.link && Array.isArray(x.items))) return courseEdit(t.link);
   const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt, sched:t.sched, schedD:t.schedD, fee:t.fee ? String(t.fee) : ''};
-  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null, tag:t.tag || ''}, t.leg ? {trajet:true, lfrom:t.leg.from, lto:t.leg.to, mode2:t.leg.mode, label:t.label === (t.leg.from || '…') + ' → ' + (t.leg.to || '…') + (t.leg.mode ? ' (' + t.leg.mode + ')' : '') ? '' : t.label || ''} : {});
+  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, out:!!t.out, need:t.need || null, tag:t.tag || ''}, t.leg ? {trajet:true, lfrom:t.leg.from, lto:t.leg.to, mode2:t.leg.mode, label:t.label === (t.leg.from || '…') + ' → ' + (t.leg.to || '…') + (t.leg.mode ? ' (' + t.leg.mode + ')' : '') ? '' : t.label || ''} : {});
   if (t.t === 'rev') Object.assign(pre, isEp(t.acc) ? {acc:'ep', env:t.acc.slice(3), revCat:t.cat} : {acc:t.acc, revCat:t.cat});
   if (t.t === 'trf') Object.assign(pre, {fee:t.fee ? String(t.fee) : ''}, isEp(t.acc) ? {acc:'ep', fromEnv:t.acc.slice(3)} : {acc:t.acc}, isEp(t.to) ? {to:'ep', env:t.to.slice(3)} : {to:t.to});
   closeSheet(); setTimeout(() => openSaisie(pre), 250);
@@ -2422,6 +2427,7 @@ document.addEventListener('click', async e => {
     case 'sCatOpen': saisie.catOpen = !saisie.catOpen; renderSaisie(); break;
     case 'sDay': saisie.d = addDays(today(), +v); if (saisie.d < S.since) saisie.d = S.since; renderSaisie(); break;
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
+    case 'sOut': saisie.out = !saisie.out; renderSaisie(); break;
     case 'revCat': saisie.revCat = v; if (v === 'Salaire' && accOf('sg')) saisie.acc = 'sg'; renderSaisie(); break;
     case 'sSave': saveSaisie(); break;
     case 'sDraftDrop': delete S.opDraft; save(); saisie = null; closeSheet(); openSaisie(); toast('Saisie effacée', false); break;
