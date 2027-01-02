@@ -736,3 +736,10 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .prm{background:none;border:0;border-radius:999px;box-shadow:inset 0 0 0 1px var(--brand);color:var(--brand);font:inherit;font-size:13px;font-weight:600;height:32px;padding:0 14px;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,background-color .12s ease}
 .prm:active{transform:scale(.95);background:rgba(226,119,79,.15)}
 .held{transition:opacity .15s}.held:active{opacity:.6}
+/* appui long */
+.it,.drow,.prow,.gol,.ac{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.lpon{transform:scale(.98);opacity:.7;transition:transform .2s ease,opacity .2s ease}
+.lpm{display:flex;flex-direction:column;padding:4px 0 6px}
+.lpt{text-align:center;font-size:13px;color:var(--sub);padding:4px 10px 14px;border-bottom:1px solid var(--line)}
+.lpb{background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:16px;font-weight:600;height:54px;-webkit-tap-highlight-color:transparent;transition:background-color .12s}
+.lpb:active{background:var(--card2)}.lpb.del{color:var(--or)}.lpb.cancel{border-bottom:0;color:var(--sub);font-weight:500}

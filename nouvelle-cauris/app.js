@@ -1940,6 +1940,43 @@ try { history.replaceState({c:1}, ''); addEventListener('popstate', () => { if (
 })();
 
 /* ---------- actions ---------- */
+/* ---------- appui long : les options de la ligne (modifier, supprimer…) ---------- */
+const LP_ROW = '.it[data-act="tx"], .it[data-act="editEnv"], .drow, .prow, .gol, .ac[data-act]';
+let lp = null, lpFired = false;
+function lpItems(row) {
+  const a = row.dataset.act, v = row.dataset.v, it = [];
+  if (a === 'tx') { const t = S.tx.find(x => x.id === v); if (!t) return it;
+    if (['dep', 'rev', 'trf'].includes(t.t) && !String(t.acc).startsWith('wish:')) it.push({l:'Modifier', a:'txEdit', v});
+    if (t.t === 'pass' && passLeft(v) > 0) it.push({l:'Remettre', a:'passOut', v});
+    it.push({l:'Supprimer', a:'txDel', v, del:1}); return it; }
+  if (a === 'editEnv' || a === 'envEditGo') { it.push({l:'Voir le compte', a:'editEnv', v}, {l:'Modifier', a:'envEdit', v}, {l:'Toutes les opérations', a:'accViewEp', v});
+    if (!S.tx.some(t => t.acc === 'ep:' + v || t.to === 'ep:' + v)) it.push({l:'Supprimer', a:'envDel', v, del:1}); return it; }
+  if (a === 'accView') return [{l:'Voir les opérations', a:'accView', v}, {l:'Nouvelle dépense', a:'lpSaisie', v}];
+  if (row.classList.contains('gol')) { const w = row.dataset.v; return [{l:'Voir le compte', a:'editEnv', v:w}, {l:'Modifier', a:'envEdit', v:w}]; }
+  const main = row.querySelector('.dmain[data-act]'); if (main) it.push({l:'Ouvrir', a:main.dataset.act, v:main.dataset.v});
+  row.querySelectorAll('.dacts [data-act], .prm[data-act]').forEach(b => { const ba = b.dataset.act, del = ['remDel', 'debtDel', 'lendDel', 'envDrop'].includes(ba);
+    it.push({l: del ? 'Supprimer' : (b.textContent.trim() || b.getAttribute('aria-label') || 'Ouvrir'), a:ba, v:b.dataset.v, del, arm: ['remDel', 'debtDel', 'lendDel'].includes(ba)}); });
+  return it;
+}
+function lpMenu(row) {
+  const it = lpItems(row); if (!it.length) return;
+  ui.lpTitle = (row.querySelector('b')?.textContent || '').trim(); ui.modal = 'lp';
+  openModal(`<div class="lpm">${ui.lpTitle ? `<div class="lpt">${esc(ui.lpTitle)}</div>` : ''}${it.map(i => `<button class="lpb${i.del ? ' del' : ''}" data-act="${i.del ? 'lpAsk' : 'lpGo'}" data-a="${i.a}" data-v="${esc(i.v)}"${i.arm ? ' data-arm="1"' : ''}>${esc(i.l)}</button>`).join('')}<button class="lpb cancel" data-act="close">Annuler</button></div>`);
+}
+function lpFire(a, v) { const x = document.createElement('button'); x.dataset.act = a; x.dataset.v = v; x.style.display = 'none'; $('app').appendChild(x); x.click(); x.remove(); }
+try {
+  document.addEventListener('pointerdown', e => {
+    lpFired = false; if (e.button > 0) return;
+    const row = e.target.closest && e.target.closest(LP_ROW); if (!row || e.target.closest('.dacts, .prm, .swap, input, a')) return;
+    clearTimeout(lp?.t); lp = {row, x:e.clientX, y:e.clientY, t:setTimeout(() => { lpFired = true; row.classList.add('lpon'); setTimeout(() => row.classList.remove('lpon'), 260); lpMenu(row); lp = null; }, 480)};
+  }, {passive:true});
+  const lpStop = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
+  document.addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpStop(); }, {passive:true});
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, lpStop, {passive:true}));
+  document.addEventListener('scroll', lpStop, {passive:true, capture:true});
+  document.addEventListener('click', e => { if (lpFired) { lpFired = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true); // le toucher qui a ouvert le menu n'ouvre rien d'autre
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest(LP_ROW)) e.preventDefault(); });
+} catch (e) {}
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, v = b.dataset.v;
@@ -1972,6 +2009,9 @@ document.addEventListener('click', async e => {
       if (pendingQuick) { const p = pendingQuick; pendingQuick = null; setTimeout(() => openSaisie(p), 400); }
       break;
     }
+    case 'lpGo': { const a2 = b.dataset.a; closeSheet(); if (b.dataset.arm) { ui.remDel = v; ui.debtDel = v; } setTimeout(() => lpFire(a2, v), 30); break; }
+    case 'lpAsk': ui.modal = 'lp'; openModal(`<div class="lpm"><div class="lpt">Supprimer${ui.lpTitle ? ' « ' + esc(ui.lpTitle) + ' »' : ''} ?</div><button class="lpb del" data-act="lpGo" data-a="${b.dataset.a}" data-v="${esc(v)}"${b.dataset.arm ? ' data-arm="1"' : ''}>Supprimer</button><button class="lpb cancel" data-act="close">Annuler</button></div>`); break;
+    case 'lpSaisie': openSaisie({mode:'dep', acc:v}); break;
     case 'openSaisie': openSaisie(v === 'trf-ep' ? {mode:'trf', acc:'sg', to:'ep'} : {}); break;
     case 'close': closeSheet(); break;
     case 'sMode': saisie.mode = v; if (v === 'trf' && saisie.to === saisie.acc) saisie.to = saisie.acc === 'djamo' ? 'sg' : 'djamo'; if ((v === 'dep' || v === 'pass') && saisie.acc === 'ep') saisie.acc = v === 'pass' ? 'cash' : 'sg'; renderSaisie(); break;
