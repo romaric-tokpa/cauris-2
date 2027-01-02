@@ -330,7 +330,7 @@ function syChoiceModal() {
 const accOf = id => S.acc.find(a => a.id === id);
 const envOf = id => S.ep.find(x => x.id === id);
 const isEp = id => typeof id === 'string' && id.startsWith('ep:');
-const placeName = id => isEp(id) ? 'Épargne · ' + (envOf(id.slice(3))?.name || '?') : (accOf(id)?.name || '?');
+const placeName = id => typeof id === 'string' && id.startsWith('wish:') ? 'Coffre · ' + (S.envies.find(e => e.id === id.slice(5))?.name || 'envie') : isEp(id) ? 'Épargne · ' + (envOf(id.slice(3))?.name || '?') : (accOf(id)?.name || '?');
 
 function calc() {
   B = {}; E = {};
@@ -339,7 +339,8 @@ function calc() {
   const add = (place, v) => { if (isEp(place)) { const k = place.slice(3); if (k in E) E[k] += v; } else if (place in B) B[place] += v; };
   for (const t of S.tx) {
     if (t.t === 'dep' || t.t === 'lend') add(t.acc, -(t.amt + (t.fee || 0)));
-    else if (t.t === 'repay') add(t.acc, -(t.amt + (t.fee || 0)));
+    else if (t.t === 'repay' || t.t === 'wish') add(t.acc, -(t.amt + (t.fee || 0)));
+    else if (t.t === 'wishout') add(t.acc, t.amt);
     else if (t.t === 'back' || t.t === 'borrow') add(t.acc, t.amt - (t.fee || 0)); // frais à ta charge déduits
     else if (t.t === 'rev' || t.t === 'adj') add(t.acc, t.amt);
     else if (t.t === 'trf') { add(t.acc, -(t.amt + (t.fee || 0))); add(t.to, t.amt); }
@@ -347,11 +348,14 @@ function calc() {
 }
 const balOf = place => isEp(place) ? (E[place.slice(3)] || 0) : (B[place] || 0);
 const reste = () => S.acc.reduce((s, a) => s + B[a.id], 0);
+// coffre d'une envie : ce que tu y as mis à la main, moins ce que tu en as retiré ou dépensé
+const wishBal = id => S.tx.reduce((q, t) => q + (t.t === 'wish' && t.wish === id ? t.amt : t.t === 'wishout' && t.wish === id ? -t.amt : t.t === 'dep' && t.acc === 'wish:' + id ? -t.amt : 0), 0);
+const wishTotal = () => (S.envies || []).reduce((q, e) => q + Math.max(wishBal(e.id), 0), 0);
 const epTotal = () => S.ep.reduce((s, x) => s + E[x.id], 0);
 const epFree = () => S.ep.reduce((s, x) => s + (x.locked ? 0 : E[x.id]), 0);
 const epLocked = () => S.ep.reduce((s, x) => s + (x.locked ? E[x.id] : 0), 0);
 const inMk = (t, mk) => mkOf(t.d) === mk;
-const feeOf = t => ['trf', 'dep', 'lend', 'borrow', 'back', 'repay'].includes(t.t) ? (t.fee || 0) : 0;
+const feeOf = t => ['trf', 'dep', 'lend', 'borrow', 'back', 'repay', 'wish'].includes(t.t) ? (t.fee || 0) : 0;
 const spentCat = (c, mk) => S.tx.reduce((s, t) => s + (inMk(t, mk) ? ((t.t === 'dep' && t.cat === c ? t.amt : 0) + (c === 'Frais' ? feeOf(t) : 0)) : 0), 0);
 const monthSpent = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? (t.t === 'dep' ? t.amt : 0) + feeOf(t) : 0), 0);
 const daySpent = d => S.tx.reduce((s, t) => s + (t.d === d ? (t.t === 'dep' ? t.amt : 0) + feeOf(t) : 0), 0);
@@ -672,6 +676,7 @@ function txRow(t) {
   if (t.t === 'lend') return `${open}${ci('Famille')}<div class="t"><b>Prêté à ${esc(t.who)}</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
   if (t.t === 'borrow') return `${open}${ci('Dettes')}<div class="t"><b>Prêt reçu · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Emprunt, pas un revenu · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'back') return `${open}${ci('Remboursement')}<div class="t"><b>${esc(t.who)} a remboursé</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
+  if (t.t === 'wish' || t.t === 'wishout') return `${open}${ci('Loisirs')}<div class="t"><b>${t.t === 'wish' ? 'Vers le coffre' : 'Retrait du coffre'} · ${esc(t.label || '')}</b><span>Envie, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt">${m(t.amt)}</span></button>`;
   if (t.t === 'repay') return `${open}${ci('Dettes')}<div class="t"><b>Remboursé · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Dette, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
   return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
@@ -812,7 +817,7 @@ function vEpargne() {
   const log = sortTx(S.tx.filter(t => epFlow(t) || (t.t === 'trf' && isEp(t.acc) && isEp(t.to)))).slice(0, 6);
   return `
   <h1>Épargne</h1>
-  <div class="card hero gap"><div class="lbl">Patrimoine net</div><div class="big">${m(reste() + tot - debtsTotal())}<small>FCFA</small></div>${S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0) ? `<div class="sub" style="margin-top:4px">Hors prêt étudiant : ${m(reste() + tot - debtsTotal() + S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0))}</div>` : ''}
+  <div class="card hero gap"><div class="lbl">Patrimoine net</div><div class="big">${m(reste() + tot + wishTotal() - debtsTotal())}<small>FCFA</small></div>${S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0) ? `<div class="sub" style="margin-top:4px">Hors prêt étudiant : ${m(reste() + tot + wishTotal() - debtsTotal() + S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0))}</div>` : ''}
   <div class="lk"><div><b>${m(reste())}</b><span>quotidien</span></div><div><b>${m(free)}</b><span>épargne</span></div>${locked ? `<div><b>${m(locked)}</b><span>bloqué</span></div>` : ''}${debtsTotal() ? `<div><b>−${m(debtsTotal())}</b><span>dettes</span></div>` : ''}</div>
   ${lib !== null ? `<div class="row" style="margin-top:12px"><span class="pill">≈ ${S.hide ? '•••' : lib} mois de liberté</span></div>` : ''}</div>
   ${(() => {
@@ -989,18 +994,43 @@ function vAvenir() {
   : `<div class="emptyst"><div class="sub">Rien de daté sur ce cycle</div><button class="btn sm" data-act="go" data-v="rappels" style="margin:16px auto 0">+ Ajouter un rappel</button></div>`}`;
 }
 function vEnvies() {
+  // un coffre par envie : tu y mets de l'argent à la main, tu n'achètes que quand il est plein
+  const IC = {add:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', out:'<svg viewBox="0 0 24 24"><path d="M9 14l-4-4 4-4M5 10h9a5 5 0 010 10h-2"/></svg>', buy:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', del:'<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>'};
+  const rows = S.envies.map(e => { const b = Math.max(wishBal(e.id), 0), p = e.price ? Math.min(Math.round(b / e.price * 100), 100) : 0, full = b >= e.price;
+    return `<div class="drow wsh${full ? ' full' : ''}"><div class="dtop"><div class="dmain"><span class="dav">${esc((e.name || '?')[0].toUpperCase())}</span><span class="dtx"><b>${esc(e.name)}</b><span>${full ? '<i>Coffre plein, prêt à acheter</i>' : `<i>${m(b)}</i> sur ${m(e.price)} · ${p} %`}</span></span></div>
+      <span class="dacts"><button class="dic" data-act="wishIn" data-v="${e.id}" aria-label="Mettre de l'argent">${IC.add}</button>${b > 0 ? `<button class="dic del" data-act="wishOut" data-v="${e.id}" aria-label="Retirer de l'argent">${IC.out}</button>` : ''}${full ? `<button class="dic" data-act="wishBuy" data-v="${e.id}" aria-label="Je l'achète">${IC.buy}</button>` : ''}<button class="dic del${ui.debtDel === e.id ? ' sure' : ''}" data-act="envDrop" data-v="${e.id}" aria-label="Laisser tomber">${ui.debtDel === e.id ? '<b>Sûr ?</b>' : IC.del}</button></span></div>
+      <span class="dbar"><i style="width:${p}%"></i></span></div>`; }).join('');
   return `${backBtn()}
   <h1>Liste d'envies</h1>
-  ${S.envSaved ? `<div class="card gap row"><div class="grow"><b>Économisé grâce à la liste</b><div class="sub">Des envies que tu as laissé passer</div></div><b style="font-size:20px;color:var(--green)">${m(S.envSaved)}</b></div>` : ''}
-  <div class="card list gap">${S.envies.length ? S.envies.map(e => {
-    const h = Math.floor((Date.now() - e.at) / 36e5), ready = h >= 48;
-    return `<div class="it" style="flex-wrap:wrap">${ci('Loisirs')}<div class="t"><b>${esc(e.name)}</b><span>${ready ? 'Les 48 h sont passées' : 'Encore ' + (48 - h) + ' h de réflexion'}</span></div><span class="amt">${m(e.price)}</span>
-    <div class="inline" style="flex-basis:100%;margin-left:50px">${ready ? `<button class="btn sm" data-act="envBuy" data-v="${e.id}">Je l'achète</button>` : ''}<button class="btn sm sec" data-act="envDrop" data-v="${e.id}">Je laisse tomber</button></div></div>`;
-  }).join('') : '<div class="empty">Ta liste est vide.</div>'}</div>
-  <h2>Ajouter une envie</h2>
+  <div class="sub" style="margin:-4px 0 14px">Un coffre par envie. Tu y mets de l'argent à la main, et tu achètes quand il est plein.</div>
+  ${S.envSaved ? `<div class="lk" style="margin-bottom:14px"><div><b>${m(S.envSaved)}</b><span>économisés sur des envies laissées</span></div>${wishTotal() ? `<div><b>${m(wishTotal())}</b><span>dans tes coffres</span></div>` : ''}</div>` : ''}
+  <div class="dlist">${rows || '<div class="empty" style="padding:14px 0">Ta liste est vide.</div>'}</div>
+  <h2>Nouvelle envie</h2>
   <div class="field"><input id="envName" placeholder="Ce qui te fait envie" maxlength="40"></div>
   <div class="field gap"><input id="envPrice" inputmode="numeric" placeholder="Prix"><span class="sub">FCFA</span></div>
-  <button class="btn gap" data-act="envAdd">Ajouter à la liste</button>`;
+  <button class="btn gap" data-act="envAdd">Créer le coffre</button>`;
+}
+function wishModal(id, dir) {
+  const e = S.envies.find(x => x.id === id); if (!e) return;
+  ui.modal = 'wish'; ui.wishId = id; ui.wishDir = dir;
+  const b = Math.max(wishBal(id), 0), left = Math.max(e.price - b, 0);
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>${dir === 'in' ? 'Coffre · ' : 'Retirer · '}${esc(e.name)}</b><button data-act="wishSave" style="font-weight:700">OK</button></div>
+  <div class="sub" style="margin:2px 4px 8px">${m(b)} dans le coffre${dir === 'in' && left ? ' · il manque ' + m(left) : ''}</div>
+  <div class="field gap"><span class="sub">Montant</span><input id="wAmt" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">${dir === 'in' ? 'Depuis' : 'Vers'}</span><select id="wAcc"><option value="">Choisis le compte</option>${dailyAccs().map(a => `<option value="${a.id}">${esc(a.name)} · ${m(B[a.id])}</option>`).join('')}</select></div>
+  ${dir === 'in' ? feeBox('wFee', 'wish') : ''}
+  <button class="btn gap" data-act="wishSave">${dir === 'in' ? 'Mettre dans le coffre' : 'Retirer du coffre'}</button>`);
+}
+function wishBuyModal(id) {
+  const e = S.envies.find(x => x.id === id); if (!e) return;
+  ui.modal = 'wishbuy'; ui.wishId = id;
+  const b = Math.max(wishBal(id), 0);
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Acheter · ${esc(e.name)}</b><button data-act="wishBuySave" style="font-weight:700">OK</button></div>
+  <div class="sub" style="margin:2px 4px 8px">Payé avec le coffre (${m(b)}). Ça compte comme une dépense.</div>
+  <div class="field gap"><span class="sub">Prix payé</span><input id="wbAmt" inputmode="numeric" value="${nb(Math.min(e.price, b))}" style="text-align:right"><span class="sub">FCFA</span></div>
+  <div class="field gap"><span class="sub">Poste</span><select id="wbCat">${CATS().map(c => `<option${c === 'Loisirs' ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+  <div class="field gap"><span class="sub">S'il reste de l'argent</span><select id="wbAcc"><option value="">Choisis le compte</option>${dailyAccs().map(a => `<option value="${a.id}">Retour sur ${esc(a.name)}</option>`).join('')}</select></div>
+  <button class="btn gap" data-act="wishBuySave">J'ai acheté</button>`);
 }
 
 function vPrete() {
@@ -1343,7 +1373,7 @@ function openModal(html) { $('sheetIn').innerHTML = '<div class="sai">' + html +
 function txModal(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
   ui.modal = id;
-  const editable = ['dep', 'rev', 'trf'].includes(t.t);
+  const editable = ['dep', 'rev', 'trf'].includes(t.t) && !String(t.acc).startsWith('wish:');
   openModal(`<div class="sh"><button data-act="close">Fermer</button><b>Opération</b><span style="width:52px"></span></div>
     <div class="card list">${txRow(t).replace('<button', '<div').replace(/<\/button>$/, '</div>').replace(/data-act="tx"/, '')}</div>
     <div class="sub" style="margin:10px 2px 0">${fmtDay(t.d)} à ${t.h}</div>
@@ -1541,8 +1571,8 @@ async function backup() {
   if (ok) { S.lastBackup = Date.now(); save(); render(); toast('Sauvegarde prête. Choisis Drive ou Fichiers.', false); }
 }
 function exportXlsx() {
-  const TYPES = {dep:'Dépense', rev:'Revenu', trf:'Transfert', adj:'Écart revue', lend:'Prêt accordé', back:'Prêt remboursé', borrow:'Emprunt reçu', repay:'Dette remboursée'};
-  const sign = t => t.t === 'dep' || t.t === 'lend' || t.t === 'repay' ? -t.amt : t.t === 'trf' ? t.amt : t.amt;
+  const TYPES = {dep:'Dépense', rev:'Revenu', trf:'Transfert', adj:'Écart revue', lend:'Prêt accordé', back:'Prêt remboursé', borrow:'Emprunt reçu', repay:'Dette remboursée', wish:'Vers un coffre', wishout:'Retrait d\'un coffre'};
+  const sign = t => t.t === 'dep' || t.t === 'lend' || t.t === 'repay' || t.t === 'wish' ? -t.amt : t.t === 'trf' ? t.amt : t.amt;
   const ops = [['Date', 'Heure', 'Type', 'Montant', 'Frais', 'Compte', 'Vers', 'Catégorie', 'Note', 'Besoin / envie'],
     ...S.tx.slice().sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)).map(t => [t.d, t.h, TYPES[t.t], sign(t), t.fee || '', placeName(t.acc), t.to ? placeName(t.to) : '', t.cat || (t.t === 'lend' || t.t === 'back' ? 'Argent prêté' : ''), t.who ? t.who + (t.label ? ' · ' + t.label : '') : (t.label || ''), t.need || ''])];
   const bal = [['Compte', 'Solde de départ', "Solde aujourd'hui"], ...S.acc.map(a => [a.name, a.start || 0, B[a.id]]), ...S.ep.map(x => ['Épargne · ' + x.name, x.start || 0, E[x.id]]), ['Reste à dépenser', '', reste()], ['Total épargne', '', epTotal()]];
@@ -1881,8 +1911,25 @@ document.addEventListener('click', async e => {
     }
     case 'revDone': S.reviews[S.revDraft.wk] = Date.now(); S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); toast('Revue terminée, soldes à jour', false); break;
     case 'envAdd': { const n = $('envName').value.trim(), p = num($('envPrice').value); if (!n || !p) { toast('Indique ce qui te fait envie et son prix', false); break; } snap(); S.envies.unshift({id:uid(), name:n.slice(0, 40), price:p, at:Date.now()}); save(); render(); toast('Envie ajoutée, on en reparle dans 48 h'); break; }
-    case 'envDrop': { const en = S.envies.find(x => x.id === v); if (!en) break; snap(); S.envSaved += en.price; S.envies = S.envies.filter(x => x.id !== v); save(); render(); toast(`${nb(en.price)} gardés dans ta poche`); break; }
-    case 'envBuy': { const en = S.envies.find(x => x.id === v); if (!en) break; openSaisie({mode:'dep', amt:String(en.price), acc:'wave', cat:'Loisirs', label:en.name, need:'envie', envId:en.id}); break; }
+    case 'envDrop': { const en = S.envies.find(x => x.id === v); if (!en) break; if (wishBal(v) > 0) { toast("Retire d'abord l'argent du coffre", false); break; }
+      if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } ui.debtDel = null; snap(); S.envSaved += en.price; S.envies = S.envies.filter(x => x.id !== v); save(); render(); toast(`${nb(en.price)} gardés dans ta poche`); break; }
+    case 'envBuy': wishBuyModal(v); break;
+    case 'wishIn': wishModal(v, 'in'); break;
+    case 'wishOut': wishModal(v, 'out'); break;
+    case 'wishBuy': wishBuyModal(v); break;
+    case 'wishSave': { const e = S.envies.find(x => x.id === ui.wishId); if (!e) break; const a = num($('wAmt').value), id = $('wAcc').value, fee = ui.wishDir === 'in' ? num($('wFee')?.value || '') : 0, b = Math.max(wishBal(e.id), 0);
+      if (!a) { toast('Indique le montant', false); break; }
+      if (!id || !accOf(id)) { toast('Choisis le compte', false); break; }
+      if (ui.wishDir === 'out' && a > b) { toast(`Le coffre contient ${nb(b)}`, false); break; }
+      snap(); S.tx.push({id:uid(), t:ui.wishDir === 'in' ? 'wish' : 'wishout', amt:a, fee: fee || undefined, acc:id, wish:e.id, label:e.name, d:today(), h:now()});
+      save(); closeSheet(); render(); const nb2 = Math.max(wishBal(e.id), 0); toast(nb2 >= e.price ? `Coffre plein : ${e.name} est prêt` : `Coffre ${e.name} : ${nb(nb2)} sur ${nb(e.price)}`); break; }
+    case 'wishBuySave': { const e = S.envies.find(x => x.id === ui.wishId); if (!e) break; const a = num($('wbAmt').value), b = Math.max(wishBal(e.id), 0), rest = b - a, acc = $('wbAcc').value;
+      if (!a) { toast('Indique le prix payé', false); break; }
+      if (a > b) { toast(`Le coffre contient ${nb(b)}, complète-le d'abord`, false); break; }
+      if (rest > 0 && !accOf(acc)) { toast(`Il reste ${nb(rest)} : choisis où il retourne`, false); break; }
+      snap(); S.tx.push({id:uid(), t:'dep', amt:a, acc:'wish:' + e.id, cat:$('wbCat').value || 'Loisirs', need:'envie', label:e.name, d:today(), h:now()});
+      if (rest > 0) S.tx.push({id:uid(), t:'wishout', amt:rest, acc, wish:e.id, label:e.name, d:today(), h:now()});
+      S.envies = S.envies.filter(x => x.id !== e.id); save(); closeSheet(); render(); toast(`${e.name} acheté avec ton coffre`); break; }
     case 'dOpen': ui.dOpen = ui.dOpen === v ? null : v; render(); break;
     case 'lendDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.tx = S.tx.filter(x => x.id !== v && !(x.t === 'back' && x.ref === v)); ui.debtDel = null; save(); render(); toast('Prêt retiré'); break;
     case 'payday': paydayModal(v); break;

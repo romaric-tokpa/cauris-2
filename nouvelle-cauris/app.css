@@ -614,3 +614,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .ycb i{background:var(--track)}.ycb b{background:var(--brand);left:25%;right:25%}
 .ycy small{font-size:10px;color:var(--sub)}
 @keyframes gUp{from{transform:scaleY(0)}}
+/* envies : coffre plein en terracotta */
+.wsh.full .dav{background:var(--brand);color:var(--bg);box-shadow:none}
+.wsh.full .dbar i{background:var(--brand)}
+.wsh:not(.full) .dbar i{opacity:.7}
