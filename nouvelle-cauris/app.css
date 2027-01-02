@@ -644,3 +644,9 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .jtot{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin:4px 0 10px}
 .jtot b{font-size:16px;font-weight:800;color:var(--ink)}.jtot b.in{color:var(--brand)}
 .dic.wv{width:auto;padding:0 10px 0 6px;gap:2px;display:flex;border-radius:16px}.dic.wv small{font-size:12px;font-weight:600}
+/* en-tête de l'accueil : plus grand, photo bien visible */
+.top{gap:14px;margin:6px 0 22px;align-items:center}
+.top .avh{width:60px;height:60px;font-size:22px;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--brand)}
+.top .hi b{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.top .hi span{display:block;margin-top:3px;font-size:14px;color:var(--sub)}
+.top .ib{align-self:flex-start;margin-top:4px}

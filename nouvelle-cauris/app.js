@@ -613,10 +613,9 @@ function vAccueil() {
   dueSoon.sort((a, b) => a.d.localeCompare(b.d));
   return `
   <div class="top">
-    <button class="av" data-act="go" data-v="reglages" aria-label="Réglages">${avatar()}</button>
+    <button class="av avh" data-act="go" data-v="reglages" aria-label="Réglages">${avatar()}</button>
     <div class="hi"><b>${greet()}${S.name ? ', ' + esc(S.name) : ''}</b><span>${fmtDay(t)}</span></div>
     <button class="ib" data-act="hide" aria-label="Masquer les montants">${S.hide ? ICON.eyeoff : ICON.eye}</button>
-    <button class="ib" data-act="theme" aria-label="Changer de thème">${isDark() ? ICON.sun : ICON.moon}</button>
   </div>
   <div class="card hero">
     <div class="row">
