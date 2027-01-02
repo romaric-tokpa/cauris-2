@@ -851,3 +851,12 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .cacc .arow.on .an,.cacc .arow.on .ab{color:var(--brand)}
 .crow2{width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0}
 .rvb em.dn{color:var(--sub)}
+.cbud{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-top:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.app.dark .cbud{border-bottom-color:#262626}
+.cbud span{flex:1;font-size:13px;color:var(--sub)}.cbud b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.cbud small{width:100%;font-size:12px;color:var(--sub)}
+.rpd{padding:6px 0 4px}
+.rph{display:flex;align-items:baseline;gap:10px}.rph b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.rph span{font-size:12px;color:var(--sub)}
+.rpb{display:flex;align-items:flex-end;gap:18px;height:66px;margin:12px 0 8px}
+.rpb div{display:flex;flex-direction:column;align-items:center;gap:6px}.rpb i{width:18px;border-radius:4px;background:#2C2C2C}.rpb i.on{background:var(--brand)}
+.app:not(.dark) .rpb i{background:var(--line)}.app:not(.dark) .rpb i.on{background:var(--brand)}
+.rpb span{font-size:11px;color:var(--sub)}

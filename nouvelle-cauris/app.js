@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04v'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04w'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -78,6 +78,10 @@ const ICON = {
 const CI = {
   Famille:'<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>',
   Transport:'<rect x="4" y="6" width="16" height="10" rx="3"/><path d="M4 12h16M7 19v-3M17 19v-3"/>',
+  'Transport travail':'<rect x="4" y="6" width="16" height="10" rx="3"/><path d="M4 12h16M7 19v-3M17 19v-3"/>',
+  'Repas dehors':'<path d="M4 11h16a8 8 0 0 1-16 0zM8 7c0-1 1-1.5 1-2.5M12 7c0-1 1-1.5 1-2.5M16 7c0-1 1-1.5 1-2.5"/>',
+  'Maison':'<path d="M4 11l8-7 8 7M6 10v10h12V10M10 20v-5h4v5"/>',
+  'Déplacements':'<circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/>',
   Courses:'<path d="M5 7h14l-1.5 11h-11z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
   Nourriture:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3 4-3 7h3"/>',
   'Électricité':'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
@@ -120,7 +124,7 @@ const logo = (id, sm) => {
   return `<span class="${c}" style="background:#C0562F"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/></svg></span>`;
 };
 
-const DEP_CATS = ['Nourriture','Transport','Loyer','Électricité','Eau','Internet','Famille','Loisirs','Vêtements','Dettes','Téléphone','Abonnements','Santé','Frais','Éducation','Projets','Autre'];
+const DEP_CATS = ['Nourriture','Repas dehors','Transport travail','Déplacements','Loyer','Maison','Électricité','Eau','Internet','Famille','Loisirs','Vêtements','Dettes','Téléphone','Abonnements','Santé','Frais','Éducation','Projets','Autre'];
 const DEF_NOTES = ["Fonds d'urgence · objectif 6 mois de charges", 'Pour acheter des actions', 'Tes grands projets', 'Objectif : 6 mois de charges'];
 const OLD_CATS = {Repas:'Nourriture', Courses:'Nourriture', Factures:'Autre'};
 const REV_CATS = ['Salaire','Commission','Freelance','Intérêts','Remboursement','Autre'];
@@ -173,6 +177,16 @@ function migrate() {
   if (!S.migBloq) { S.ep.forEach(x => { if (x.id === 'bloq' && x.gm === '') delete x.gm; }); S.migBloq = 1; } // le compte bloqué porte l'épargne obligatoire par défaut
   S.debts.forEach(d => { if (!d.kind) d.kind = /étudiant|etudiant|sgbci/i.test(d.name) ? 'fixe' : 'variable'; });
   S.tx.forEach(t => { if (t.cat && OLD_CATS[t.cat]) t.cat = OLD_CATS[t.cat]; });
+  // Transport est séparé en deux postes : « Transport travail » (le trajet maison-travail, fixe) et « Déplacements » (petits trajets variables).
+  // Ce qui était « Transport » devient « Transport travail » ; rien n'est déplacé vers Déplacements sans toi.
+  const TR = 'Transport', TW = 'Transport travail';
+  S.tx.forEach(t => { if (t.cat === TR) t.cat = TW; });
+  (S.rem || []).forEach(r => { if (r.cat === TR) r.cat = TW; });
+  [S.budget || {}].concat(Object.values(S.plans || {})).forEach(p => { if (p && p[TR] != null) { p[TW] = (p[TW] || 0) + p[TR]; delete p[TR]; } });
+  if (Array.isArray(S.cats)) { const i = S.cats.indexOf(TR); if (i >= 0) S.cats.splice(i, 1, TW); if (!S.migTr) { if (!S.cats.includes(TW)) S.cats.splice(1, 0, TW); if (!S.cats.includes('Déplacements')) S.cats.splice(S.cats.indexOf(TW) + 1, 0, 'Déplacements'); S.migTr = 1; } }
+  if (Array.isArray(S.cats) && !S.migMd) { // deux postes de plus : les repas pris dehors, et les achats pour la maison
+    if (!S.cats.includes('Repas dehors')) S.cats.splice(Math.max(S.cats.indexOf('Nourriture'), 0) + 1, 0, 'Repas dehors');
+    if (!S.cats.includes('Maison')) S.cats.splice(Math.max(S.cats.indexOf('Loyer'), 0) + 1, 0, 'Maison'); S.migMd = 1; }
   Object.keys(OLD_CATS).forEach(c => { if (S.budget[c]) { const n = OLD_CATS[c]; S.budget[n] = (S.budget[n] || 0) + S.budget[c]; delete S.budget[c]; } });
   (S.rem || []).forEach(r => { if (r.cat && OLD_CATS[r.cat]) r.cat = OLD_CATS[r.cat]; });
   if (!Array.isArray(S.cats) || !S.cats.length) S.cats = DEP_CATS.slice();
@@ -928,6 +942,7 @@ function vAnalyses() {
   <h1>Analyses</h1>
   <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Cycle'], ['annee', 'Année']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="card gap">${top}</div>
+  ${(() => { const cm = mkOf(t), cc = courses().filter(x => inMk(x, cm)), ct = cc.reduce((q, x) => q + x.amt, 0); const rd = spentCat('Repas dehors', cm); return `<button class="scanl" data-act="go" data-v="courses" style="margin-top:14px;color:var(--ink)">${SCAN_ICO}<span style="flex:1">Mes courses</span><span class="sub">${cc.length ? m(ct) + ' ce cycle' : 'Aucune ce cycle'}${rd ? ' · ' + m(rd) + ' dehors' : ''}</span><span class="chev">›</span></button>`; })()}
   <div class="kpis akpi gap">
     <div class="card"><span class="sub">Taux d'épargne</span><b>${rate === null ? '–' : rate + ' %'}</b><span class="sub">${rate === null ? '' : m(ep) + ' mis de côté sur ' + m(recv) + ' reçus'}</span></div>
     <div class="card"><span class="sub">Frais du cycle</span><b>${m(spentCat('Frais', mk))}</b><span class="sub">${m(fraisY)} sur l'année</span></div>
@@ -1011,7 +1026,6 @@ function vReglages() {
     <button class="it" data-act="go" data-v="revue"><div class="t"><b>Revue du dimanche</b></div><span class="chev">›</span></button>
     <button class="it" data-act="go" data-v="envies"><div class="t"><b>Liste d'envies</b><span>${S.envies.length} en réflexion${S.envSaved ? ' · ' + m(S.envSaved) + ' économisés' : ''}</span></div><span class="chev">›</span></button>
     <button class="it" data-act="go" data-v="journal"><div class="t"><b>Historique complet</b></div><span class="chev">›</span></button>
-    <button class="it" data-act="go" data-v="courses"><div class="t"><b>Mes courses</b><span>${courses().length ? courses().length + ' ticket' + (courses().length > 1 ? 's' : '') : 'Scanne tes tickets'}</span></div><span class="chev">›</span></button>
   </div>
   <h2>Données</h2>
   <div class="card list"><button class="it" data-act="wipe"><div class="t"><b style="color:var(--or)">${ui.wipeArmed ? 'Touche encore pour tout effacer' : 'Effacer toutes les données'}</b><span>${SY.on ? 'La copie en ligne reste' : ''}</span></div></button></div>
@@ -1456,7 +1470,7 @@ function quickChips() {
 
 function openSaisie(pre = {}) {
   hideToast(); // le petit message s'efface dès que tu ouvres une opération
-  saisie = Object.assign({mode:'dep', amt:'', d:today(), acc:'cash', to:'djamo', cat:'Transport', label:'', need:null, fee:'', env:S.ep[0].id, fromEnv:S.ep[0].id, revCat:'Salaire'}, pre);
+  saisie = Object.assign({mode:'dep', amt:'', d:today(), acc:'cash', to:'djamo', cat:'Transport travail', label:'', need:null, fee:'', env:S.ep[0].id, fromEnv:S.ep[0].id, revCat:'Salaire'}, pre);
   renderSaisie();
   $('veil').classList.add('on'); $('sheet').classList.add('on');
   if (!saisie.amt) setTimeout(() => $('sAmt')?.focus({preventScroll:true}), 60);
@@ -1717,10 +1731,13 @@ function courseModal() {
     <button class="rvl" data-act="scAdd" style="margin-top:6px">Ajouter une ligne</button></div>
   <div class="ctot"><span>Total payé</span><input inputmode="numeric" data-sc="total" value="${nb(c.total)}" aria-label="Total payé"><span>FCFA</span></div>
   ${sum !== c.total && c.items.length ? `<div class="sub" style="margin-top:6px">Les lignes font ${m(sum)}${c.tick ? ', le ticket dit ' + m(c.tick) : ''}.</div>` : ''}
+  ${(() => { const mk = mkOf(c.d), pl = planOf(mk)[c.cat] || 0; if (!pl) return ''; const spent = spentCat(c.cat, mk) - (c.editId ? ((S.tx.find(t => t.id === c.editId) || {}).amt || 0) : 0), left = pl - spent - c.total;
+    return `<div class="cbud"><span>${esc(c.cat)} · après cette course</span><b class="${left < 0 ? 'neg' : 'in'}">${left < 0 ? 'dépassé de ' + m(-left) : m(left) + ' restent'}</b><small>sur ${m(pl)} prévus ce cycle</small></div>`; })()}
   <div class="lab">Payé avec</div>
   <div class="cacc">${ids.map(id => `<button class="arow${c.acc === id ? ' on' : ''}" data-act="scAcc" data-v="${id}">${logo(id, true)}<span class="an">${esc(accOf(id).name)}</span><span class="ab">${m(B[id])}</span><span class="ack">${c.acc === id ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span></button>`).join('')}</div>
-  <div class="lab">Catégorie</div>
-  <div class="chips">${['Nourriture'].concat(CATS().filter(x => x !== 'Nourriture').slice(0, 7)).map(x => `<button class="chip${c.cat === x ? ' on' : ''}" data-act="scCat" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <div class="lab">Budget de cette course</div>
+  <div class="chips">${(() => { const pl = planOf(mkOf(c.d)), on = CATS().filter(x => pl[x] > 0 && x !== 'Nourriture'), rest = CATS().filter(x => x !== 'Nourriture' && !on.includes(x));
+    return ['Nourriture'].concat(on, c.catAll ? rest : []).map(x => `<button class="chip${c.cat === x ? ' on' : ''}" data-act="scCat" data-v="${esc(x)}">${esc(x)}</button>`).join('') + (c.catAll || !rest.length ? '' : `<button class="chip" data-act="scCatAll">Autre…</button>`); })()}</div>
   <button class="btn gap brandb" data-act="scSave" ${c.total > 0 ? '' : 'disabled'}>Enregistrer la course · ${m(c.total)}</button>
   <div class="pdf">La photo n'est pas gardée. Seuls les articles et les prix restent.</div>`);
 }
@@ -1739,14 +1756,26 @@ function courseEdit(id) {
   courseModal();
 }
 // mes courses : l'historique, et l'évolution du prix de chaque article d'un cycle à l'autre
+// repas dehors : ce que tu dépenses encore en nourriture prise dehors (seulement les opérations que tu as mises dans ce poste)
+function repasHtml(mk) {
+  if (!CATS().includes('Repas dehors')) return '';
+  const l = []; let k = mk; for (let i = 0; i < 4; i++) { l.unshift({mk:k, s:spentCat('Repas dehors', k)}); k = prevMk(k); if (k < mkOf(S.since)) break; }
+  const mx = Math.max(...l.map(x => x.s), 1), cur = l[l.length - 1].s, prv = l.length > 1 ? l[l.length - 2].s : null;
+  return `<h2>Repas dehors</h2><div class="rpd"><div class="rph"><b class="${cur ? '' : 'in'}">${m(cur)}</b><span>ce cycle${prv != null ? ' · ' + m(prv) + ' le cycle d\'avant' : ''}</span></div>
+    <div class="rpb">${l.map(x => `<div><i style="height:${Math.max(3, Math.round(x.s / mx * 44))}px" class="${x.mk === mk ? 'on' : ''}"></i><span>${MS[+x.mk.slice(5) - 1] || ''}</span></div>`).join('')}</div>
+    <div class="sub">Ton objectif : tout préparer à la maison. Mets tes repas achetés dehors dans « Repas dehors ».</div></div>`;
+}
 function vCourses() {
   const mk = mkOf(today()), l = courses(), cyc = l.filter(t => inMk(t, mk)), tot = cyc.reduce((q, t) => q + t.amt, 0), plan = planOf(mk).Nourriture || 0;
   const by = {}; l.slice().reverse().forEach(c => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; (by[k] = by[k] || {n:x.n, h:[]}).h.push({p:unitP(x.p, x.q), d:c.d}); }));
   const arts = Object.values(by).filter(a => a.h.length > 1).sort((a, b) => b.h.length - a.h.length).slice(0, 15);
   return `${backBtn()}<div class="sub">Courses</div><h1>Mes courses</h1>
-  <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>ce cycle${plan ? ' · ' + m(plan) + ' prévus' : ''}</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div>${plan ? `<div><b class="${tot > plan ? 'neg' : 'in'}">${Math.round(tot / plan * 100)} %</b><span>du budget</span></div>` : ''}</div>
+  <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>en courses ce cycle</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div></div>
   <button class="scanl" data-act="scanOpen" style="margin-top:14px">${SCAN_ICO}<span>Scanner un ticket</span></button>
-  ${l.length ? `<h2>Tes courses</h2><div class="rvs2">${l.slice(0, 40).map(c => { const open = ui.courseOpen === c.id; return `<div class="rvr"><button class="rvh crow2" data-act="courseOpen" data-v="${c.id}"><div class="rvn"><b>${esc(c.shop || c.label || 'Courses')}</b><span>${fmtDay(c.d)} · ${c.items.length} article${c.items.length > 1 ? 's' : ''} · ${esc(accOf(c.acc)?.name || '')}</span></div><div class="rvb"><b>${m(c.amt)}</b></div></button>
+  ${repasHtml(mk)}
+  ${(() => { const g = {}; cyc.forEach(c => { g[c.cat] = (g[c.cat] || 0) + c.amt; }); const ks = Object.keys(g); if (ks.length < 1) return '';
+    return `<h2>Par budget ce cycle</h2><div class="rvs2">${ks.sort((a, b) => g[b] - g[a]).map(k => { const pl = planOf(mk)[k] || 0, sp = spentCat(k, mk); return `<div class="rvr"><div class="rvh">${ci(k)}<div class="rvn"><b>${esc(k)}</b><span>${m(g[k])} en courses${pl ? ' · ' + m(pl) + ' prévus' : ''}</span></div><div class="rvb">${pl ? `<b class="${sp > pl ? 'neg' : 'in'}">${sp > pl ? '−' + nb(sp - pl) : nb(pl - sp)}</b><em class="dn">${sp > pl ? 'dépassé' : 'restent'}</em>` : ''}</div></div></div>`; }).join('')}</div>`; })()}
+  ${l.length ? `<h2>Tes courses</h2><div class="rvs2">${l.slice(0, 40).map(c => { const open = ui.courseOpen === c.id; return `<div class="rvr"><button class="rvh crow2" data-act="courseOpen" data-v="${c.id}"><div class="rvn"><b>${esc(c.shop || c.label || 'Courses')}</b><span>${fmtDay(c.d)} · ${esc(c.cat)} · ${c.items.length} article${c.items.length > 1 ? 's' : ''}</span></div><div class="rvb"><b>${m(c.amt)}</b></div></button>
     ${open ? `<div class="cl">${c.items.map(x => `<div class="clr"><div class="cn"><span>${esc(x.n)}${x.q && x.q !== 1 ? ` <em>× ${nb(x.q)}</em>` : ''}</span>${priceDiff(x, lastBuy(x.n, c.id))}</div><b>${sfmt(x.p) || '0'}</b></div>`).join('')}<div class="rva" style="margin-left:0"><button class="rvl" data-act="courseEdit" data-v="${c.id}">Modifier</button></div></div>` : ''}</div>`; }).join('')}</div>` : `<div class="sub" style="margin-top:16px">Scanne ton premier ticket : tes articles et leurs prix apparaîtront ici.</div>`}
   ${arts.length ? `<h2>Tes articles</h2><div class="rvs2">${arts.map(a => { const lst = a.h[a.h.length - 1], pv = a.h[a.h.length - 2], d = Math.round(lst.p - pv.p); return `<div class="rvr"><div class="rvh"><div class="rvn"><b>${esc(a.n)}</b><span>${a.h.length} achats · dernier le ${fmtShort(lst.d)}</span></div><div class="rvb"><b>${nb(Math.round(lst.p))}</b><em class="${d > 0 ? '' : 'dn'}">${d === 0 ? 'même prix' : (d > 0 ? '+' : '−') + nb(Math.abs(d))}</em></div></div></div>`; }).join('')}</div>` : ''}`;
 }
@@ -2381,6 +2410,7 @@ document.addEventListener('click', async e => {
     case 'scAdd': if (ui.scan) { ui.scan.items.push({n:'', q:1, p:0}); courseModal(); } break;
     case 'scAcc': if (ui.scan) { ui.scan.acc = v; courseModal(); } break;
     case 'scCat': if (ui.scan) { ui.scan.cat = v; courseModal(); } break;
+    case 'scCatAll': if (ui.scan) { ui.scan.catAll = true; courseModal(); } break;
     case 'scSave': courseSave(); break;
     case 'courseEdit': closeSheet(); setTimeout(() => courseEdit(v), 200); break;
     case 'courseOpen': ui.courseOpen = ui.courseOpen === v ? null : v; render(); break;
