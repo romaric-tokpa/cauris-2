@@ -1108,6 +1108,10 @@ function paySteps(st) {
   // loyer : ta ligne du plan du cycle, s'il n'y a pas déjà un rappel pour lui
   const rent = planOf(mk).Loyer || 0;
   if (rent && !out.some(x => /loyer/i.test(x.name || ''))) { const paidR = spentCat('Loyer', mk); out.push({name:'Loyer', sub: paidR >= rent ? 'Payé' : paidR ? `${m(paidR)} déjà payés` : 'Selon ton plan du cycle', amt:rent, ok: paidR >= rent, act:'payRent', v:st.id}); }
+  // épargne forcée : ton versement mensuel sur le compte bloqué, à chaque paie (même si le 30 tombe hors du cycle)
+  S.ep.filter(x => x.locked).forEach(x => { if (out.some(o => o.act === 'goalOk' && o.v === x.id)) return;
+    const mo = x.mo || 30000, put = S.tx.filter(t => t.t === 'trf' && t.to === 'ep:' + x.id && t.d >= st.d && inMk(t, mk)).reduce((q, t) => q + t.amt, 0);
+    out.push({name:'Épargne forcée', sub:'', amt:mo, ok:false, put, act:'payBloq', v:st.id + '~' + x.id}); });
   // famille : ce que tu envoies à la famille, montant que tu règles toi-même (repris d'une paie à l'autre)
   { const fam = S.payFam != null ? S.payFam : (planOf(mk).Famille || 0);
     out.push({name:'Famille', sub:'', amt:fam, ok:false, act:'payFam', v:st.id}); }
@@ -1115,8 +1119,8 @@ function paySteps(st) {
   const sk = (S.paySkip || {})[st.id] || [], al = (S.payAlloc || {})[st.id] || {};
   out.forEach(x => { x.key = x.act + '|' + x.v; const base = x.amt;
     if (al[x.key] != null) x.amt = al[x.key];
-    x.done = x.act === 'payEp' ? Math.min(saved, Math.max(x.amt, 0)) : x.act === 'payRent' ? spentCat('Loyer', mk) : x.act === 'payFam' ? spentCat('Famille', mk) : x.ok ? base : 0;
-    if (x.act === 'payEp' || x.act === 'payRent' || x.act === 'payFam') x.ok = x.amt > 0 && x.done >= x.amt;
+    x.done = x.act === 'payEp' ? Math.min(saved, Math.max(x.amt, 0)) : x.act === 'payRent' ? spentCat('Loyer', mk) : x.act === 'payFam' ? spentCat('Famille', mk) : x.act === 'payBloq' ? x.put : x.ok ? base : 0;
+    if (x.act === 'payEp' || x.act === 'payRent' || x.act === 'payFam' || x.act === 'payBloq') x.ok = x.amt > 0 && x.done >= x.amt;
     x.skip = !x.ok && sk.includes(x.key); });
   return out;
 }
@@ -1131,7 +1135,7 @@ function paydayModal(id) {
   const CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const row = x => {
     const state = x.ok ? 'Fait' : x.skip ? 'Passé ce cycle' : x.done ? `${m(x.done)} fait · reste ${m(Math.max(x.amt - x.done, 0))}` : 'Réservé';
-    const verb = ['payEp', 'goalOk'].includes(x.act) ? 'Transférer' : 'Payer';
+    const verb = ['payEp', 'goalOk', 'payBloq'].includes(x.act) ? 'Transférer' : 'Payer';
     return `<div class="pdr${x.ok ? ' ok' : ''}${x.skip ? ' skip' : ''}"><div class="t"><b>${esc(x.name)}</b><span>${state}</span></div>
       ${x.ok ? `<span class="amt">${m(x.amt)}</span><span class="pdn">${CHK}</span>` : `<input class="pdin" inputmode="numeric" data-pkey="${esc(id + '#' + x.key)}" value="${nb(x.amt)}" aria-label="Budget ${esc(x.name)}"${x.skip ? ' disabled' : ''}>
       <div class="pdact">${x.skip ? '' : `<button class="prm" data-act="${x.act === 'schedOk' ? 'schedPay' : x.act}" data-v="${esc(x.v)}" data-pay="1">${verb}</button>`}<button class="pskip" data-act="paySkip" data-v="${esc(id + '#' + x.key)}">${x.skip ? 'Reprendre' : 'Passer'}</button></div>`}</div>`; };
@@ -2242,6 +2246,7 @@ document.addEventListener('click', async e => {
     case 'payday': paydayModal(v); break;
     case 'paySkip': { const [sid, key] = v.split('#'); S.paySkip = S.paySkip || {}; const l = S.paySkip[sid] || (S.paySkip[sid] = []); const i = l.indexOf(key); if (i < 0) l.push(key); else l.splice(i, 1); save(); paydayModal(sid); render(); break; }
     case 'payRent': { const st = S.tx.find(t => t.id === v); if (!st) break; const r = paySteps(st).find(x => x.act === 'payRent'), left = r ? Math.max(r.amt - r.done, 0) : 0; openSaisie({mode:'dep', cat:'Loyer', amt:String(left), label:'Loyer'}); break; }
+    case 'payBloq': { const [sid, eid] = v.split('~'), st = S.tx.find(t => t.id === sid); if (!st || !envOf(eid)) break; const r = paySteps(st).find(x => x.act === 'payBloq' && x.v === v), left = r ? Math.max(r.amt - r.done, 0) : 0; openSaisie({mode:'trf', acc:accOf('sg') ? 'sg' : S.acc[0].id, to:'ep', env:eid, amt:left ? String(left) : '', label:'Épargne forcée'}); break; }
     case 'payFam': { const st = S.tx.find(t => t.id === v); if (!st) break; const r = paySteps(st).find(x => x.act === 'payFam'), left = r ? Math.max(r.amt - r.done, 0) : 0; openSaisie({mode:'dep', cat:'Famille', amt:left ? String(left) : '', label:'Famille'}); break; }
     case 'payClose': ui.payday = null; closeSheet(); break;
     case 'payEp': { const st = S.tx.find(t => t.id === v); if (!st) break; const step = paySteps(st)[0], done = Math.min(num(step.sub) || 0, step.amt);
