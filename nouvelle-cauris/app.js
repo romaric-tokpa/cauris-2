@@ -345,10 +345,16 @@ function calc() {
     else if (t.t === 'back' || t.t === 'borrow') add(t.acc, t.amt - (t.fee || 0)); // frais à ta charge déduits
     else if (t.t === 'rev' || t.t === 'adj') add(t.acc, t.amt);
     else if (t.t === 'trf') { add(t.acc, -(t.amt + (t.fee || 0))); add(t.to, t.amt); }
+    else if (t.t === 'pass') add(t.acc, t.amt); // argent de passage : sur ton compte, mais pas à toi
+    else if (t.t === 'passout') add(t.acc, -t.amt);
   }
 }
 const balOf = place => isEp(place) ? (E[place.slice(3)] || 0) : (B[place] || 0);
-const reste = () => S.acc.reduce((s, a) => s + B[a.id], 0);
+// argent de passage : reçu pour quelqu'un, ce qu'il en reste à remettre (jamais un revenu, une dépense ni dans tes 50 %)
+const passLeft = id => { const p = S.tx.find(t => t.id === id); return p ? p.amt - S.tx.reduce((q, t) => q + (t.t === 'passout' && t.ref === id ? t.amt : 0), 0) : 0; };
+const passOpen = () => S.tx.filter(t => t.t === 'pass' && passLeft(t.id) > 0);
+const heldTotal = () => passOpen().reduce((q, t) => q + passLeft(t.id), 0);
+const reste = () => S.acc.reduce((s, a) => s + B[a.id], 0) - heldTotal();
 // coffre d'une envie : ce que tu y as mis à la main, moins ce que tu en as retiré ou dépensé
 const wishBal = id => S.tx.reduce((q, t) => q + (t.t === 'wish' && t.wish === id ? t.amt : t.t === 'wishout' && t.wish === id ? -t.amt : t.t === 'dep' && t.acc === 'wish:' + id ? -t.amt : 0), 0);
 const wishTotal = () => (S.envies || []).reduce((q, e) => q + Math.max(wishBal(e.id), 0), 0);
@@ -683,7 +689,8 @@ function vAccueil() {
     const tops = S.acc.filter(a => !a.parent), kids = id => S.acc.filter(c => c.parent === id);
     const grp = tops.map((a, i) => ({a, i, v:B[a.id] + kids(a.id).reduce((t, c) => t + B[c.id], 0)}));
     const pos = grp.reduce((t, g) => t + Math.max(g.v, 0), 0);
-    return `<h2>Comptes du quotidien <small>${m(r)}</small></h2>
+    const held = heldTotal();
+    return `<h2>Comptes du quotidien <small>${m(r)}</small></h2>${held ? `<button class="lnk2 held" data-act="passList">+ ${m(held)} pas à moi ›</button>` : ''}
     ${pos ? `<div class="sb">${grp.filter(g => g.v > 0).map(g => `<i style="flex:${g.v};background:${shade(g.i)}"></i>`).join('')}</div>` : ''}
     <div class="acl">${grp.map(g => `<div class="ac" data-act="accView" data-v="${g.a.id}"><i style="background:${shade(g.i)}"></i><b>${esc(g.a.name)}</b><span class="n ${B[g.a.id] < 0 ? 'neg' : ''}">${m(B[g.a.id])}</span><em>${pos && g.v > 0 ? Math.round(g.v / pos * 100) + ' %' : ''}</em></div>${kids(g.a.id).map(c => `<div class="ac kid" data-act="accView" data-v="${c.id}"><span>Carte</span><span class="n ${B[c.id] < 0 ? 'neg' : ''}">${m(B[c.id])}</span><button class="swap" data-act="cardTrf" data-v="${c.id}" aria-label="Transfert entre ${esc(g.a.name)} et sa carte">⇄</button></div>`).join('')}`).join('')}</div>`;
   })()}
@@ -713,6 +720,8 @@ function txRow(t) {
   if (t.t === 'borrow') return `${open}${ci('Dettes')}<div class="t"><b>Prêt reçu · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Emprunt, pas un revenu · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'back') return `${open}${ci('Remboursement')}<div class="t"><b>${esc(t.who)} a remboursé</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'wish' || t.t === 'wishout') return `${open}${ci('Loisirs')}<div class="t"><b>${t.t === 'wish' ? 'Vers le coffre' : 'Retrait du coffre'} · ${esc(t.label || '')}</b><span>Envie, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt">${m(t.amt)}</span></button>`;
+  if (t.t === 'pass') return `${open}${ci('Transfert')}<div class="t"><b>Pour ${esc(t.who || 'quelqu\'un')}</b><span>Pas à toi · ${esc(placeName(t.acc))} · ${when}${passLeft(t.id) > 0 ? ' · reste ' + nb(passLeft(t.id)) : ' · remis'}</span></div><span class="amt sv">+${m(t.amt)}</span></button>`;
+  if (t.t === 'passout') { const p = S.tx.find(x => x.id === t.ref); return `${open}${ci('Transfert')}<div class="t"><b>Remis · ${esc(p?.who || '')}</b><span>Pas à toi · ${esc(placeName(t.acc))} · ${when}${t.label ? ' · ' + esc(t.label) : ''}</span></div><span class="amt sv">−${m(t.amt)}</span></button>`; }
   if (t.t === 'repay') return `${open}${ci('Dettes')}<div class="t"><b>Remboursé · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Dette, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
   return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.tag ? ' · ' + esc(t.tag) : ''}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
@@ -723,7 +732,8 @@ const effOn = (t, id) => {
   if (t.acc !== id) return 0;
   if (['dep', 'lend', 'repay', 'wish'].includes(t.t)) return -(t.amt + (t.fee || 0));
   if (t.t === 'back' || t.t === 'borrow') return t.amt - (t.fee || 0);
-  return t.amt; // rev, adj, wishout
+  if (t.t === 'passout') return -t.amt;
+  return t.amt; // rev, adj, wishout, pass
 };
 function vCompte() {
   const isE = String(ui.accId).startsWith('ep:'), ex = isE ? envOf(ui.accId.slice(3)) : null;
@@ -738,7 +748,8 @@ function vCompte() {
   // sorties séparées : ce que tu as vraiment dépensé, ce que tu as mis de côté, et les virements entre tes comptes
   const out1 = t => t.acc === a.id, toEp = t => t.t === 'trf' && out1(t) && isEp(t.to) && !isE;
   const dep = list.reduce((q, t) => q + (out1(t) ? (t.t === 'dep' ? t.amt : 0) + feeOf(t) : 0), 0);
-  const sav = list.reduce((q, t) => q + (toEp(t) ? t.amt : 0), 0), oth = Math.max(out - dep - sav, 0);
+  const pIn = list.reduce((q, t) => q + (t.t === 'pass' && t.acc === a.id ? t.amt : 0), 0), pOut = list.reduce((q, t) => q + (t.t === 'passout' && t.acc === a.id ? t.amt : 0), 0);
+  const sav = list.reduce((q, t) => q + (toEp(t) ? t.amt : 0), 0), oth = Math.max(out - dep - sav - pOut, 0), rec = inn - pIn;
   const row = t => { const v = effOn(t, a.id), sv = toEp(t); return txRow(t).replace(/<span class="amt[^"]*">[^<]*<\/span><\/button>$/, `<span class="amt ${v > 0 ? 'pos' : sv ? 'sv' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${m(Math.abs(v))}</span></button>`); };
   const canNext = mk < mkOf(today()), canPrev = mk > mkOf(S.since || today());
   return `${backBtn()}<div class="acch">${isE ? epIco(ex) : logo(a.id, true)}<h1>${esc(a.name)}</h1></div>
@@ -746,7 +757,7 @@ function vCompte() {
   <div class="seg jsc">${[[0, 'Par cycle'], [1, 'Tout']].map(([k, l]) => `<button class="${(all ? 1 : 0) === k ? 'on' : ''}" data-act="cAll" data-v="${k}">${l}</button>`).join('')}</div>
   ${all ? '' : `<div class="mnav"><button data-act="cMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cycleRange(mk).start)} – ${fmtShort(cycleRange(mk).end)}</span></b><button data-act="cMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`}
   ${!list.length ? '' : isE ? `<div class="jtot"><span>${list.length} opération${list.length > 1 ? 's' : ''}</span>${inn ? `<span>entrées <b class="in">${m(inn)}</b></span>` : ''}${out ? `<span>sorties <b>${m(out)}</b></span>` : ''}</div>`
-    : `<div class="lk acy acs3"><div><b class="in">${m(inn)}</b><span>reçu</span></div><div><b>${m(dep)}</b><span>dépensé</span></div><div><b>${m(sav)}</b><span>épargné</span></div>${oth ? `<div><b>${m(oth)}</b><span>virements</span></div>` : ''}</div>`}
+    : `<div class="lk acy acs3"><div><b class="in">${m(rec)}</b><span>reçu</span></div><div><b>${m(dep)}</b><span>dépensé</span></div><div><b>${m(sav)}</b><span>épargné</span></div>${oth ? `<div><b>${m(oth)}</b><span>virements</span></div>` : ''}${pIn || pOut ? `<div><b>${m(pIn - pOut)}</b><span>pas à moi</span></div>` : ''}</div>`}
   ${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>solde ${m(endOf(g.d))}</span></div><div class="list jl">${g.l.map(row).join('')}</div>`).join('') || `<div class="emptyst"><div class="sub">Aucune opération ${all ? 'sur ce compte' : 'sur ce cycle'}</div></div>`}`;
 }
 const norm = x => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -1431,10 +1442,15 @@ function renderSaisie() {
       ${s.to === 'ep' ? envChips('env') : ''}
       ${feeField}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
+    if (s.mode === 'pass') { const xk = s.pk === 'xch';
+      body = `<div class="seg">${[['garde', 'Je garde pour lui'], ['xch', 'Échange']].map(([k, l]) => `<button class="${(xk ? 'xch' : 'garde') === k ? 'on' : ''}" data-act="sPk" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="ln" style="margin-top:12px"><input id="sWho" placeholder="${xk ? 'Avec qui (facultatif)' : 'Pour qui'}" maxlength="30" value="${esc(s.who || '')}"></div>
+      ${xk ? `<div class="lab">Sorti de</div>${accTiles(s.acc, 'sAcc')}<div class="lab">Rendu sur</div>${accTiles(s.to, 'sTo')}<div class="sub" style="margin:8px 2px 0">Mets le montant avec les frais : c'est la personne qui les paie.</div>`
+        : `<div class="lab">Reçu sur</div>${accTiles(s.acc, 'sAcc')}<div class="sub" style="margin:8px 2px 0">Pas à toi : ni revenu, ni dépense, ni dans tes 50 %.</div>`}`; }
     const canMode = !s.editId && !s.rem && !s.debt && !s.envId;
     $('sheetIn').innerHTML = `<div class="sai">
       <div class="sh"><button data-act="close">Annuler</button><b>${s.editId ? 'Modifier l\'opération' : 'Nouvelle opération'}</b><span style="width:52px"></span></div>
-      ${canMode ? `<div class="stabs">${[['dep', 'Dépense'], ['rev', 'Revenu'], ['trf', 'Transfert']].map(([k, l]) => `<button class="${s.mode === k ? 'on' : ''}" data-act="sMode" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+      ${canMode ? `<div class="stabs">${[['dep', 'Dépense'], ['rev', 'Revenu'], ['trf', 'Transfert'], ['pass', 'Pour quelqu\'un']].map(([k, l]) => `<button class="${s.mode === k ? 'on' : ''}" data-act="sMode" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
       <label class="amtbig">${s.mode === 'rev' && a ? '+' : ''}<input id="sAmt" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="0" aria-label="Montant" value="${a ? nb(a) : ''}" style="width:${Math.max(1, a ? nb(a).length : 1) + .2}ch"><small>FCFA</small></label>
       <div class="prev">${prev || 'Tape le montant'}</div>
       ${body}
@@ -1472,6 +1488,12 @@ function saveSaisie() {
   if (!ok) return;
   const base = {id:s.editId || uid(), amt:a, d:s.d || today(), h:s.h || now(), label:(s.label || '').trim()};
   let t;
+  if (s.mode === 'pass') {
+    const who = (s.who || '').trim().slice(0, 30);
+    if (s.pk === 'xch') { if (!accOf(s.to) || s.to === s.acc) { toast('Choisis deux comptes différents', false); return; } if (a > B[s.acc]) { toast(`Solde insuffisant sur ${accOf(s.acc).name}`, false); return; }
+      t = Object.assign(base, {t:'trf', acc:s.acc, to:s.to, label:'Échange' + (who ? ' · ' + who : ''), xch:true}); }
+    else { if (!who) { toast('Pour qui ?', false); return; } t = Object.assign(base, {t:'pass', acc:s.acc, who}); }
+  } else
   if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, tag:(s.tag || '').trim().slice(0, 30) || undefined, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
   else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee});
@@ -1491,7 +1513,7 @@ function saveSaisie() {
   if (after) { setTimeout(() => openSaisie(after), 350); toast('Transfert enregistré, place au paiement'); return; }
   if (isSal) { toast('Salaire enregistré'); setTimeout(() => paydayModal(t.id), 350); return; } // jour de paie : s'ouvre quand tu saisis ton salaire, quelle que soit la date
   if (backPay) setTimeout(() => paydayModal(ui.payday), 350);
-  toast(s.editId ? 'Opération modifiée' : t.t === 'dep' ? `Dépense enregistrée · reste ${m(reste())}` : t.t === 'rev' ? 'Revenu enregistré' : 'Transfert enregistré');
+  toast(s.editId ? 'Opération modifiée' : t.t === 'pass' ? `Gardé pour ${t.who}` : t.xch ? 'Échange enregistré' : t.t === 'dep' ? `Dépense enregistrée · reste ${m(reste())}` : t.t === 'rev' ? 'Revenu enregistré' : 'Transfert enregistré');
   applyAlert(t, before);
 }
 
@@ -1553,6 +1575,22 @@ function txModal(id) {
     <button class="btn or gap" data-act="txDel" data-v="${id}">Supprimer l'opération</button>`);
 }
 
+// argent de passage : ce que tu gardes pour d'autres, et le bouton pour le remettre
+function passModal() {
+  ui.modal = 'pass'; const l = passOpen();
+  openModal(`<div class="sh"><button data-act="close">Fermer</button><b>Pas à moi</b><span style="width:52px"></span></div>
+    <div class="list">${l.length ? l.map(t => `<div class="it">${ci('Transfert')}<div class="t"><b>${esc(t.who)}</b><span>${esc(placeName(t.acc))} · ${fmtShort(t.d)}</span></div><span class="amt">${m(passLeft(t.id))}</span><button class="dic" data-act="passOut" data-v="${t.id}" aria-label="Remettre">→</button></div>`).join('') : '<div class="empty">Rien en garde</div>'}</div>`);
+}
+function passOutModal(id, keep) {
+  const p = S.tx.find(x => x.id === id); if (!p) return; if (!keep) ui.poAcc = p.acc; ui.modal = id; const left = passLeft(id), acc = ui.poAcc || p.acc;
+  const keepA = keep ? $('poAmt')?.value : '', keepL = keep ? $('poLabel')?.value : '';
+  openModal(`<div class="sh"><button data-act="passList">Retour</button><b>Remettre · ${esc(p.who)}</b><span style="width:52px"></span></div>
+    <div class="sub" style="text-align:center">Il reste ${m(left)} à ${esc(p.who)}</div>
+    <div class="lab">Montant sorti, frais compris</div><div class="ln"><input id="poAmt" inputmode="numeric" placeholder="${nb(left)}" value="${esc(keepA || nb(left))}" style="text-align:right"><span>FCFA</span></div>
+    <div class="lab">Depuis</div><div class="chips">${S.acc.map(x => `<button class="chip ${acc === x.id ? 'on' : ''}" data-act="poAcc" data-v="${x.id}">${esc(x.short)}</button>`).join('')}</div>
+    <div class="ln"><input id="poLabel" placeholder="Note : envoyé à…, plat acheté… (facultatif)" maxlength="40" value="${esc(keepL || '')}"></div>
+    <button class="btn gap" data-act="passOutSave" data-v="${id}">Remettre</button>`);
+}
 function txEdit(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
   const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt, sched:t.sched, schedD:t.schedD, fee:t.fee ? String(t.fee) : ''};
@@ -1933,7 +1971,7 @@ document.addEventListener('click', async e => {
     }
     case 'openSaisie': openSaisie(v === 'trf-ep' ? {mode:'trf', acc:'sg', to:'ep'} : {}); break;
     case 'close': closeSheet(); break;
-    case 'sMode': saisie.mode = v; if (v === 'trf' && saisie.to === saisie.acc) saisie.to = saisie.acc === 'djamo' ? 'sg' : 'djamo'; if (v === 'dep' && saisie.acc === 'ep') saisie.acc = 'sg'; renderSaisie(); break;
+    case 'sMode': saisie.mode = v; if (v === 'trf' && saisie.to === saisie.acc) saisie.to = saisie.acc === 'djamo' ? 'sg' : 'djamo'; if ((v === 'dep' || v === 'pass') && saisie.acc === 'ep') saisie.acc = v === 'pass' ? 'cash' : 'sg'; renderSaisie(); break;
     case 'quick': { const [l, n, c, ac] = v.split('|'); Object.assign(saisie, {mode:'dep', label:l, amt:n, cat:CATS().includes(c) ? c : 'Autre', acc:accOf(ac) ? ac : 'cash', catOpen:false}); renderSaisie(); setTimeout(() => { const el = $('sAmt'); if (el && el.focus) { el.focus(); try { el.setSelectionRange(0, el.value.length); } catch (e) {} } }, 60); break; }
     case 'sAcc': saisie.acc = v; renderSaisie(); break;
     case 'sFeeShow': saisie.showFee = true; renderSaisie(); setTimeout(() => $('sFee')?.focus(), 50); break;
@@ -1950,6 +1988,13 @@ document.addEventListener('click', async e => {
     case 'sPlusOpen': saisie.plusOpen = true; renderSaisie(); break;
     case 'sChgAcc': saisie.chgAcc = v; renderSaisie(); break;
     case 'sPlusAcc': saisie.plusAcc = v; renderSaisie(); break;
+    case 'sPk': saisie.pk = v; if (v === 'xch' && (!saisie.to || saisie.to === saisie.acc)) saisie.to = saisie.acc === 'cash' ? 'om' : 'cash'; renderSaisie(); break;
+    case 'passList': passModal(); break;
+    case 'passOut': passOutModal(v); break;
+    case 'passOutSave': { const p = S.tx.find(x => x.id === v); if (!p) break; const amt = num($('poAmt')?.value), acc = ui.poAcc || p.acc, left = passLeft(v);
+      if (!amt) break; if (amt > left) { toast(`Pas plus de ${m(left)} : c'est ce qui reste à ${p.who}`, false); break; } calc(); if (amt > B[acc]) { toast(`Solde insuffisant sur ${accOf(acc).name}`, false); break; }
+      snap(); S.tx.push({id:uid(), t:'passout', ref:v, acc, amt, d:today(), h:now(), label:($('poLabel')?.value || '').trim().slice(0, 40)}); save(); closeSheet(); render(); toast(passLeft(v) > 0 ? `Remis · reste ${m(passLeft(v))} à ${p.who}` : `Tout est remis à ${p.who}`); break; }
+    case 'poAcc': ui.poAcc = v; passOutModal(ui.modal, true); break;
     case 'sTagShow': saisie.tagOpen = true; renderSaisie(); setTimeout(() => $('sTag')?.focus(), 50); break;
     case 'sTagPick': saisie.tag = saisie.tag === v ? '' : v; saisie.xOpen = saisie.tag ? null : 'tag'; renderSaisie(); break;
     case 'sCatOpen': saisie.catOpen = !saisie.catOpen; renderSaisie(); break;
@@ -1975,7 +2020,7 @@ document.addEventListener('click', async e => {
     case 'txEdit': txEdit(v); break;
     case 'txDel': {
       const t = S.tx.find(x => x.id === v); if (!t) break;
-      snap(); S.tx = S.tx.filter(x => x.id !== v && x.link !== v && !(t.t === 'lend' && x.t === 'back' && x.ref === v));
+      snap(); S.tx = S.tx.filter(x => x.id !== v && x.link !== v && !(t.t === 'pass' && x.t === 'passout' && x.ref === v) && !(t.t === 'lend' && x.t === 'back' && x.ref === v));
       save(); closeSheet(); render(); toast('Opération supprimée'); break;
     }
     case 'editB': planModal(mkOf(today())); break;
@@ -2247,6 +2292,7 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
   if (el.id === 'sTag') saisie.tag = el.value;
+  if (el.id === 'sWho') saisie.who = el.value;
   if (el.id === 'sChg') saisie.chg = String(num(el.value) || '');
   if (el.id === 'sPlus') saisie.plus = String(num(el.value) || '');
   if (el.id === 'schedTxt') schedPreview();
