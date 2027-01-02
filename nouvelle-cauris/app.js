@@ -1762,7 +1762,7 @@ function render() {
   sc.innerHTML = views[v]();
   if (!same) countUp();
   if (!same && ui._noEnter) { sc.classList.remove('enter'); ui._noEnter = false; }
-  else if (!same) { sc.classList.remove('enter'); void sc.offsetWidth; sc.classList.add('enter'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter'), 900); }
+  else if (!same) { sc.classList.remove('enter', 'back'); void sc.offsetWidth; sc.classList.add('enter'); if (ui._navBack) sc.classList.add('back'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter'), 900); }
   if (same) sc.querySelectorAll(':scope>*').forEach(el => el.style.animation = 'none');
   sc.scrollTop = keep; ui._last = v;
   const nav = S.setup;
