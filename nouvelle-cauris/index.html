@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cauris</title>
+<meta name="description" content="Cauris, suivi de tes finances personnelles en FCFA. Tes données restent sur ton téléphone.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#000000">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cauris">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <div class="scr" id="view"><p style="padding:40px 0;text-align:center">Chargement de Cauris…</p></div>
+  <nav class="nav" id="nav"></nav>
+  <div class="veil" id="veil"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div class="in" id="sheetIn"></div></div>
+  <div class="toast" id="toast"><span id="toastT"></span><button id="toastU" type="button">Annuler</button></div>
+  <div class="notif" id="notif"><div class="lg">!</div><div class="grow"><b id="notifB"></b><span id="notifS"></span></div></div>
+  <div class="lock off" id="lock"></div>
+  <input type="file" id="photoIn" accept="image/*" class="hide">
+  <input type="file" id="restoreFile" accept="application/json,.json" class="hide">
+  <input type="file" id="schedFileIn" accept=".csv,.txt,text/csv,text/plain" class="hide">
+</div>
+<script src="./xlsx.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
