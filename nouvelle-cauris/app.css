@@ -11,7 +11,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .app.dark{--bg:#000000;--card:#000000;--card2:#121212;--seg:#121212;--segOn:#242424;--ink:#F5F5F5;--sub:#9A9A9A;--line:#1F1F1F;--track:#1F1F1F;--acc:#E2774F;--onAcc:#000000;--accSoft:#121212;--bar:#F5F5F5;--brand:#E2774F;--green:#F5F5F5;--greenSoft:#1C1C1C;--or:#FF6B5E;--orFill:#FF6B5E;--orSoft:#1C1C1C;--sand:#242424;--nav:#000000;--shadow:none}
 .app{position:relative;width:100%;max-width:400px;height:min(100dvh,860px);background:var(--bg);color:var(--ink);border-radius:46px;overflow:hidden;box-shadow:0 0 0 10px #111,0 0 0 11px #333,0 30px 80px rgba(0,0,0,.35);transition:background .25s,color .25s}
 @media(max-width:520px),(max-height:700px),(display-mode:standalone){.app{max-width:none;height:100dvh;border-radius:0;box-shadow:none}}
-.scr{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top) + 22px) 18px 120px}
+.scr{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(env(safe-area-inset-top) + 22px) 18px 120px}
 .scr.nonav{padding-bottom:calc(env(safe-area-inset-bottom) + 30px)}
 .scr::-webkit-scrollbar{display:none}
 .scr>*{animation:in .28s ease both}
@@ -714,3 +714,5 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .rst1{margin-top:28px}.rst1 .btn{margin-top:12px}
 .acs3{margin:10px 0 6px}.acs3 b.in{color:var(--brand)}
 .amt.sv{color:var(--sub)}
+/* retour : aucune animation, la page s'affiche tout de suite */
+.scr.still>*,.scr.still *{animation:none!important}

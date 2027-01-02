@@ -1805,9 +1805,11 @@ function render() {
   }
   ui._lastTab = ui.tab; ui._lastSub = ui.sub;
   sc.innerHTML = views[v]();
-  if (!same) countUp();
-  if (!same && ui._noEnter) { sc.classList.remove('enter'); ui._noEnter = false; }
-  else if (!same) { sc.classList.remove('enter', 'back'); void sc.offsetWidth; sc.classList.add('enter'); if (ui._navBack) sc.classList.add('back'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter', 'back'), 900); }
+  if (!same && !ui._navBack) countUp(); // au retour, les chiffres sont là tout de suite
+  // au retour, la page revient telle quelle, sans animation d'entrée (iOS la laissait vide quelques secondes)
+  if (!same && ui._navBack) { sc.classList.remove('enter', 'back'); sc.classList.add('still'); ui._noEnter = false; }
+  else if (!same && ui._noEnter) { sc.classList.remove('enter'); ui._noEnter = false; }
+  else if (!same) { sc.classList.remove('enter', 'back', 'still'); void sc.offsetWidth; sc.classList.add('enter'); if (ui._navBack) sc.classList.add('back'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter', 'back'), 900); }
   if (same) sc.querySelectorAll(':scope>*').forEach(el => el.style.animation = 'none');
   sc.scrollTop = keep; ui._last = v;
   const nav = S.setup;
@@ -1830,7 +1832,8 @@ function goBack(quiet) {
   if (st.rstep) { S.revDraft.step = st.rstep; save(); ui._noEnter = !!quiet; render(); $('view').scrollTop = 0; return true; }
   if (NAV[NAV.length - 1] === st) NAV.pop();
   ui._navBack = true; ui._noEnter = !!quiet; ui.tab = st.tab; ui.sub = st.sub; ui.wipeArmed = false;
-  render(); ui._navBack = false; $('view').scrollTop = st.scroll || 0; return true;
+  render(); ui._navBack = false; const sc = $('view'), y = st.scroll || 0; sc.scrollTop = y;
+  try { requestAnimationFrame(() => { sc.scrollTop = y; }); } catch (e) {} return true;
 }
 try { history.replaceState({c:1}, ''); addEventListener('popstate', () => { if (S && S.setup && $('lock').classList.contains('off')) goBack(); }); } catch (e) {}
 (function gestures() {
