@@ -735,13 +735,18 @@ function vCompte() {
   const inn = list.reduce((q, t) => q + Math.max(effOn(t, a.id), 0), 0), out = list.reduce((q, t) => q + Math.max(-effOn(t, a.id), 0), 0);
   const endOf = d => (a.start || 0) + mine.reduce((q, t) => q + (t.d <= d ? effOn(t, a.id) : 0), 0);
   const days = []; list.forEach(t => { const g = days[days.length - 1]; if (g && g.d === t.d) g.l.push(t); else days.push({d:t.d, l:[t]}); });
-  const row = t => { const v = effOn(t, a.id); return txRow(t).replace(/<span class="amt[^"]*">[^<]*<\/span><\/button>$/, `<span class="amt ${v > 0 ? 'pos' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${m(Math.abs(v))}</span></button>`); };
+  // sorties séparées : ce que tu as vraiment dépensé, ce que tu as mis de côté, et les virements entre tes comptes
+  const out1 = t => t.acc === a.id, toEp = t => t.t === 'trf' && out1(t) && isEp(t.to) && !isE;
+  const dep = list.reduce((q, t) => q + (out1(t) ? (t.t === 'dep' ? t.amt : 0) + feeOf(t) : 0), 0);
+  const sav = list.reduce((q, t) => q + (toEp(t) ? t.amt : 0), 0), oth = Math.max(out - dep - sav, 0);
+  const row = t => { const v = effOn(t, a.id), sv = toEp(t); return txRow(t).replace(/<span class="amt[^"]*">[^<]*<\/span><\/button>$/, `<span class="amt ${v > 0 ? 'pos' : sv ? 'sv' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${m(Math.abs(v))}</span></button>`); };
   const canNext = mk < mkOf(today()), canPrev = mk > mkOf(S.since || today());
   return `${backBtn()}<div class="acch">${isE ? epIco(ex) : logo(a.id, true)}<h1>${esc(a.name)}</h1></div>
   <div class="big ${bal < 0 ? 'neg' : ''}">${m(bal)}<small>FCFA</small></div>
   <div class="seg jsc">${[[0, 'Par cycle'], [1, 'Tout']].map(([k, l]) => `<button class="${(all ? 1 : 0) === k ? 'on' : ''}" data-act="cAll" data-v="${k}">${l}</button>`).join('')}</div>
   ${all ? '' : `<div class="mnav"><button data-act="cMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cycleRange(mk).start)} – ${fmtShort(cycleRange(mk).end)}</span></b><button data-act="cMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`}
-  ${list.length ? `<div class="jtot"><span>${list.length} opération${list.length > 1 ? 's' : ''}</span>${inn ? `<span>entrées <b class="in">${m(inn)}</b></span>` : ''}${out ? `<span>sorties <b>${m(out)}</b></span>` : ''}</div>` : ''}
+  ${!list.length ? '' : isE ? `<div class="jtot"><span>${list.length} opération${list.length > 1 ? 's' : ''}</span>${inn ? `<span>entrées <b class="in">${m(inn)}</b></span>` : ''}${out ? `<span>sorties <b>${m(out)}</b></span>` : ''}</div>`
+    : `<div class="lk acy acs3"><div><b class="in">${m(inn)}</b><span>reçu</span></div><div><b>${m(dep)}</b><span>dépensé</span></div><div><b>${m(sav)}</b><span>épargné</span></div>${oth ? `<div><b>${m(oth)}</b><span>virements</span></div>` : ''}</div>`}
   ${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>solde ${m(endOf(g.d))}</span></div><div class="list jl">${g.l.map(row).join('')}</div>`).join('') || `<div class="emptyst"><div class="sub">Aucune opération ${all ? 'sur ce compte' : 'sur ce cycle'}</div></div>`}`;
 }
 const norm = x => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
