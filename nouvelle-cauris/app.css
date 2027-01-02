@@ -820,14 +820,24 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .lgw.sm .lgb{width:15px;height:15px;border-radius:5px;right:-3px;bottom:-3px}.lgw.sm .lgb svg{width:10px;height:10px}
 .app:not(.dark) .lgb{background:#1F1915}
 /* courses : saisie à la main, article + prix */
-.cadd{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 0;border-bottom:1px solid var(--brand)}
-.cadd input{background:none;border:0;color:var(--ink);font:inherit;font-size:15px;outline:none;min-width:0;padding:4px 0}
-.cadd input:first-child{flex:1}.cadd .cp{width:84px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.cplus{width:30px;height:30px;flex:none;border-radius:50%;background:none;border:0;box-shadow:inset 0 0 0 1.5px var(--brand);color:var(--brand);display:grid;place-items:center;padding:0;transition:transform .15s}
-.cplus:active{transform:scale(.9)}.cplus svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.cadd{display:flex;align-items:flex-end;gap:14px;margin-top:10px}
+.cadd .cf{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.app.dark .cadd .cf{border-bottom-color:#2c2c2c}
+.cadd .cf:focus-within{border-bottom-color:var(--brand)}
+.cadd .cf small{font-size:11px;color:var(--sub);letter-spacing:.02em}
+.cadd .cfp{flex:none;width:96px}
+.cadd input{background:none;border:0;color:var(--ink);font:inherit;font-size:16px;outline:none;min-width:0;width:100%;padding:2px 0}
+.cadd .cfp input{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.cplus{width:42px;height:42px;flex:none;margin-bottom:2px;border-radius:50%;background:none;border:0;box-shadow:inset 0 0 0 1.5px var(--brand);color:var(--brand);display:grid;place-items:center;padding:0;transition:transform .15s,background .15s}
+.cplus:active{transform:scale(.92);background:var(--brand);color:var(--bg)}.cplus svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .csug{margin-top:10px}.csug:empty{display:none}.csug .chip{animation:in .2s ease both}
 .ctrip{display:flex;align-items:center;gap:10px}.ctrip .ctr{flex:1;min-width:0}.ctrip .cp{width:84px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:15px;font-weight:600;text-align:right;outline:none;padding:12px 0;font-variant-numeric:tabular-nums}.ctrip .cx{background:none;border:0;color:var(--sub);font-size:18px;width:26px;height:26px;padding:0}
 .app.dark .ctrip .cp{border-bottom-color:#262626}
+.sai .csh{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 -4px 2px;padding:4px 4px 6px}.app.dark .sai .csh{background:#0A0A0A}
+.shtot{min-width:52px;text-align:right;font-size:17px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums}
+.ctot2{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 0;border-bottom:1px solid var(--brand)}
+.ctot2 div{display:flex;flex-direction:column;gap:2px}.ctot2 span{font-size:13px;color:var(--ink);font-weight:600}.ctot2 small{font-size:12px;color:var(--sub)}
+.ctot2 b{font-size:28px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums;letter-spacing:-.5px;transition:transform .2s}
 .cdate{position:relative;font-size:12px;color:var(--sub)}.cdate input{position:absolute;inset:0;opacity:0;width:100%}
 .scanl{display:flex;align-items:center;gap:10px;width:100%;padding:11px 2px;margin-bottom:4px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--brand);font:inherit;font-size:14px;font-weight:600;text-align:left}
 .app.dark .scanl{border-bottom-color:#262626}

@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04y'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04z'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1714,7 +1714,7 @@ function courseAddQuick() {
   const c = ui.scan; if (!c) return; const n = String(c.qn || '').trim(); if (!n) return;
   const prev = pastArts().find(a => a.k === itemKey(n)), p = String(c.qp).trim() === '' && prev ? prev.p : snum(c.qp);
   c.items.push({n:prev && itemKey(prev.n) === itemKey(n) ? prev.n : n, q:1, p:+p || 0}); c.qn = ''; c.qp = '';
-  courseModal(); setTimeout(() => { const el = $('cQn'); if (el && el.focus) el.focus(); }, 30);
+  courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); // tout de suite : l'iPhone garde le clavier ouvert
 }
 const courseSum = c => c.items.reduce((q, x) => q + (+x.p || 0), 0);
 // même ligne « Payé avec » que dans Nouvelle opération : une ligne, la liste s'ouvre au toucher
@@ -1727,13 +1727,13 @@ function courseModal() {
   const c = ui.scan; if (!c) return; ui.modal = 'course';
   if (c.auto) c.total = courseSum(c);
   const sum = courseSum(c), tr = (c.trips || []).reduce((q, x) => q + (+x.amt || 0), 0);
-  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>${c.editId ? 'Course' : 'Nouvelle course'}</b><span style="width:52px"></span></div>
+  openModal(`<div class="sh csh"><button data-act="close">Annuler</button><b>${c.editId ? 'Course' : 'Nouvelle course'}</b><span class="shtot" id="cTotH">${c.total ? nb(c.total) : ''}</span></div>
   <div class="csum"><input class="cstore" data-sc="store" value="${esc(c.store)}" placeholder="Magasin" aria-label="Magasin"><label class="cdate"><span>${c.d === today() ? 'Aujourd\'hui' : fmtShort(c.d)}</span><input type="date" data-sc="d" value="${c.d}" max="${today()}" min="${S.since}" aria-label="Date"></label></div>
-  <div class="cadd"><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Article" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"><input id="cQp" class="cp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="Prix" enterkeyhint="done" aria-label="Prix"><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <div class="cadd"><label class="cf"><small>Article</small><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Ex. poulet" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"></label><label class="cf cfp"><small>Prix</small><input id="cQp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="0" enterkeyhint="done" aria-label="Prix"></label><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="chips csug" id="cSug">${sugHtml()}</div>
   ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" aria-label="Article">${priceDiff(x, lastBuy(x.n, c.editId))}</div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" placeholder="0" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div>`).join('')}</div>` : `<div class="sub" style="margin-top:10px">Tape un article et son prix, puis +. Tes articles habituels reviennent ici avec leur dernier prix.</div>`}
-  <div class="ctot"><span>Total payé</span><input inputmode="numeric" data-sc="total" value="${c.total ? nb(c.total) : ''}" placeholder="0" aria-label="Total payé"><span>FCFA</span></div>
-  ${!c.auto && sum !== c.total && c.items.length ? `<div class="sub" style="margin-top:6px">Tes articles font ${m(sum)}. <button class="rvl" data-act="scAuto">Prendre ce total</button></div>` : c.items.length ? `<div class="sub" style="margin-top:6px">${c.items.length} article${c.items.length > 1 ? 's' : ''}</div>` : ''}
+  ${c.auto && !c.totEdit ? `<div class="ctot2"><div><span>Total payé</span><small>${c.items.length ? c.items.length + ' article' + (c.items.length > 1 ? 's' : '') : 'Ajoute tes articles'}</small></div><b id="cTot">${m(c.total)}</b></div><div class="rva" style="margin-left:0"><button class="rvl" data-act="scTotEdit">Ajuster le total</button></div>`
+    : `<div class="ctot"><span>Total payé</span><input id="cTotIn" inputmode="numeric" data-sc="total" value="${c.total ? nb(c.total) : ''}" placeholder="0" aria-label="Total payé"><span>FCFA</span></div>${c.items.length && sum !== c.total ? `<div class="sub" style="margin-top:6px">Tes articles font ${m(sum)}. <button class="rvl" data-act="scAuto">Prendre ce total</button></div>` : ''}`}
   <div class="lab">Payé avec</div>${courseAcc(c.acc, 'm', 'scAcc')}
   <div class="lab">Budget</div>
   <div class="chips">${(() => { const pl = planOf(mkOf(c.d)), on = CATS().filter(x => pl[x] > 0 && x !== 'Nourriture'), rest = CATS().filter(x => x !== 'Nourriture' && !on.includes(x));
@@ -2421,8 +2421,9 @@ document.addEventListener('click', async e => {
     case 'revClose': S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); break;
     case 'courseNew': courseNew(); break;
     case 'scQuick': courseAddQuick(); break;
-    case 'scPick': if (ui.scan) { const a = pastArts().find(x => x.k === v); if (a) { ui.scan.items.push({n:a.n, q:1, p:a.p}); ui.scan.qn = ''; ui.scan.qp = ''; courseModal(); } } break;
-    case 'scAuto': if (ui.scan) { ui.scan.auto = true; courseModal(); } break;
+    case 'scPick': if (ui.scan) { const a = pastArts().find(x => x.k === v); if (a) { ui.scan.items.push({n:a.n, q:1, p:a.p}); ui.scan.qn = ''; ui.scan.qp = ''; courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); } } break;
+    case 'scAuto': if (ui.scan) { ui.scan.auto = true; ui.scan.totEdit = false; courseModal(); } break;
+    case 'scTotEdit': if (ui.scan) { ui.scan.totEdit = true; courseModal(); setTimeout(() => { const el = $('cTotIn'); if (el && el.focus) el.focus(); }, 40); } break;
     case 'scDel': if (ui.scan) { ui.scan.items.splice(+v, 1); courseModal(); } break;
     case 'scAcc': if (ui.scan) { ui.scan.acc = v; ui.scan.open = null; courseModal(); } break;
     case 'scOpen': if (ui.scan) { ui.scan.open = ui.scan.open === v ? null : v; courseModal(); } break;
@@ -2603,7 +2604,7 @@ document.addEventListener('input', e => {
   if (e.target.dataset && e.target.dataset.sc && ui.scan) { const k = e.target.dataset.sc, i = +e.target.dataset.i, v = e.target.value;
     if (k === 'qn') { ui.scan.qn = v; const g = $('cSug'); if (g) g.innerHTML = sugHtml(); }
     else if (k === 'qp') ui.scan.qp = v; else if (k === 'd') {}
-    else if (k === 'store') ui.scan.store = v; else if (k === 'total') { ui.scan.total = num(v); ui.scan.auto = false; } else if (k === 'tp') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i].amt = num(v); } else if (ui.scan.items[i]) ui.scan.items[i][k] = k === 'p' ? snum(v) : v; }
+    else if (k === 'store') ui.scan.store = v; else if (k === 'total') { ui.scan.total = num(v); ui.scan.auto = false; const th = $('cTotH'); if (th) th.textContent = ui.scan.total ? nb(ui.scan.total) : ''; } else if (k === 'tp') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i].amt = num(v); } else if (ui.scan.items[i]) { ui.scan.items[i][k] = k === 'p' ? snum(v) : v; if (k === 'p' && ui.scan.auto) { ui.scan.total = courseSum(ui.scan); const t = $('cTot'); if (t) t.textContent = m(ui.scan.total); const th = $('cTotH'); if (th) th.textContent = ui.scan.total ? nb(ui.scan.total) : ''; } } }
   if (e.target.classList && e.target.classList.contains('pdin')) { const [sid, key] = (e.target.dataset.pkey || '').split('#'); if (sid && key) { S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(e.target.value); if (key.startsWith('payFam|')) S.payFam = num(e.target.value); } }
   if (e.target.id === 'jQ') { ui.jq = e.target.value; const r = $('jRes'); if (r && ui.jq.trim()) { r.innerHTML = jResults(); return; } const pos = e.target.selectionStart; render(); const q = $('jQ'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (/^ev(Goal|Mo|Chg|Mult|Day|Start)$/.test(e.target.id)) evPreview();
