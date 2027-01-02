@@ -124,7 +124,7 @@ const logo = (id, sm) => {
 const DEP_CATS = ['Nourriture','Transport','Loyer','Électricité','Eau','Internet','Famille','Loisirs','Vêtements','Dettes','Téléphone','Abonnements','Santé','Frais','Éducation','Projets','Autre'];
 const DEF_NOTES = ["Fonds d'urgence · objectif 6 mois de charges", 'Pour acheter des actions', 'Tes grands projets', 'Objectif : 6 mois de charges'];
 const OLD_CATS = {Repas:'Nourriture', Courses:'Nourriture', Factures:'Autre'};
-const REV_CATS = ['Salaire','Commission','Intérêts','Remboursement','Autre'];
+const REV_CATS = ['Salaire','Commission','Freelance','Intérêts','Remboursement','Autre'];
 const PRINCIPES = [
   "La vraie richesse, c'est l'argent que tu ne dépenses pas. On ne la voit pas, mais elle te protège.",
   "Assez, c'est savoir s'arrêter avant d'avoir besoin de recommencer.",
@@ -628,6 +628,7 @@ function vAccueil() {
     </div>
       </div>
   <div class="prin gap">${princ}</div>
+  ${(() => { const st = lastSalary(); if (!st) return ''; const l = paySteps(st).filter(x => !x.ok).length; return l ? `<button class="card banner" data-act="payday" data-v="${st.id}"><span class="ico">${ICON.cal}</span><div class="grow"><b>Jour de paie</b><div class="sub">${l} étape${l > 1 ? 's' : ''} à faire</div></div><span class="chev">›</span></button>` : ''; })()}
   ${!isSun ? '' : revDone ? `<div class="card banner"><span class="ico" style="background:var(--greenSoft);color:var(--green)">${ICON.cal}</span><div class="grow"><b>Revue faite</b></div></div>`
   : `<button class="card banner" data-act="go" data-v="revue"><span class="ico">${ICON.cal}</span><div class="grow"><b>Revue du dimanche</b></div><span class="chev">›</span></button>`}
   ${needBackup ? `<button class="card banner" data-act="syOpen"><span class="ico" style="background:var(--card2);color:var(--ink)">${ICON.cloud}</span><div class="grow"><b>${needBackup === 'off' ? 'Activer la sauvegarde' : 'Sauvegarde en échec'}</b>${needBackup === 'off' ? '' : `<div class="sub">${esc(SY.err)}</div>`}</div><span class="chev">›</span></button>` : ''}
@@ -720,6 +721,32 @@ function vBudget() {
   <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="plan" data-v="${mk}">Modifier le plan</button><button class="btn sm sec" data-act="cats">Postes</button></div>`;
 }
 
+// d'où vient l'argent : revenus par type (les remboursements de prêts faits ne sont pas des revenus)
+function incomeHtml(pred) {
+  const by = {}; S.tx.forEach(t => { if (t.t === 'rev' && t.cat !== 'Remboursement' && pred(t)) by[t.cat || 'Autre'] = (by[t.cat || 'Autre'] || 0) + t.amt; });
+  const l = Object.entries(by).sort((a, b) => b[1] - a[1]), tot = l.reduce((q, x) => q + x[1], 0);
+  if (!tot) return '<div class="sub" style="padding:6px 0">Aucun revenu saisi</div>';
+  return `<div class="inc"><span class="incb">${l.map(([c, v], i) => `<i style="flex:${v};background:${i ? shade(i) : 'var(--brand)'}"></i>`).join('')}</span>
+  ${l.map(([c, v], i) => `<div class="incr"><em style="background:${i ? shade(i) : 'var(--brand)'}"></em><span>${esc(c)}</span><b>${m(v)}</b><small>${Math.round(v / tot * 100)} %</small></div>`).join('')}</div>`;
+}
+// bilan annuel
+function yearHtml(y) {
+  const cmk = mkOf(today()), first = mkOf(S.since), mks = []; for (let i = 1; i <= 12; i++) { const k = y + '-' + pad(i); if (k >= first && k <= cmk) mks.push(k); }
+  const inY = t => mks.includes(mkOf(t.d));
+  const earned = mks.reduce((q, k) => q + rule5050(k).inc, 0), spent = mks.reduce((q, k) => q + monthSpent(k), 0), saved = mks.reduce((q, k) => q + epSavedMk(k), 0);
+  const rate = earned ? Math.round(saved / earned * 100) : null, rp = rate === null ? 0 : Math.min(Math.max(rate, 0), 80);
+  const cats = CATS().map(c => ({c, s:mks.reduce((q, k) => q + spentCat(c, k), 0)})).filter(x => x.s).sort((a, b) => b.s - a.s).slice(0, 8);
+  const cyc = mks.map(k => ({k, r:rule5050(k).inc, sv:epSavedMk(k)})), cmax = Math.max(1, ...cyc.map(c => c.r));
+  const years = []; for (let yy = +first.slice(0, 4); yy <= +cmk.slice(0, 4); yy++) years.push(yy);
+  return `<div class="mnav"><button data-act="aYear" data-v="${+y - 1}" ${years.includes(+y - 1) ? '' : 'disabled'} aria-label="Année précédente">‹</button><b>${y}<span class="sub" style="display:block;font-weight:500">Bilan de l'année</span></b><button data-act="aYear" data-v="${+y + 1}" ${years.includes(+y + 1) ? '' : 'disabled'} aria-label="Année suivante">›</button></div>
+  <div class="lbl">Gagné en ${y}</div><div class="big">${m(earned)}<small>FCFA</small></div>
+  <div class="lk acy"><div><b>${m(spent)}</b><span>dépensé</span></div><div><b>${m(saved)}</b><span>épargné</span></div><div><b>${rate === null ? '–' : rate + ' %'}</b><span>taux d'épargne</span></div></div>
+  <div class="lbl" style="margin-top:18px">Règle des 50 %</div>
+  <div class="yr50"><span class="gtr"><i class="d1" style="width:${rp / 80 * 100}%"></i><u style="left:${50 / 80 * 100}%"></u></span><div class="sub">${rate === null ? 'Saisis tes revenus pour suivre la règle' : rate >= 50 ? 'Objectif atteint sur l\'année' : `Il manque ${m(Math.max(Math.round(earned / 2) - saved, 0))} pour atteindre 50 %`}</div></div>
+  <div class="lbl" style="margin-top:18px">D'où vient l'argent</div>${incomeHtml(inY)}
+  ${cyc.length ? `<div class="lbl" style="margin-top:18px">Chaque cycle</div><div class="ycy">${cyc.map(c => `<div><span class="ycb"><i style="height:${Math.round(c.r / cmax * 100)}%"></i><b style="height:${Math.round(Math.max(c.sv, 0) / cmax * 100)}%"></b></span><small>${MS[+c.k.slice(5) - 1]}</small></div>`).join('')}</div><div class="sub">Trait clair : gagné · terracotta : épargné</div>` : ''}
+  ${cats.length ? `<div class="lbl" style="margin-top:18px">Dépenses par poste</div><div class="list">${cats.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>${spent ? Math.round(x.s / spent * 100) : 0} %</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>` : ''}`;
+}
 function vAnalyses() {
   const t = today(), cmk = mkOf(t), mk = ui.aSeg !== 'jour' && ui.aSeg !== 'semaine' && ui.aMk && ui.aMk < cmk && ui.aMk >= mkOf(S.since) ? ui.aMk : cmk, pmk = prevMk(mk), ms = monthSpent(mk), pms = monthSpent(pmk), td = daySpent(t);
   const mon = mondayOf(t), week = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(mon, i); return d > t ? 0 : daySpent(d); });
@@ -738,7 +765,9 @@ function vAnalyses() {
   const recv = recvOf(mk), rate = recv ? Math.round(ep / recv * 100) : null;
   const cycles = []; for (let k = mk, i = 0; k >= mkOf(S.since) && i < 24; k = prevMk(k), i++) { const r = recvOf(k), sv = epSavedMk(k); cycles.push({mk:k, recv:r, spent:monthSpent(k), saved:sv, rate: r ? Math.round(sv / r * 100) : null}); }
   let top;
-  if (ui.aSeg === 'jour') {
+  if (ui.aSeg === 'annee') {
+    top = yearHtml(ui.aYear || t.slice(0, 4));
+  } else if (ui.aSeg === 'jour') {
     const l = sortTx(S.tx.filter(x => x.d === t && x.t !== 'rev'));
     top = `<div class="big">${m(td)}<small>FCFA</small></div><div class="sub">dépensés aujourd'hui, frais compris</div><div class="list" style="margin-top:12px">${l.map(txRow).join('') || '<div class="empty">Rien aujourd\'hui.</div>'}</div>`;
   } else if (ui.aSeg === 'semaine') {
@@ -755,12 +784,12 @@ function vAnalyses() {
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / ms * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
-      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + r50;
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + incomeHtml(x => inMk(x, mk)) + r50;
   }
 
   return `
   <h1>Analyses</h1>
-  <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Cycle']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Cycle'], ['annee', 'Année']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="card gap">${top}</div>
   <div class="kpis akpi gap">
     <div class="card"><span class="sub">Taux d'épargne</span><b>${rate === null ? '–' : rate + ' %'}</b><span class="sub">${rate === null ? '' : m(ep) + ' mis de côté sur ' + m(recv) + ' reçus'}</span></div>
@@ -908,6 +937,30 @@ function vRevue() {
   <button class="btn gap brandb" data-act="revDone" ${left ? 'disabled' : ''}>${left ? `${left} écart${left > 1 ? 's' : ''} à régler` : 'Terminer la revue'}</button>`;
 }
 
+// jour de paie : ce que tu fais à la main quand ton salaire arrive, dans l'ordre (rien ne part tout seul)
+function paySteps(st) {
+  const mk = mkOf(st.d), {start, end} = cycleRange(mk), out = [], half = Math.round(st.amt / 2);
+  const saved = S.tx.filter(t => t.t === 'trf' && isEp(t.to) && !isEp(t.acc) && t.d >= st.d && inMk(t, mk)).reduce((q, t) => q + t.amt, 0);
+  out.push({name:'Épargne · 50 %', sub: saved ? `${m(Math.min(saved, half))} mis de côté` : 'La moitié de ton salaire', amt:half, ok: saved >= half, act:'payEp', v:st.id});
+  S.debts.forEach(dt => { if (dt.kind !== 'fixe' || !dt.sched || !dt.sched.length) return; const si = schedInfo(dt);
+    const j = si.next >= 0 && si.rows[si.next].d <= end ? si.next : si.rows.findIndex(r => !isFeeRow(r) && r.d >= start && r.d <= end);
+    if (j >= 0) out.push({name:dt.name, sub:'Échéance · depuis SG courant', amt:si.rows[j].amt, ok:!!si.paid[j], act:'schedOk', v:dt.id + '|' + j}); });
+  const up = upcomingOf(mk);
+  up.filter(x => x.act === 'goalOk').forEach(x => out.push(Object.assign({}, x, {sub:x.paid ? 'Versé' : x.sub, ok:x.paid})));
+  up.filter(x => x.act === 'payRem' || x.act === 'debtPay').forEach(x => out.push(Object.assign({}, x, {sub:x.paid ? 'Payé' : (x.sub ? x.sub + ' · ' : '') + 'le ' + fmtShort(x.d), ok:x.paid})));
+  return out;
+}
+const lastSalary = () => S.tx.filter(t => t.t === 'rev' && t.cat === 'Salaire' && inMk(t, mkOf(today()))).sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h))[0];
+function paydayModal(id) {
+  const st = S.tx.find(t => t.id === id); if (!st) return;
+  ui.modal = 'payday'; ui.payday = id;
+  const steps = paySteps(st), left = steps.filter(x => !x.ok).length;
+  const CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', GO = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  openModal(`<div class="sh"><button data-act="payClose">Fermer</button><b>Jour de paie</b><span style="width:52px"></span></div>
+  <div class="pdh"><span>Salaire du ${fmtShort(st.d)}</span><b>${m(st.amt)}<small> FCFA</small></b><em>${left ? left + (left > 1 ? ' étapes à faire' : ' étape à faire') + ', dans l\'ordre' : 'Tout est fait'}</em></div>
+  <div class="pdl">${steps.map((x, i) => `<div class="pdr${x.ok ? ' ok' : ''}"><span class="pdn">${x.ok ? CHK : i + 1}</span><div class="t"><b>${esc(x.name)}</b><span>${esc(x.sub || '')}</span></div><span class="amt">${m(x.amt)}</span>${x.ok ? '' : `<button class="dic" data-act="${x.act}" data-v="${esc(x.v)}" data-pay="1" aria-label="Faire">${GO}</button>`}</div>`).join('')}</div>
+  <div class="pdf">Chaque ligne attend ta validation, rien ne part tout seul.</div>`);
+}
 function upcomingOf(mk) {
   // dépenses datées du cycle : rappels, échéances du prêt, versements mensuels d'épargne, petits prêts à rendre (seulement ce que tu as saisi)
   const {start, end} = cycleRange(mk), out = [];
@@ -1130,7 +1183,7 @@ function openSaisie(pre = {}) {
   $('veil').classList.add('on'); $('sheet').classList.add('on');
   if (!saisie.amt) setTimeout(() => $('sAmt')?.focus({preventScroll:true}), 60);
 }
-function closeSheet() { $('veil').classList.remove('on'); $('sheet').classList.remove('on'); saisie = null; ui.modal = null; }
+function closeSheet() { $('veil').classList.remove('on'); $('sheet').classList.remove('on'); saisie = null; ui.modal = null; ui.payRet = false; }
 
 function withoutEdit(fn) {
   // calcule les soldes comme si l'opération modifiée n'existait pas
@@ -1232,8 +1285,11 @@ function saveSaisie() {
   else S.tx.push(t);
   if (s.envId) S.envies = S.envies.filter(e => e.id !== s.envId);
   const after = s.after;
+  const backPay = ui.payRet && ui.payday, isSal = !s.editId && t.t === 'rev' && t.cat === 'Salaire';
   save(); closeSheet(); render();
   if (after) { setTimeout(() => openSaisie(after), 350); toast('Transfert enregistré, place au paiement'); return; }
+  if (isSal) { setTimeout(() => paydayModal(t.id), 350); return; } // jour de paie : s'ouvre quand tu saisis ton salaire, quelle que soit la date
+  if (backPay) setTimeout(() => paydayModal(ui.payday), 350);
   toast(s.editId ? 'Opération modifiée' : t.t === 'dep' ? `Dépense enregistrée · reste ${m(reste())}` : t.t === 'rev' ? 'Revenu enregistré' : 'Transfert enregistré');
   applyAlert(t, before);
 }
@@ -1642,6 +1698,7 @@ try { history.replaceState({c:1}, ''); addEventListener('popstate', () => { if (
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, v = b.dataset.v;
+  if (b.dataset.pay) ui.payRet = true;
   switch (act) {
     case 'tab': ui.tab = v; ui.sub = null; if (v === 'analyses') ui.aMk = null; if (v === 'budget') ui.bMk = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
     case 'go': ui.sub = v; ui.wipeArmed = false; ui.remDel = null; ui.debtDel = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
@@ -1650,6 +1707,7 @@ document.addEventListener('click', async e => {
     case 'theme': S.theme = isDark() ? 'clair' : 'sombre'; save(); render(); break;
     case 'setTheme': S.theme = v || null; save(); render(); break;
     case 'aseg': ui.aSeg = v; render(); break;
+    case 'aYear': ui.aYear = String(v); render(); break;
     case 'aMk': ui.aMk = v; render(); break;
     case 'avMk': ui.avMk = v; render(); $('view').scrollTop = 0; break;
     case 'jMk': ui.jMk = v; render(); $('view').scrollTop = 0; break;
@@ -1798,6 +1856,7 @@ document.addEventListener('click', async e => {
       snap();
       S.tx.push({id:uid(), t:'dep', amt:r.amt, acc:acc.id, cat:'Dettes', need:'besoin', label:d.name, debt:d.id, sched:+i, schedD:r.d, d:dt, h:now()});
       ui.justPaid = id + '|' + i; save(); render(); setTimeout(() => { ui.justPaid = null; }, 1500);
+      if (ui.payRet && ui.payday) { ui.payRet = false; paydayModal(ui.payday); }
       toast(`Échéance validée · reste ${m(debtLeft(d))}`); break;
     }
     case 'schedPay': {
@@ -1826,6 +1885,10 @@ document.addEventListener('click', async e => {
     case 'envBuy': { const en = S.envies.find(x => x.id === v); if (!en) break; openSaisie({mode:'dep', amt:String(en.price), acc:'wave', cat:'Loisirs', label:en.name, need:'envie', envId:en.id}); break; }
     case 'dOpen': ui.dOpen = ui.dOpen === v ? null : v; render(); break;
     case 'lendDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.tx = S.tx.filter(x => x.id !== v && !(x.t === 'back' && x.ref === v)); ui.debtDel = null; save(); render(); toast('Prêt retiré'); break;
+    case 'payday': paydayModal(v); break;
+    case 'payClose': ui.payday = null; closeSheet(); break;
+    case 'payEp': { const st = S.tx.find(t => t.id === v); if (!st) break; const step = paySteps(st)[0], done = Math.min(num(step.sub) || 0, step.amt);
+      openSaisie({mode:'trf', acc:accOf(st.acc) ? st.acc : 'sg', to:'ep', env:(S.ep.find(e => e.id === 'prec') || S.ep[0]).id, amt:String(Math.max(step.amt - done, 0)), label:'Épargne 50 %'}); break; }
     case 'feeLast': { const [id, val] = v.split('|'); if ($(id)) $(id).value = nb(+val); break; }
     case 'repaySave': {
       const d = S.debts.find(x => x.id === ui.repayId); if (!d) break;
