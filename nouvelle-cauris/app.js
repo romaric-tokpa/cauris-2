@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05l'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05m'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1472,12 +1472,14 @@ function quickChips() {
 
 function openSaisie(pre = {}) {
   hideToast(); // le petit message s'efface dès que tu ouvres une opération
-  saisie = Object.assign({mode:'dep', amt:'', d:today(), acc:'cash', to:'djamo', cat:'Transport travail', label:'', need:null, fee:'', env:S.ep[0].id, fromEnv:S.ep[0].id, revCat:'Salaire'}, pre);
+  const draft = !Object.keys(pre).length && S.opDraft && typeof S.opDraft === 'object' ? S.opDraft : null;
+  saisie = Object.assign({mode:'dep', amt:'', d:today(), acc:'cash', to:'djamo', cat:'Transport travail', label:'', need:null, fee:'', env:S.ep[0].id, fromEnv:S.ep[0].id, revCat:'Salaire'}, draft || pre, draft ? {restored:true} : {});
+  if (draft && (saisie.d > today() || saisie.d < S.since)) saisie.d = today();
   renderSaisie();
   $('veil').classList.add('on'); $('sheet').classList.add('on');
   if (!saisie.amt) setTimeout(() => $('sAmt')?.focus({preventScroll:true}), 60);
 }
-function closeSheet() { if (ui.scan && ui.modal === 'course' && !ui.scan.editId && (ui.scan.items.length || legTot(ui.scan) || (ui.scan.trips || []).length || String(ui.scan.title || '').trim())) { S.courseDraft = JSON.parse(JSON.stringify(Object.assign({}, ui.scan, {open:null}))); save(); } ui.scan = null; $('veil').classList.remove('on'); $('sheet').classList.remove('on'); saisie = null; ui.modal = null; ui.payRet = false; }
+function closeSheet() { if (saisie) saisieKeep(true); if (ui.scan && ui.modal === 'course' && !ui.scan.editId && (ui.scan.items.length || legTot(ui.scan) || (ui.scan.trips || []).length || String(ui.scan.title || '').trim())) { S.courseDraft = JSON.parse(JSON.stringify(Object.assign({}, ui.scan, {open:null}))); save(); } ui.scan = null; $('veil').classList.remove('on'); $('sheet').classList.remove('on'); saisie = null; ui.modal = null; ui.payRet = false; }
 
 function withoutEdit(fn) {
   // calcule les soldes comme si l'opération modifiée n'existait pas
@@ -1486,6 +1488,14 @@ function withoutEdit(fn) {
   try { return fn(); } finally { S.tx = keep; calc(); }
 }
 
+// toute opération en cours de saisie est gardée à chaque frappe : si l'appli se ferme ou se met à jour, tu la retrouves en rouvrant Nouvelle opération
+let sKeepT = 0;
+function saisieKeep(now) {
+  clearTimeout(sKeepT); const run = () => { const x = saisie; if (!x || x.editId || x._done) return; const has = +x.amt > 0 || ['label', 'lfrom', 'lto', 'who', 'tag'].some(k => String(x[k] || '').trim());
+    if (!has) { if (S.opDraft) { delete S.opDraft; save(); } return; }
+    const c = Object.assign({}, x); ['catOpen', 'open', 'xOpen', '_xa', 'restored', 'force'].forEach(k => delete c[k]); S.opDraft = JSON.parse(JSON.stringify(c)); save(); };
+  if (now) run(); else sKeepT = setTimeout(run, 350);
+}
 function renderSaisie() {
   if (saisie && saisie.mode === 'rev' && saisie.revCat === 'Salaire' && accOf('sg')) saisie.acc = 'sg'; // salaire : toujours SG courant
   withoutEdit(() => {
@@ -1526,9 +1536,9 @@ function renderSaisie() {
       ${s.editId || s.rem || s.debt || (s.trajet && TRANS.includes(s.cat)) ? '' : (() => { const q = quickChips();
         return q.length ? `<div class="chips qk">${q.map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l || c)} <b>${nb(+v)}</b></button>`).join('')}</div>` : ''; })()}
       ${s.trajet && TRANS.includes(s.cat) ? (() => { // un trajet : de → à, le moyen, le prix dans le montant en haut
-        const sug = pastLegs().filter(l => !(itemKey(l.from) === itemKey(s.from) && itemKey(l.to) === itemKey(s.to) && l.mode === (s.mode2 || ''))).slice(0, 5);
+        const sug = pastLegs().filter(l => !(itemKey(l.from) === itemKey(s.lfrom) && itemKey(l.to) === itemKey(s.lto) && l.mode === (s.mode2 || ''))).slice(0, 5);
         return `<div class="lab">Trajet</div><div class="chips">${TRANS.filter(c => CATS().includes(c)).map(c => `<button class="chip${s.cat === c ? ' on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${c === 'Déplacements' ? 'Déplacement' : esc(c)}</button>`).join('')}</div>
-        <div class="lgt" style="margin-top:6px"><input id="sLf" value="${esc(s.from || '')}" placeholder="De" autocomplete="off" aria-label="Départ"><span class="lga">→</span><input id="sLt" value="${esc(s.to || '')}" placeholder="À" autocomplete="off" aria-label="Arrivée"></div>
+        <div class="lgt" style="margin-top:6px"><input id="sLf" value="${esc(s.lfrom || '')}" placeholder="De" autocomplete="off" aria-label="Départ"><span class="lga">→</span><input id="sLt" value="${esc(s.lto || '')}" placeholder="À" autocomplete="off" aria-label="Arrivée"></div>
         <div class="lgm">${MODES.map(md => `<button class="mchip${s.mode2 === md ? ' on' : ''}" data-act="sLegMode" data-v="${md}">${md}</button>`).join('')}</div>
         ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="sLegSug" data-v="${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')}${l.mode ? ' · ' + esc(l.mode) : ''} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}`; })() : ''}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
@@ -1574,6 +1584,7 @@ function renderSaisie() {
     const canMode = !s.editId && !s.rem && !s.debt && !s.envId;
     $('sheetIn').innerHTML = `<div class="sai">
       <div class="sh"><button data-act="close">Annuler</button><b>${s.editId ? 'Modifier l\'opération' : 'Nouvelle opération'}</b><span style="width:52px"></span></div>
+      ${s.restored ? `<div class="drft"><span>Ta saisie en cours, reprise</span><button class="rvl" data-act="sDraftDrop">Effacer</button></div>` : ''}
       ${canMode ? `<div class="stabs">${[['dep', 'Dépense'], ['rev', 'Revenu'], ['trf', 'Transfert'], ['pass', 'Pour quelqu\'un']].map(([k, l]) => `<button class="${s.mode === k ? 'on' : ''}" data-act="sMode" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
       <label class="amtbig">${s.mode === 'rev' && a ? '+' : ''}<input id="sAmt" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="0" aria-label="Montant" value="${a ? nb(a) : ''}" style="width:${Math.max(1, a ? nb(a).length : 1) + .2}ch"><small>FCFA</small></label>
       <div class="prev">${prev || 'Tape le montant'}</div>
@@ -1583,6 +1594,7 @@ function renderSaisie() {
       <button class="btn${short > 0 ? ' sec' : ''}" style="margin-top:${short > 0 && s.mode === 'dep' ? 8 : 16}px" data-act="sSave" ${a && short <= 0 ? '' : 'disabled'}>Enregistrer</button>
       ${short > 0 && s.mode === 'dep' ? `<button class="link" style="display:block;margin:12px auto 0;font-size:13px" data-act="sForce">Enregistrer quand même : ${esc(accOf(s.acc).name)} passe à ${m(B[s.acc] - a)}</button>` : ''}</div>`;
   });
+  saisieKeep();
 }
 
 function applyAlert(t, before) {
@@ -1619,7 +1631,7 @@ function saveSaisie() {
       t = Object.assign(base, {t:'trf', acc:s.acc, to:s.to, label:'Échange' + (who ? ' · ' + who : ''), xch:true}); }
     else { if (!who) { toast('Pour qui ?', false); return; } t = Object.assign(base, {t:'pass', acc:s.acc, who}); }
   } else
-  if (s.mode === 'dep' && s.trajet && TRANS.includes(s.cat) && (String(s.from || '').trim() || String(s.to || '').trim() || s.mode2)) { const f = String(s.from || '').trim().slice(0, 40), to = String(s.to || '').trim().slice(0, 40); base.leg = {dir:'a', from:f, to, mode:s.mode2 || ''}; if (!base.label) base.label = (f || '…') + ' → ' + (to || '…') + (s.mode2 ? ' (' + s.mode2 + ')' : ''); }
+  if (s.mode === 'dep' && s.trajet && TRANS.includes(s.cat) && (String(s.lfrom || '').trim() || String(s.lto || '').trim() || s.mode2)) { const f = String(s.lfrom || '').trim().slice(0, 40), to = String(s.lto || '').trim().slice(0, 40); base.leg = {dir:'a', from:f, to, mode:s.mode2 || ''}; if (!base.label) base.label = (f || '…') + ' → ' + (to || '…') + (s.mode2 ? ' (' + s.mode2 + ')' : ''); }
   else if (s.mode === 'dep' && s.editId) base.leg = undefined;
   if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, tag:(s.tag || '').trim().slice(0, 30) || undefined, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
@@ -1636,6 +1648,7 @@ function saveSaisie() {
   }
   const after = s.after;
   const backPay = ui.payRet && ui.payday, isSal = !s.editId && t.t === 'rev' && t.cat === 'Salaire';
+  if (!s.editId) delete S.opDraft; s._done = true;
   save(); closeSheet(); render();
   if (after) { setTimeout(() => openSaisie(after), 350); toast('Transfert enregistré, place au paiement'); return; }
   if (isSal) { toast('Salaire enregistré'); setTimeout(() => paydayModal(t.id), 350); return; } // jour de paie : s'ouvre quand tu saisis ton salaire, quelle que soit la date
@@ -1749,6 +1762,12 @@ function courseAddQuick() {
   courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); // tout de suite : l'iPhone garde le clavier ouvert
 }
 const wTxt = x => x && +x.wv > 0 ? String(x.wv).replace('.', ',') + ' ' + (x.wu === 'kg' ? 'kg' : 'g') : '';
+// la course ouverte est gardée à chaque changement (articles, trajet, magasin…), sur le téléphone et en ligne : rien ne se perd si l'appli se ferme
+let keepT = 0;
+function courseKeep(now) {
+  clearTimeout(keepT); const run = () => { const c = ui.scan; if (!c || c.editId || ui.modal !== 'course') return; if (!(c.items.length || (c.trips || []).length || String(c.title || '').trim() || String(c.store || '').trim())) return; S.courseDraft = JSON.parse(JSON.stringify(Object.assign({}, c, {open:null}))); save(); };
+  if (now) run(); else keepT = setTimeout(run, 350);
+}
 const courseSum = c => c.items.reduce((q, x) => q + (+x.p || 0), 0);
 // même ligne « Payé avec » que dans Nouvelle opération : une ligne, la liste s'ouvre au toucher
 function courseAcc(sel, key, pick) {
@@ -1828,6 +1847,7 @@ function courseModal() {
   <div class="cbud" id="cAllW"${tr ? '' : ' style="display:none"'}><span>Course complète</span><b id="cAll">${m(c.total + tr)}</b><small id="cAllS">${m(c.total)} d'articles + ${m(tr)} de trajet, compté dans Déplacements</small></div>
   <button class="btn gap brandb" id="cSave" data-act="scSave" ${c.total > 0 ? '' : 'disabled'}>Enregistrer${c.total + tr > 0 ? ' · ' + m(c.total + tr) : ''}</button>
   ${c.editId ? '' : `<div class="pdf">Tu peux fermer et revenir : ta course reste ouverte jusqu'à Enregistrer, pour noter chaque trajet au moment où tu le fais.${S.courseDraft ? ` <button class="rvl" data-act="scDrop">Abandonner</button>` : ''}</div>`}`);
+  courseKeep();
 }
 function courseSave() {
   const c = ui.scan; if (!c) return;
@@ -1929,7 +1949,7 @@ function txEdit(id) {
   if (Array.isArray(t.items)) return courseEdit(id); // une course se modifie dans son propre formulaire
   if (t.trip && t.link && S.tx.some(x => x.id === t.link && Array.isArray(x.items))) return courseEdit(t.link);
   const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt, sched:t.sched, schedD:t.schedD, fee:t.fee ? String(t.fee) : ''};
-  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null, tag:t.tag || ''}, t.leg ? {trajet:true, from:t.leg.from, to:t.leg.to, mode2:t.leg.mode, label:t.label === (t.leg.from || '…') + ' → ' + (t.leg.to || '…') + (t.leg.mode ? ' (' + t.leg.mode + ')' : '') ? '' : t.label || ''} : {});
+  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null, tag:t.tag || ''}, t.leg ? {trajet:true, lfrom:t.leg.from, lto:t.leg.to, mode2:t.leg.mode, label:t.label === (t.leg.from || '…') + ' → ' + (t.leg.to || '…') + (t.leg.mode ? ' (' + t.leg.mode + ')' : '') ? '' : t.label || ''} : {});
   if (t.t === 'rev') Object.assign(pre, isEp(t.acc) ? {acc:'ep', env:t.acc.slice(3), revCat:t.cat} : {acc:t.acc, revCat:t.cat});
   if (t.t === 'trf') Object.assign(pre, {fee:t.fee ? String(t.fee) : ''}, isEp(t.acc) ? {acc:'ep', fromEnv:t.acc.slice(3)} : {acc:t.acc}, isEp(t.to) ? {to:'ep', env:t.to.slice(3)} : {to:t.to});
   closeSheet(); setTimeout(() => openSaisie(pre), 250);
@@ -2380,6 +2400,7 @@ document.addEventListener('click', async e => {
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
     case 'revCat': saisie.revCat = v; if (v === 'Salaire' && accOf('sg')) saisie.acc = 'sg'; renderSaisie(); break;
     case 'sSave': saveSaisie(); break;
+    case 'sDraftDrop': delete S.opDraft; save(); saisie = null; closeSheet(); openSaisie(); toast('Saisie effacée', false); break;
     case 'sSwap': { const a = saisie.acc, f = saisie.fromEnv; saisie.acc = saisie.to; saisie.to = a; saisie.fromEnv = saisie.env; saisie.env = f; renderSaisie(); break; }
     case 'cardTrf': { const c = accOf(v); if (!c) break; openSaisie({mode:'trf', acc:c.parent, to:c.id, label:''}); break; }
     case 'sForce': saisie.force = true; saveSaisie(); break;
@@ -2531,7 +2552,7 @@ document.addEventListener('click', async e => {
     case 'scDrop': delete S.courseDraft; ui.scan = null; save(); closeSheet(); render(); toast('Course abandonnée', false); break;
     case 'sTrajet': if (saisie) { const lt = S.tx.slice().reverse().find(x => x.t === 'dep' && TRANS.includes(x.cat) && !x.trip); saisie.cat = lt ? lt.cat : 'Transport travail'; saisie.trajet = true; saisie.catOpen = false; renderSaisie(); try { const sc = document.querySelector('#sheet .in'); if (sc) sc.scrollTop = 0; } catch (e) {} const el = $('sLf'); if (el && el.focus) el.focus(); } break;
     case 'sLegMode': if (saisie) { saisie.mode2 = saisie.mode2 === v ? '' : v; renderSaisie(); } break;
-    case 'sLegSug': if (saisie) { const l = pastLegs().find(x => x.k === v); if (l) { Object.assign(saisie, {from:l.from, to:l.to, mode2:l.mode, amt:String(l.amt)}); if (accOf(l.acc) && dailyAccs().some(a => a.id === l.acc)) saisie.acc = l.acc; renderSaisie(); } } break;
+    case 'sLegSug': if (saisie) { const l = pastLegs().find(x => x.k === v); if (l) { Object.assign(saisie, {lfrom:l.from, lto:l.to, mode2:l.mode, amt:String(l.amt)}); if (accOf(l.acc) && dailyAccs().some(a => a.id === l.acc)) saisie.acc = l.acc; renderSaisie(); } } break;
     case 'scAuto': if (ui.scan) { ui.scan.auto = true; ui.scan.totEdit = false; courseModal(); } break;
     case 'scTotEdit': if (ui.scan) { ui.scan.totEdit = true; courseModal(); setTimeout(() => { const el = $('cTotIn'); if (el && el.focus) el.focus(); }, 40); } break;
     case 'scDel': if (ui.scan) { ui.scan.items.splice(+v, 1); courseModal(); } break;
@@ -2719,6 +2740,8 @@ document.addEventListener('change', e => {
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
 document.addEventListener('input', e => {
+  if (e.target.dataset && e.target.dataset.sc && ui.scan) courseKeep();
+  if (saisie) setTimeout(() => saisieKeep(), 0);
   if (e.target.dataset && e.target.dataset.sc && ui.scan) { const k = e.target.dataset.sc, i = +e.target.dataset.i, v = e.target.value;
     if (k === 'wv') { const it = ui.scan.items[i]; if (it) { const w = parseFloat(String(v).replace(',', '.')); it.wv = w > 0 ? w : ''; if (!it.wu) it.wu = 'g'; } }
     else if (k === 'qn') { ui.scan.qn = v; const g = $('cSug'); if (g) g.innerHTML = sugHtml(); }
@@ -2732,8 +2755,8 @@ document.addEventListener('input', e => {
   if ((e.target.id === 'dTotal' || e.target.id === 'dRepay') && $('dRate')) { const b = num($('dTotal').value), r = num($('dRepay')?.value || ''); $('dRate').textContent = b && r > b ? `Intérêts ${m(r - b)} · soit ${rateTxt(r - b, b)}` : b && r && r < b ? 'Le montant à rembourser est plus petit que l\'emprunt' : ''; }
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
-  if (el.id === 'sLf' && saisie) saisie.from = el.value;
-  if (el.id === 'sLt' && saisie) saisie.to = el.value;
+  if (el.id === 'sLf' && saisie) saisie.lfrom = el.value;
+  if (el.id === 'sLt' && saisie) saisie.lto = el.value;
   if (el.id === 'sTag') saisie.tag = el.value;
   if (el.id === 'sWho') saisie.who = el.value;
   if (el.id === 'sChg') saisie.chg = String(num(el.value) || '');
@@ -2787,8 +2810,8 @@ if (ui.unlocked && S.setup && pendingQuick) { const p = pendingQuick; pendingQui
 navigator.storage?.persist?.();
 if (SY.on) setTimeout(() => syPull(true), 600);
 window.addEventListener('online', () => syPull(true));
-document.addEventListener('visibilitychange', () => { if (!document.hidden) syPull(); else if (SY.dirty) syPush(); });
-addEventListener('pagehide', () => { if (SY.dirty) syPush(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syPull(); else { courseKeep(true); if (saisie) saisieKeep(true); if (SY.dirty) syPush(); } });
+addEventListener('pagehide', () => { courseKeep(true); if (saisie) saisieKeep(true); if (SY.dirty) syPush(); });
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js').catch(() => {});

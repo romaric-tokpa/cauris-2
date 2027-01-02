@@ -899,6 +899,7 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .ctot2 b{font-size:28px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums;letter-spacing:-.5px;transition:transform .2s}
 .cshop{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.app.dark .cshop{border-bottom-color:#2c2c2c}.cshop small{font-size:12px;color:var(--sub);width:64px;flex:none}.cshop input{flex:1;min-width:0;background:none;border:0;color:var(--ink);font:inherit;font-size:16px;outline:none;padding:2px 0}
 .cdate{position:relative;font-size:12px;color:var(--sub)}.cdate input{position:absolute;inset:0;opacity:0;width:100%}
+.drft{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-2px 0 6px;font-size:12.5px;color:var(--brand)}
 .qact{display:grid;grid-template-columns:1fr 1fr;margin:2px 0 6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .app.dark .qact{border-color:#1f1f1f}
 .qa{display:flex;align-items:center;gap:11px;min-width:0;padding:14px 4px;background:none;border:0;color:var(--ink);font:inherit;text-align:left;transition:opacity .15s}
