@@ -956,3 +956,5 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .rpb div{display:flex;flex-direction:column;align-items:center;gap:6px}.rpb i{width:18px;border-radius:4px;background:#2C2C2C}.rpb i.on{background:var(--brand)}
 .app:not(.dark) .rpb i{background:var(--line)}.app:not(.dark) .rpb i.on{background:var(--brand)}
 .rpb span{font-size:11px;color:var(--sub)}
+
+.ast{margin-top:10px}.ast div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}.app.dark .ast div{border-top-color:#222}.ast span{color:var(--sub)}.ast b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}.ast b:first-letter{color:inherit}
