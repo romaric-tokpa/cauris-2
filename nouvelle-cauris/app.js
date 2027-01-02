@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05e'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05f'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1521,19 +1521,19 @@ function renderSaisie() {
     const feeField = `<div class="ln"><span>Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span>FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
     let body = '';
     if (s.mode === 'dep') body = `
-      ${s.editId || s.rem || s.debt ? '' : `<button class="scanl" data-act="courseNew">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button><button class="scanl" data-act="sTrajet">${TRAJ_ICO}<span>Saisir un trajet</span></button>`}
+      ${s.editId || s.rem || s.debt ? '' : `<button class="scanl" data-act="courseNew">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button>${s.trajet && TRANS.includes(s.cat) ? '' : `<button class="scanl" data-act="sTrajet">${TRAJ_ICO}<span>Saisir un trajet</span></button>`}`}
       ${s.editId || s.rem || s.debt ? '' : (() => { const q = quickChips();
         return q.length ? `<div class="chips qk">${q.map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l || c)} <b>${nb(+v)}</b></button>`).join('')}</div>` : ''; })()}
+      ${s.trajet && TRANS.includes(s.cat) ? (() => { // un trajet : de → à, le moyen, le prix dans le montant en haut
+        const sug = pastLegs().filter(l => !(itemKey(l.from) === itemKey(s.from) && itemKey(l.to) === itemKey(s.to) && l.mode === (s.mode2 || ''))).slice(0, 5);
+        return `<div class="lab">Trajet</div><div class="chips">${TRANS.filter(c => CATS().includes(c)).map(c => `<button class="chip${s.cat === c ? ' on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${c === 'Déplacements' ? 'Déplacement' : esc(c)}</button>`).join('')}</div>
+        <div class="lgt" style="margin-top:6px"><input id="sLf" value="${esc(s.from || '')}" placeholder="De" autocomplete="off" aria-label="Départ"><span class="lga">→</span><input id="sLt" value="${esc(s.to || '')}" placeholder="À" autocomplete="off" aria-label="Arrivée"></div>
+        <div class="lgm">${MODES.map(md => `<button class="mchip${s.mode2 === md ? ' on' : ''}" data-act="sLegMode" data-v="${md}">${md}</button>`).join('')}</div>
+        ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="sLegSug" data-v="${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')}${l.mode ? ' · ' + esc(l.mode) : ''} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}`; })() : ''}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
       <div class="lab">Catégorie</div>
       <button class="crow ${s.catOpen ? 'on' : ''}" data-act="sCatOpen">${ci(s.cat)}<span>${esc(s.cat)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
       ${s.catOpen ? `<div class="cgrid">${CATS().map(c => `<button class="cg ${c === s.cat ? 'on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${ci(c)}<span>${esc(c)}</span></button>`).join('')}</div>` : ''}
-      ${TRANS.includes(s.cat) ? (() => { // un trajet : de → à, le moyen, le prix dans le montant en haut
-        const sug = pastLegs().filter(l => !(itemKey(l.from) === itemKey(s.from) && itemKey(l.to) === itemKey(s.to) && l.mode === (s.mode2 || ''))).slice(0, 5);
-        return `<div class="chips" style="margin-top:12px">${TRANS.filter(c => CATS().includes(c)).map(c => `<button class="chip${s.cat === c ? ' on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${c === 'Déplacements' ? 'Déplacement' : esc(c)}</button>`).join('')}</div>
-        <div class="lgt" style="margin-top:6px"><input id="sLf" value="${esc(s.from || '')}" placeholder="De" autocomplete="off" aria-label="Départ"><span class="lga">→</span><input id="sLt" value="${esc(s.to || '')}" placeholder="À" autocomplete="off" aria-label="Arrivée"></div>
-        <div class="lgm">${MODES.map(md => `<button class="mchip${s.mode2 === md ? ' on' : ''}" data-act="sLegMode" data-v="${md}">${md}</button>`).join('')}</div>
-        ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="sLegSug" data-v="${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')}${l.mode ? ' · ' + esc(l.mode) : ''} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}`; })() : ''}
       ${(() => { // reste du poste sur le plan du cycle, avant de valider
         const mk0 = mkOf(s.d || today()), pl = planOf(mk0)[s.cat]; if (!pl) return '';
         const left = withoutEdit(() => pl - spentCat(s.cat, mk0)) - num(s.amt) - (s.cat === 'Frais' ? 0 : 0);
@@ -1618,7 +1618,7 @@ function saveSaisie() {
       t = Object.assign(base, {t:'trf', acc:s.acc, to:s.to, label:'Échange' + (who ? ' · ' + who : ''), xch:true}); }
     else { if (!who) { toast('Pour qui ?', false); return; } t = Object.assign(base, {t:'pass', acc:s.acc, who}); }
   } else
-  if (s.mode === 'dep' && TRANS.includes(s.cat) && (String(s.from || '').trim() || String(s.to || '').trim() || s.mode2)) { const f = String(s.from || '').trim().slice(0, 40), to = String(s.to || '').trim().slice(0, 40); base.leg = {dir:'a', from:f, to, mode:s.mode2 || ''}; if (!base.label) base.label = (f || '…') + ' → ' + (to || '…') + (s.mode2 ? ' (' + s.mode2 + ')' : ''); }
+  if (s.mode === 'dep' && s.trajet && TRANS.includes(s.cat) && (String(s.from || '').trim() || String(s.to || '').trim() || s.mode2)) { const f = String(s.from || '').trim().slice(0, 40), to = String(s.to || '').trim().slice(0, 40); base.leg = {dir:'a', from:f, to, mode:s.mode2 || ''}; if (!base.label) base.label = (f || '…') + ' → ' + (to || '…') + (s.mode2 ? ' (' + s.mode2 + ')' : ''); }
   else if (s.mode === 'dep' && s.editId) base.leg = undefined;
   if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, tag:(s.tag || '').trim().slice(0, 30) || undefined, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
@@ -1906,7 +1906,7 @@ function txEdit(id) {
   if (Array.isArray(t.items)) return courseEdit(id); // une course se modifie dans son propre formulaire
   if (t.trip && t.link && S.tx.some(x => x.id === t.link && Array.isArray(x.items))) return courseEdit(t.link);
   const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt, sched:t.sched, schedD:t.schedD, fee:t.fee ? String(t.fee) : ''};
-  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null, tag:t.tag || ''}, t.leg ? {from:t.leg.from, to:t.leg.to, mode2:t.leg.mode, label:t.label === (t.leg.from || '…') + ' → ' + (t.leg.to || '…') + (t.leg.mode ? ' (' + t.leg.mode + ')' : '') ? '' : t.label || ''} : {});
+  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null, tag:t.tag || ''}, t.leg ? {trajet:true, from:t.leg.from, to:t.leg.to, mode2:t.leg.mode, label:t.label === (t.leg.from || '…') + ' → ' + (t.leg.to || '…') + (t.leg.mode ? ' (' + t.leg.mode + ')' : '') ? '' : t.label || ''} : {});
   if (t.t === 'rev') Object.assign(pre, isEp(t.acc) ? {acc:'ep', env:t.acc.slice(3), revCat:t.cat} : {acc:t.acc, revCat:t.cat});
   if (t.t === 'trf') Object.assign(pre, {fee:t.fee ? String(t.fee) : ''}, isEp(t.acc) ? {acc:'ep', fromEnv:t.acc.slice(3)} : {acc:t.acc}, isEp(t.to) ? {to:'ep', env:t.to.slice(3)} : {to:t.to});
   closeSheet(); setTimeout(() => openSaisie(pre), 250);
@@ -2503,7 +2503,7 @@ document.addEventListener('click', async e => {
     case 'artOpen': ui.artOpen = ui.artOpen === v ? null : v; render(); break;
     case 'scPickF': if (ui.scan) { ui.scan[b.dataset.k === 'store' ? 'store' : 'title'] = v; courseModal(); } break;
     case 'scDrop': delete S.courseDraft; ui.scan = null; save(); closeSheet(); render(); toast('Course abandonnée', false); break;
-    case 'sTrajet': if (saisie) { const lt = S.tx.slice().reverse().find(x => x.t === 'dep' && TRANS.includes(x.cat) && !x.trip); saisie.cat = lt ? lt.cat : 'Transport travail'; saisie.catOpen = false; renderSaisie(); setTimeout(() => { const el = $('sLf'); if (el && el.focus) el.focus(); }, 60); } break;
+    case 'sTrajet': if (saisie) { const lt = S.tx.slice().reverse().find(x => x.t === 'dep' && TRANS.includes(x.cat) && !x.trip); saisie.cat = lt ? lt.cat : 'Transport travail'; saisie.trajet = true; saisie.catOpen = false; renderSaisie(); try { const sc = document.querySelector('#sheet .in'); if (sc) sc.scrollTop = 0; } catch (e) {} const el = $('sLf'); if (el && el.focus) el.focus(); } break;
     case 'sLegMode': if (saisie) { saisie.mode2 = saisie.mode2 === v ? '' : v; renderSaisie(); } break;
     case 'sLegSug': if (saisie) { const l = pastLegs().find(x => x.k === v); if (l) { Object.assign(saisie, {from:l.from, to:l.to, mode2:l.mode, amt:String(l.amt)}); if (accOf(l.acc) && dailyAccs().some(a => a.id === l.acc)) saisie.acc = l.acc; renderSaisie(); } } break;
     case 'scAuto': if (ui.scan) { ui.scan.auto = true; ui.scan.totEdit = false; courseModal(); } break;
