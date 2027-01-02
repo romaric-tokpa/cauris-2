@@ -1674,14 +1674,14 @@ function envDetail(x) {
   else if (g.gm === 'vers') rows = (g.mo ? row('Versement', `${mo} le ${day}`) : '') + row('Versé depuis le début', m(g.deposited)) + (g.interest ? row('Intérêts', m(g.interest)) : '') + (untilOf(x) ? row('Versements restants', g.n, "jusqu'en " + ymLabel(untilOf(x))) + row('Projection', '≈ ' + m(g.target), 'sans compter les intérêts à venir') : '');
   const main = g.gm === 'rembt' ? g.main : g.bal;
   const act = g.due ? `<button class="btn gap brandb" data-act="goalOk" data-v="${x.id}">${g.gm === 'rembt' ? 'Valider le versement reçu ce mois' : 'Valider le versement du mois'} · ${mo}</button>`
-    : `<button class="btn gap brandb" data-act="envTrf" data-v="${x.id}">Virement vers ce compte</button>`;
+    : '';
   openModal(`<div class="sh"><button data-act="close">Fermer</button><b>${esc(x.name)}</b><button data-act="envEdit" data-v="${x.id}">Modifier</button></div>
     ${goalTitle(x) ? `<div class="sub" style="text-align:center;margin-top:6px">${goalTitle(x)}${x.id === 'bloq' ? ' · liée au prêt' : ''}</div>` : ''}
     <div class="evtop">${g.target ? ringChart([Math.min(main, g.target)], g.target, `<b>${Math.min(g.p, 999)} %</b><small>${g.gm === 'rembt' ? 'reçu' : "de l'objectif"}</small>`) : epIco(x)}
       <div class="evbig"><div class="lbl">${g.gm === 'rembt' ? 'Reçu' : x.locked ? 'Solde bloqué' : 'Solde'}</div><b>${m(main)}</b><small>FCFA</small>${g.gm === 'rembt' ? `<div class="sub">Sur le compte : ${m(g.bal)}</div>` : ''}</div></div>
     ${rows ? `<div class="evrows">${rows}</div>` : `<div class="dnote">Pas d'objectif. Touche Modifier pour en fixer un.</div>`}
     ${yearsOf(x).length ? `<h2>Par année</h2><div class="yrs">${yearsOf(x).map(o => `<div><b>${o.y}</b><span>${o.n} × ${m(g.mo)}</span><div class="bar" style="height:3px"><i style="width:${Math.min(100, Math.round(o.done / o.plan * 100))}%"></i></div><em>${m(o.done)} <small>sur ${m(o.plan)}</small></em>${o.note ? `<small class="yn">${o.note}</small>` : ''}</div>`).join('')}</div>` : ''}
-    ${act}${!x.locked && E[x.id] > 0 ? `<button class="btn gap" data-act="envOut" data-v="${x.id}">Retirer vers un compte du quotidien</button>` : ''}${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
+    ${act}<div class="epact"><button class="btn" data-act="envTrf" data-v="${x.id}">Déposer</button>${!x.locked && E[x.id] > 0 ? `<button class="btn" data-act="envOut" data-v="${x.id}">Retirer</button>` : ''}</div>${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
     <h2 class="row" style="align-items:baseline">Mouvements${hist.length ? `<button class="lnk2 grow" data-act="accViewEp" data-v="${x.id}" style="text-align:right;margin:0">Tout voir ›</button>` : ''}</h2>
     <div class="list jl">${hist.length ? hist.map(txRow).join('') : '<div class="empty">Aucun mouvement</div>'}</div>`);
 }
@@ -1949,7 +1949,7 @@ function lpItems(row) {
     if (['dep', 'rev', 'trf'].includes(t.t) && !String(t.acc).startsWith('wish:')) it.push({l:'Modifier', a:'txEdit', v});
     if (t.t === 'pass' && passLeft(v) > 0) it.push({l:'Remettre', a:'passOut', v});
     it.push({l:'Supprimer', a:'txDel', v, del:1}); return it; }
-  if (a === 'editEnv' || a === 'envEditGo') { const ex = envOf(v); it.push({l:'Voir le compte', a:'editEnv', v}); if (ex && !ex.locked && E[v] > 0) it.push({l:'Retirer', a:'envOut', v}); it.push({l:'Modifier', a:'envEdit', v}, {l:'Toutes les opérations', a:'accViewEp', v});
+  if (a === 'editEnv' || a === 'envEditGo') { const ex = envOf(v); it.push({l:'Voir le compte', a:'editEnv', v}, {l:'Déposer', a:'envTrf', v}); if (ex && !ex.locked && E[v] > 0) it.push({l:'Retirer', a:'envOut', v}); it.push({l:'Modifier', a:'envEdit', v}, {l:'Toutes les opérations', a:'accViewEp', v});
     if (!S.tx.some(t => t.acc === 'ep:' + v || t.to === 'ep:' + v)) it.push({l:'Supprimer', a:'envDel', v, del:1}); return it; }
   if (a === 'accView') return [{l:'Voir les opérations', a:'accView', v}, {l:'Nouvelle dépense', a:'lpSaisie', v}];
   if (row.classList.contains('gol')) { const w = row.dataset.v; return [{l:'Voir le compte', a:'editEnv', v:w}, {l:'Modifier', a:'envEdit', v:w}]; }
