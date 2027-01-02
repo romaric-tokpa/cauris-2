@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05p'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05q'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1918,10 +1918,9 @@ function vCourses() {
   return `${backBtn()}<div class="sub">Courses</div><h1>Mes courses</h1>
   <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>en courses ce cycle</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div></div>
   <button class="scanl" data-act="courseNew" style="margin-top:14px">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button>
-  ${(() => { if (!l.length) return ''; const ch = l.slice(0, 16).reverse(), v = ch.map(c => ({a:c.amt, t:tripsOf(c.id).reduce((q, x) => q + x.amt, 0), d:c.d})), tot = v.map(x => x.a + x.t), mx = Math.max(...tot, 1), avg = Math.round(tot.reduce((q, x) => q + x, 0) / tot.length), H = 84;
-    return `<h2>Chaque course</h2><div class="cbars"><div class="nwh"><span>${v.length > 1 ? 'Moyenne ' + m(avg) + ' par course' : 'Ta première course'}</span><b>${m(tot[tot.length - 1])}</b></div>
-    <div class="cbw" style="height:${H}px">${v.length > 1 ? `<i class="cavg" style="bottom:${Math.round(avg / mx * H)}px"></i>` : ''}${v.map((x, i) => `<div class="cb" style="animation-delay:${i * 30}ms"><i class="t" style="height:${Math.round(x.t / mx * H)}px"></i><i class="a${i === v.length - 1 ? ' on' : ''}" style="height:${Math.max(2, Math.round(x.a / mx * H))}px"></i></div>`).join('')}</div>
-    <div class="nwl"><span>${fmtShort(ch[0].d)}</span>${v.length > 1 ? `<span>${fmtShort(ch[ch.length - 1].d)}</span>` : ''}</div>${v.some(x => x.t) ? `<div class="cleg"><span><i class="a"></i>articles</span><span><i class="t"></i>trajet</span></div>` : ''}</div>`; })()}
+  ${(() => { if (!l.length) return ''; const ch = l.slice(0, 8), v = ch.map(c => ({c, a:c.amt, t:tripsOf(c.id).reduce((q, x) => q + x.amt, 0)})), all = l.slice(0, 16).map(c => c.amt + tripsOf(c.id).reduce((q, x) => q + x.amt, 0)), mx = Math.max(...v.map(x => x.a + x.t), 1), avg = Math.round(all.reduce((q, x) => q + x, 0) / all.length);
+    // même style que « Ce qui te coûte le plus » : une ligne par course, la plus récente en haut, la barre se remplit (articles, puis trajet plus clair)
+    return `<h2>Chaque course</h2><div class="sub" style="margin:-4px 0 8px">${all.length > 1 ? 'Moyenne ' + m(avg) + ' par course' : 'Ta première course'}</div><div class="hbars">${v.map((x, i) => `<div class="hb"><div class="hbt"><span>${esc(x.c.label || x.c.shop || 'Courses')}</span><em>${fmtShort(x.c.d)}</em><b>${m(x.a + x.t)}</b></div><div class="hbl hb2">${all.length > 1 ? `<u style="left:${Math.min(100, Math.round(avg / mx * 100))}%"></u>` : ''}<i style="width:${Math.max(2, x.a / mx * 100)}%;animation-delay:${i * 40}ms"></i>${x.t ? `<i class="t" style="width:${x.t / mx * 100}%;animation-delay:${i * 40 + 80}ms"></i>` : ''}</div></div>`).join('')}</div>${v.some(x => x.t) || all.length > 1 ? `<div class="cleg" style="margin-top:10px"><span><i class="a"></i>articles</span>${v.some(x => x.t) ? '<span><i class="t"></i>trajet</span>' : ''}${all.length > 1 ? '<span><i class="avg"></i>moyenne</span>' : ''}</div>` : ''}`; })()}
   ${(() => { const src = cyc.length ? cyc : l, g = {}; src.forEach(c => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; (g[k] = g[k] || {n:x.n, s:0, c:0}).s += +x.p || 0; g[k].c += +x.q || 1; }));
     const top = Object.values(g).sort((a, b) => b.s - a.s).slice(0, 6); if (!top.length) return ''; const mx = top[0].s || 1;
     return `<h2>Ce qui te coûte le plus</h2><div class="sub" style="margin:-4px 0 8px">${cyc.length ? 'Ce cycle' : 'Toutes tes courses'}</div><div class="hbars">${top.map((x, i) => `<div class="hb"><div class="hbt"><span>${esc(x.n)}</span><em>${x.c} fois</em><b>${m(x.s)}</b></div><div class="hbl"><i style="width:${Math.max(2, Math.round(x.s / mx * 100))}%;animation-delay:${i * 40}ms"></i></div></div>`).join('')}</div>`; })()}
