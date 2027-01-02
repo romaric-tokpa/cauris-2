@@ -1402,6 +1402,7 @@ function withoutEdit(fn) {
 }
 
 function renderSaisie() {
+  if (saisie && saisie.mode === 'rev' && saisie.revCat === 'Salaire' && accOf('sg')) saisie.acc = 'sg'; // salaire : toujours SG courant
   withoutEdit(() => {
     const s = saisie, a = +s.amt || 0, fee = +s.fee || 0;
     const src = s.acc === 'ep' ? 'ep:' + s.fromEnv : s.acc, dst = s.to === 'ep' ? 'ep:' + s.env : s.to;
@@ -1453,8 +1454,8 @@ function renderSaisie() {
     if (s.mode === 'rev') body = `
       <div class="lab">Catégorie</div>
       <div class="chips">${REV_CATS.map(c => `<button class="chip ${s.revCat === c ? 'on' : ''}" data-act="revCat" data-v="${c}">${c}</button>`).join('')}</div>
-      <div class="lab">Arrive sur</div>${accTiles(s.acc, 'sAcc', true)}
-      ${s.acc === 'ep' ? envChips('env') : ''}
+      ${s.revCat === 'Salaire' && accOf('sg') ? `<div class="lab">Arrive sur</div><div class="fixacc">${logo('sg', true)}<span>${esc(accOf('sg').name)}</span></div>` : `<div class="lab">Arrive sur</div>${accTiles(s.acc, 'sAcc', true)}
+      ${s.acc === 'ep' ? envChips('env') : ''}`}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
     if (s.mode === 'trf') body = `
       <div class="lab" style="display:flex;justify-content:space-between">De<button class="link" data-act="sSwap" style="font-size:12.5px">⇅ Inverser</button></div>${accTiles(s.acc, 'sAcc', true)}
@@ -1490,6 +1491,7 @@ function applyAlert(t, before) {
 }
 
 function saveSaisie() {
+  if (saisie && saisie.mode === 'rev' && saisie.revCat === 'Salaire' && accOf('sg')) saisie.acc = 'sg'; // le salaire arrive toujours sur SG courant
   const s = saisie; if (!s) return; const a = +s.amt || 0; if (!a) return;
   const fee = +s.fee || 0;
   const src = s.acc === 'ep' ? 'ep:' + s.fromEnv : s.acc, dst = s.to === 'ep' ? 'ep:' + s.env : s.to;
@@ -2065,7 +2067,7 @@ document.addEventListener('click', async e => {
     case 'sCatOpen': saisie.catOpen = !saisie.catOpen; renderSaisie(); break;
     case 'sDay': saisie.d = addDays(today(), +v); if (saisie.d < S.since) saisie.d = S.since; renderSaisie(); break;
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
-    case 'revCat': saisie.revCat = v; renderSaisie(); break;
+    case 'revCat': saisie.revCat = v; if (v === 'Salaire' && accOf('sg')) saisie.acc = 'sg'; renderSaisie(); break;
     case 'sSave': saveSaisie(); break;
     case 'sSwap': { const a = saisie.acc, f = saisie.fromEnv; saisie.acc = saisie.to; saisie.to = a; saisie.fromEnv = saisie.env; saisie.env = f; renderSaisie(); break; }
     case 'cardTrf': { const c = accOf(v); if (!c) break; openSaisie({mode:'trf', acc:c.parent, to:c.id, label:''}); break; }

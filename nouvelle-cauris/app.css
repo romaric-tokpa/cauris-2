@@ -755,3 +755,4 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .toast,.app.dark .toast{left:50%;right:auto;top:calc(env(safe-area-inset-top) + 10px);bottom:auto;max-width:86%;width:max-content;background:rgba(28,28,30,.94);color:#fff;border-radius:999px;padding:7px 8px 7px 14px;gap:10px;font-size:12.5px;box-shadow:0 0 0 1px rgba(255,255,255,.08);transform:translate(-50%,-14px);opacity:0;transition:transform .25s ease,opacity .2s ease}
 .toast.on{transform:translate(-50%,0);opacity:1}
 .toast span{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.toast button{height:24px;padding:0 8px;font-size:12.5px;background:none;border:0}
+.fixacc{display:flex;align-items:center;gap:10px;padding:10px 0 12px;border-bottom:1px solid var(--line);font-size:14px}
