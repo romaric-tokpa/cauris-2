@@ -630,6 +630,8 @@ function vAccueil() {
       </div>
     </div>
       </div>
+  ${(() => { const mk0 = mkOf(t), p0 = planOf(mk0), l = Object.keys(p0).map(c => ({c, b:p0[c], s:spentCat(c, mk0)})).filter(x => x.b && x.s <= x.b && x.s / x.b * 100 >= S.seuil);
+    return l.length ? `<button class="nearh" data-act="tab" data-v="budget">${l.map(x => `<span><i></i>${esc(x.c)} à ${Math.round(x.s / x.b * 100)} % · reste ${m(x.b - x.s)}</span>`).join('')}</button>` : ''; })()}
   <div class="prin gap">${princ}</div>
   ${(() => { const st = lastSalary(); if (!st) return ''; const l = paySteps(st).filter(x => !x.ok).length; return l ? `<button class="card banner" data-act="payday" data-v="${st.id}"><span class="ico">${ICON.cal}</span><div class="grow"><b>Jour de paie</b><div class="sub">${l} étape${l > 1 ? 's' : ''} à faire</div></div><span class="chev">›</span></button>` : ''; })()}
   ${!isSun ? '' : revDone ? `<div class="card banner"><span class="ico" style="background:var(--greenSoft);color:var(--green)">${ICON.cal}</span><div class="grow"><b>Revue faite</b></div></div>`
@@ -735,8 +737,9 @@ function vBudget() {
   <h2>Prévu et réel</h2>
   <div class="card list">${rows.map(r => {
     const q = Math.round(r.s / r.b * 100), d = r.s - r.b;
-    const tag = d > 0 ? `<span class="pill o">+${m(d)}</span>` : past ? `<span class="pill">Respecté</span>` : `<span class="sub">${q} %</span>`;
-    return `<button class="it" data-act="plan" data-v="${mk}" style="flex-wrap:wrap">${ci(r.c)}<div class="t"><b>${esc(r.c)}</b><span>${m(r.s)} sur ${m(r.b)}</span></div>${tag}<div class="bar" style="flex-basis:100%;margin-left:50px;height:5px"><i class="${d > 0 ? 'o' : q >= S.seuil ? '' : 'g'}" style="width:${Math.min(q, 100)}%"></i></div></button>`;
+    const near = !past && d <= 0 && q >= S.seuil; // signal discret : la ligne approche de son plafond
+    const tag = d > 0 ? `<span class="pill o">+${m(d)}</span>` : past ? `<span class="pill">Respecté</span>` : near ? `<span class="nearp">${q} %</span>` : `<span class="sub">${q} %</span>`;
+    return `<button class="it" data-act="plan" data-v="${mk}" style="flex-wrap:wrap">${ci(r.c)}<div class="t"><b>${esc(r.c)}</b><span>${m(r.s)} sur ${m(r.b)}${near ? ' · reste ' + m(r.b - r.s) : ''}</span></div>${tag}<div class="bar" style="flex-basis:100%;margin-left:50px;height:5px"><i class="${d > 0 ? 'o' : q >= S.seuil ? '' : 'g'}" style="width:${Math.min(q, 100)}%"></i></div></button>`;
   }).join('')}</div>
   ${off.length ? `<h2>Hors plan <small>${m(offAmt)}</small></h2><div class="card list">${off.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>Pas prévu sur ce cycle</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>` : ''}
   <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="plan" data-v="${mk}">Modifier le plan</button><button class="btn sm sec" data-act="cats">Postes</button></div>`;
