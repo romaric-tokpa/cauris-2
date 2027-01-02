@@ -759,7 +759,7 @@ function yearHtml(y) {
   const inY = t => mks.includes(mkOf(t.d));
   const earned = mks.reduce((q, k) => q + rule5050(k).inc, 0), spent = mks.reduce((q, k) => q + monthSpent(k), 0), saved = mks.reduce((q, k) => q + epSavedMk(k), 0);
   const rate = earned ? Math.round(saved / earned * 100) : null, rp = rate === null ? 0 : Math.min(Math.max(rate, 0), 80);
-  const cats = CATS().map(c => ({c, s:mks.reduce((q, k) => q + spentCat(c, k), 0)})).filter(x => x.s).sort((a, b) => b.s - a.s).slice(0, 8);
+  const cats = CATS().map(c => ({c, s:mks.reduce((q, k) => q + spentCat(c, k), 0)})).filter(x => x.s).sort((a, b) => b.s - a.s);
   const cyc = mks.map(k => ({k, r:rule5050(k).inc, sv:epSavedMk(k)})), cmax = Math.max(1, ...cyc.map(c => c.r));
   const years = []; for (let yy = +first.slice(0, 4); yy <= +cmk.slice(0, 4); yy++) years.push(yy);
   return `<div class="mnav"><button data-act="aYear" data-v="${+y - 1}" ${years.includes(+y - 1) ? '' : 'disabled'} aria-label="Année précédente">‹</button><b>${y}<span class="sub" style="display:block;font-weight:500">Bilan de l'année</span></b><button data-act="aYear" data-v="${+y + 1}" ${years.includes(+y + 1) ? '' : 'disabled'} aria-label="Année suivante">›</button></div>
@@ -770,7 +770,9 @@ function yearHtml(y) {
   <div class="lbl" style="margin-top:18px">D'où vient l'argent</div>${incomeHtml(inY)}
   ${cyc.length ? `<div class="lbl" style="margin-top:18px">Chaque cycle</div><div class="ycy">${cyc.map(c => `<div><span class="ycb"><i style="height:${Math.round(c.r / cmax * 100)}%"></i><b style="height:${Math.round(Math.max(c.sv, 0) / cmax * 100)}%"></b></span><small>${MS[+c.k.slice(5) - 1]}</small></div>`).join('')}</div><div class="sub">Trait clair : gagné · terracotta : épargné</div>` : ''}
   <div class="lbl" style="margin-top:18px">Regrets de l'année</div>${regretHtml(inY)}
-  ${cats.length ? `<div class="lbl" style="margin-top:18px">Dépenses par poste</div><div class="list">${cats.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>${spent ? Math.round(x.s / spent * 100) : 0} %</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>` : ''}`;
+  ${cats.length ? `<div class="lbl" style="margin-top:18px">Dépenses par poste</div>
+  ${(() => { const t3 = cats.slice(0, 3), sh = t3.reduce((q, x) => q + x.s, 0); return `<div class="ysyn">${t3.map(x => `<b>${esc(x.c)}</b> ${spent ? Math.round(x.s / spent * 100) : 0} %`).join(' · ')}<span>${t3.length > 1 ? `Tes ${t3.length} plus gros postes font ${spent ? Math.round(sh / spent * 100) : 0} % de tes dépenses de l'année.` : `C'est ton seul poste de dépense cette année.`}</span></div>`; })()}
+  <div class="list">${cats.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>${spent ? Math.round(x.s / spent * 100) : 0} %</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>` : ''}`;
 }
 function vAnalyses() {
   const t = today(), cmk = mkOf(t), mk = ui.aSeg !== 'jour' && ui.aSeg !== 'semaine' && ui.aMk && ui.aMk < cmk && ui.aMk >= mkOf(S.since) ? ui.aMk : cmk, pmk = prevMk(mk), ms = monthSpent(mk), pms = monthSpent(pmk), td = daySpent(t);
