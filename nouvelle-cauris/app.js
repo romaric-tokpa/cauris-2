@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05b'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05c'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -943,7 +943,7 @@ function vAnalyses() {
   <h1>Analyses</h1>
   <div class="seg gap">${[['jour', "Aujourd'hui"], ['semaine', 'Cette semaine'], ['mois', 'Cycle'], ['annee', 'Année']].map(([k, l]) => `<button class="${ui.aSeg === k ? 'on' : ''}" data-act="aseg" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="card gap">${top}</div>
-  ${(() => { const cm = mkOf(t), cc = courses().filter(x => inMk(x, cm)), ct = cc.reduce((q, x) => q + x.amt, 0); const rd = spentCat('Repas dehors', cm); return `<button class="scanl" data-act="go" data-v="courses" style="margin-top:14px;color:var(--ink)">${SCAN_ICO}<span style="flex:1">Mes courses</span><span class="sub">${cc.length ? m(ct) + ' ce cycle' : 'Aucune ce cycle'}${rd ? ' · ' + m(rd) + ' dehors' : ''}</span><span class="chev">›</span></button>`; })()}
+  ${ui.aSeg === 'annee' ? '' : (() => { const cm = mkOf(t), cc = courses().filter(x => inMk(x, cm)), ct = cc.reduce((q, x) => q + x.amt, 0); const rd = spentCat('Repas dehors', cm); return `<button class="scanl" data-act="go" data-v="courses" style="margin-top:14px;color:var(--ink)">${SCAN_ICO}<span style="flex:1">Mes courses</span><span class="sub">${cc.length ? m(ct) + ' ce cycle' : 'Aucune ce cycle'}${rd ? ' · ' + m(rd) + ' dehors' : ''}</span><span class="chev">›</span></button>`; })()}
   <div class="kpis akpi gap">
     <div class="card"><span class="sub">Taux d'épargne</span><b>${rate === null ? '–' : rate + ' %'}</b><span class="sub">${rate === null ? '' : m(ep) + ' mis de côté sur ' + m(recv) + ' reçus'}</span></div>
     <div class="card"><span class="sub">Frais du cycle</span><b>${m(spentCat('Frais', mk))}</b><span class="sub">${m(fraisY)} sur l'année</span></div>
