@@ -904,8 +904,8 @@ function vAnalyses() {
   if (ui.aSeg === 'annee') {
     top = yearHtml(ui.aYear || t.slice(0, 4));
   } else if (ui.aSeg === 'jour') {
-    const l = sortTx(S.tx.filter(x => x.d === t && x.t !== 'rev'));
-    top = `<div class="big">${m(td)}<small>FCFA</small></div><div class="sub">dépensés aujourd'hui, frais compris</div><div class="list" style="margin-top:12px">${l.map(txRow).join('') || '<div class="empty">Rien aujourd\'hui.</div>'}</div>`;
+    // Analyses : les chiffres seulement ; le détail des opérations reste dans le Journal
+    top = `<div class="big">${m(td)}<small>FCFA</small></div><div class="sub">dépensés aujourd'hui, frais compris</div>` + (td ? postesHtml(catsRange(t, t)) : '');
   } else if (ui.aSeg === 'semaine') {
     top = `<div class="big">${m(week.reduce((a, b) => a + b, 0))}<small>FCFA</small></div><div class="sub">cette semaine · aujourd'hui en orange</div><div class="wk">${week.map((v, i) => `<div><em>${v ? (v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : nb(v)) : '–'}</em><i class="${i === ti ? 't' : ''}" style="height:${v / wmax * 80}%"></i><span>${'LMMJVSD'[i]}</span></div>`).join('')}</div>`;
     top += postesHtml(catsRange(mon, t));
