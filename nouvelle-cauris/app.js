@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05g'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05h'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1521,8 +1521,8 @@ function renderSaisie() {
     const feeField = `<div class="ln"><span>Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span>FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
     let body = '';
     if (s.mode === 'dep') body = `
-      ${s.editId || s.rem || s.debt ? '' : `<button class="scanl" data-act="courseNew">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button>${s.trajet && TRANS.includes(s.cat) ? '' : `<button class="scanl" data-act="sTrajet">${TRAJ_ICO}<span>Saisir un trajet</span></button>`}`}
-      ${s.editId || s.rem || s.debt ? '' : (() => { const q = quickChips();
+      ${s.editId || s.rem || s.debt || (s.trajet && TRANS.includes(s.cat)) ? '' : `<button class="scanl" data-act="courseNew">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button>${s.trajet && TRANS.includes(s.cat) ? '' : `<button class="scanl" data-act="sTrajet">${TRAJ_ICO}<span>Saisir un trajet</span></button>`}`}
+      ${s.editId || s.rem || s.debt || (s.trajet && TRANS.includes(s.cat)) ? '' : (() => { const q = quickChips();
         return q.length ? `<div class="chips qk">${q.map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l || c)} <b>${nb(+v)}</b></button>`).join('')}</div>` : ''; })()}
       ${s.trajet && TRANS.includes(s.cat) ? (() => { // un trajet : de → à, le moyen, le prix dans le montant en haut
         const sug = pastLegs().filter(l => !(itemKey(l.from) === itemKey(s.from) && itemKey(l.to) === itemKey(s.to) && l.mode === (s.mode2 || ''))).slice(0, 5);
@@ -1531,9 +1531,9 @@ function renderSaisie() {
         <div class="lgm">${MODES.map(md => `<button class="mchip${s.mode2 === md ? ' on' : ''}" data-act="sLegMode" data-v="${md}">${md}</button>`).join('')}</div>
         ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="sLegSug" data-v="${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')}${l.mode ? ' · ' + esc(l.mode) : ''} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}`; })() : ''}
       <div class="lab">Payé avec</div>${accTiles(s.acc, 'sAcc')}
-      <div class="lab">Catégorie</div>
+      ${s.trajet && TRANS.includes(s.cat) ? '' : `      <div class="lab">Catégorie</div>
       <button class="crow ${s.catOpen ? 'on' : ''}" data-act="sCatOpen">${ci(s.cat)}<span>${esc(s.cat)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
-      ${s.catOpen ? `<div class="cgrid">${CATS().map(c => `<button class="cg ${c === s.cat ? 'on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${ci(c)}<span>${esc(c)}</span></button>`).join('')}</div>` : ''}
+      ${s.catOpen ? `<div class="cgrid">${CATS().map(c => `<button class="cg ${c === s.cat ? 'on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${ci(c)}<span>${esc(c)}</span></button>`).join('')}</div>` : ''}`}
       ${(() => { // reste du poste sur le plan du cycle, avant de valider
         const mk0 = mkOf(s.d || today()), pl = planOf(mk0)[s.cat]; if (!pl) return '';
         const left = withoutEdit(() => pl - spentCat(s.cat, mk0)) - num(s.amt) - (s.cat === 'Frais' ? 0 : 0);
