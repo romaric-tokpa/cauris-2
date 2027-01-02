@@ -1108,20 +1108,35 @@ function paySteps(st) {
   // loyer : ta ligne du plan du cycle, s'il n'y a pas déjà un rappel pour lui
   const rent = planOf(mk).Loyer || 0;
   if (rent && !out.some(x => /loyer/i.test(x.name || ''))) { const paidR = spentCat('Loyer', mk); out.push({name:'Loyer', sub: paidR >= rent ? 'Payé' : paidR ? `${m(paidR)} déjà payés` : 'Selon ton plan du cycle', amt:rent, ok: paidR >= rent, act:'payRent', v:st.id}); }
-  const sk = (S.paySkip || {})[st.id] || [];
-  out.forEach(x => { x.key = x.act + '|' + x.v; x.skip = !x.ok && sk.includes(x.key); });
+  // budgets : le montant réservé par ligne est le tien (modifiable), ce qui est fait vient de tes vraies opérations
+  const sk = (S.paySkip || {})[st.id] || [], al = (S.payAlloc || {})[st.id] || {};
+  out.forEach(x => { x.key = x.act + '|' + x.v; const base = x.amt;
+    if (al[x.key] != null) x.amt = al[x.key];
+    x.done = x.act === 'payEp' ? Math.min(saved, Math.max(x.amt, 0)) : x.act === 'payRent' ? spentCat('Loyer', mk) : x.ok ? base : 0;
+    if (x.act === 'payEp' || x.act === 'payRent') x.ok = x.amt > 0 && x.done >= x.amt;
+    x.skip = !x.ok && sk.includes(x.key); });
   return out;
 }
 const lastSalary = () => S.tx.filter(t => t.t === 'rev' && t.cat === 'Salaire' && inMk(t, mkOf(today()))).sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h))[0];
 function paydayModal(id) {
+  // jour de paie = tes budgets du cycle : 50 % réservés à l'épargne, le reste réparti sur tes charges fixes.
+  // Rien n'est payé ni transféré ici : chaque ligne a son bouton, à toucher le jour où tu fais vraiment l'opération.
   const st = S.tx.find(t => t.id === id); if (!st) return;
   ui.modal = 'payday'; ui.payday = id;
-  const steps = paySteps(st), left = steps.filter(x => !x.ok && !x.skip).length;
-  const CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', GO = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  const steps = paySteps(st), live = steps.filter(x => !x.skip), ep = steps.find(x => x.act === 'payEp');
+  const chg = live.filter(x => x.act !== 'payEp').reduce((q, x) => q + x.amt, 0), epA = ep && !ep.skip ? ep.amt : 0, free = st.amt - epA - chg;
+  const CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const row = x => {
+    const state = x.ok ? 'Fait' : x.skip ? 'Passé ce cycle' : x.done ? `${m(x.done)} fait · reste ${m(Math.max(x.amt - x.done, 0))}` : 'Réservé';
+    const verb = ['payEp', 'goalOk'].includes(x.act) ? 'Transférer' : 'Payer';
+    return `<div class="pdr${x.ok ? ' ok' : ''}${x.skip ? ' skip' : ''}"><div class="t"><b>${esc(x.name)}</b><span>${state}</span></div>
+      ${x.ok ? `<span class="amt">${m(x.amt)}</span><span class="pdn">${CHK}</span>` : `<input class="pdin" inputmode="numeric" data-pkey="${esc(id + '#' + x.key)}" value="${nb(x.amt)}" aria-label="Budget ${esc(x.name)}"${x.skip ? ' disabled' : ''}>
+      <div class="pdact">${x.skip ? '' : `<button class="prm" data-act="${x.act}" data-v="${esc(x.v)}" data-pay="1">${verb}</button>`}<button class="pskip" data-act="paySkip" data-v="${esc(id + '#' + x.key)}">${x.skip ? 'Reprendre' : 'Passer'}</button></div>`}</div>`; };
   openModal(`<div class="sh"><button data-act="payClose">Fermer</button><b>Jour de paie</b><span style="width:52px"></span></div>
-  <div class="pdh"><span>Salaire du ${fmtShort(st.d)}</span><b>${m(st.amt)}<small> FCFA</small></b><em>${left ? left + (left > 1 ? ' étapes à faire' : ' étape à faire') + ', dans l\'ordre' : 'Tout est fait'}</em></div>
-  <div class="pdl">${steps.map((x, i) => `<div class="pdr${x.ok ? ' ok' : ''}${x.skip ? ' skip' : ''}"><span class="pdn">${x.ok ? CHK : x.skip ? '–' : i + 1}</span><div class="t"><b>${esc(x.name)}</b><span>${x.skip ? 'Passé ce cycle' : esc(x.sub || '')}</span></div><span class="amt">${m(x.amt)}</span>${x.ok ? '' : `<button class="pskip" data-act="paySkip" data-v="${esc(id + '#' + x.key)}">${x.skip ? 'Reprendre' : 'Passer'}</button>${x.skip ? '' : `<button class="dic" data-act="${x.act}" data-v="${esc(x.v)}" data-pay="1" aria-label="Faire">${GO}</button>`}`}</div>`).join('')}</div>
-  <div class="pdf">Chaque ligne attend ta validation, rien ne part tout seul.</div>`);
+  <div class="pdh"><span>Salaire du ${fmtShort(st.d)}</span><b>${m(st.amt)}<small> FCFA</small></b></div>
+  <div class="lk acy pdsp"><div><b>${m(epA)}</b><span>épargne</span></div><div><b>${m(chg)}</b><span>charges</span></div><div><b class="${free < 0 ? 'neg' : 'in'}">${m(free)}</b><span>libre</span></div></div>
+  <div class="pdl">${steps.map(row).join('')}</div>
+  <div class="pdf">Ce sont tes budgets. Rien n'est payé tant que tu ne touches pas Payer ou Transférer.</div>`);
 }
 function upcomingOf(mk) {
   // dépenses datées du cycle : rappels, échéances du prêt, versements mensuels d'épargne, petits prêts à rendre (seulement ce que tu as saisi)
@@ -2220,7 +2235,7 @@ document.addEventListener('click', async e => {
     case 'lendDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.tx = S.tx.filter(x => x.id !== v && !(x.t === 'back' && x.ref === v)); ui.debtDel = null; save(); render(); toast('Prêt retiré'); break;
     case 'payday': paydayModal(v); break;
     case 'paySkip': { const [sid, key] = v.split('#'); S.paySkip = S.paySkip || {}; const l = S.paySkip[sid] || (S.paySkip[sid] = []); const i = l.indexOf(key); if (i < 0) l.push(key); else l.splice(i, 1); save(); paydayModal(sid); render(); break; }
-    case 'payRent': { const st = S.tx.find(t => t.id === v); if (!st) break; const mk = mkOf(st.d), left = Math.max((planOf(mk).Loyer || 0) - spentCat('Loyer', mk), 0); openSaisie({mode:'dep', cat:'Loyer', amt:String(left), label:'Loyer'}); break; }
+    case 'payRent': { const st = S.tx.find(t => t.id === v); if (!st) break; const r = paySteps(st).find(x => x.act === 'payRent'), left = r ? Math.max(r.amt - r.done, 0) : 0; openSaisie({mode:'dep', cat:'Loyer', amt:String(left), label:'Loyer'}); break; }
     case 'payClose': ui.payday = null; closeSheet(); break;
     case 'payEp': { const st = S.tx.find(t => t.id === v); if (!st) break; const step = paySteps(st)[0], done = Math.min(num(step.sub) || 0, step.amt);
       openSaisie({mode:'trf', acc:accOf(st.acc) ? st.acc : 'sg', to:'ep', env:(S.ep.find(e => e.id === 'prec') || S.ep[0]).id, amt:String(Math.max(step.amt - done, 0)), label:'Épargne 50 %'}); break; }
@@ -2332,6 +2347,7 @@ document.addEventListener('change', e => {
   if (el.id === 'sDate' && saisie) { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) saisie.d = el.value < S.since ? S.since : el.value; renderSaisie(); }
   if (el.id === 'seuil') { S.seuil = +el.value; save(); }
   if (el.id === 'salFixe') { S.fixe = num(el.value); save(); }
+  if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); save(); paydayModal(sid); render(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }

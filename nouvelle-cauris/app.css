@@ -746,3 +746,8 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .epact{display:flex;gap:10px;margin-top:14px}.epact .btn{flex:1;margin:0}
 .pdr.skip{opacity:.5}.pdr.skip .amt{text-decoration:line-through}
 .pskip{background:none;border:0;color:var(--sub);font:inherit;font-size:12px;padding:6px 4px;margin-right:2px;-webkit-tap-highlight-color:transparent}
+/* jour de paie en budgets */
+.pdsp{margin:2px 0 8px}.pdsp b.in{color:var(--brand)}.pdsp b.neg{color:var(--or)}
+.pdr{flex-wrap:wrap}.pdin{width:104px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:15px;font-weight:700;text-align:right;padding:4px 2px;font-variant-numeric:tabular-nums}
+.pdin:focus{outline:none;border-bottom-color:var(--brand)}
+.pdact{flex-basis:100%;display:flex;gap:8px;align-items:center;justify-content:flex-end}
