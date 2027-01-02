@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05i'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05j'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1521,7 +1521,8 @@ function renderSaisie() {
     const feeField = `<div class="ln"><span>Frais</span><input id="sFee" inputmode="numeric" placeholder="0" value="${esc(s.fee)}" style="text-align:right"><span>FCFA</span></div>${lf ? `<div class="chips" style="margin-top:8px"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : ''}`;
     let body = '';
     if (s.mode === 'dep') body = `
-      ${s.editId || s.rem || s.debt || (s.trajet && TRANS.includes(s.cat)) ? '' : `<button class="scanl" data-act="courseNew">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button>${s.trajet && TRANS.includes(s.cat) ? '' : `<button class="scanl" data-act="sTrajet">${TRAJ_ICO}<span>Saisir un trajet</span></button>`}`}
+      ${s.editId || s.rem || s.debt || (s.trajet && TRANS.includes(s.cat)) ? '' : `<div class="qact">${(() => { const d = S.courseDraft && Array.isArray(S.courseDraft.items) ? S.courseDraft : null, n = d ? d.items.length : 0, tr = d ? legTot(d) : 0;
+        return `<button class="qa${d ? ' on' : ''}" data-act="courseNew"><span class="qi">${SCAN_ICO}</span><span class="qt"><b>${d ? 'Reprendre ta course' : 'Une course'}</b><small>${d ? (n ? n + ' article' + (n > 1 ? 's' : '') : 'En cours') + (tr ? ' · ' + nb(tr) + ' trajet' : '') : 'Articles et trajet'}</small></span></button>`; })()}<button class="qa" data-act="sTrajet"><span class="qi">${TRAJ_ICO}</span><span class="qt"><b>Un trajet</b><small>De → À</small></span></button></div>`}
       ${s.editId || s.rem || s.debt || (s.trajet && TRANS.includes(s.cat)) ? '' : (() => { const q = quickChips();
         return q.length ? `<div class="chips qk">${q.map(([l, v, c, ac]) => `<button class="chip" data-act="quick" data-v="${esc(l)}|${v}|${esc(c)}|${ac}">${esc(l || c)} <b>${nb(+v)}</b></button>`).join('')}</div>` : ''; })()}
       ${s.trajet && TRANS.includes(s.cat) ? (() => { // un trajet : de → à, le moyen, le prix dans le montant en haut
