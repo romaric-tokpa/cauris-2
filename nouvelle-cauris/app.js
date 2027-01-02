@@ -1068,12 +1068,14 @@ function lastReview() {
   if (ts) return {at:ts, d:iso(new Date(ts)), gaps:[], old:true};
   const r = S.revDraft; // une revue commencée mais pas terminée : on montre ce que tu avais vérifié
   if (r && r.ok && Object.keys(r.ok).length) return {d:r.d || today(), gaps:[], partial:true, bal:r.ok};
+  if (r && r.real && Object.keys(r.real).length) return {d:r.d || today(), gaps:[], partial:true, bal:r.real}; // revue commencée avec l'ancienne version
   return null;
 }
 function vRevueLast() {
   const h = lastReview(), t = today(), dw = dOf(t).getDay(), next = addDays(t, dw === 0 ? 7 : 7 - dw);
   const nextTxt = `Prochaine revue : dimanche ${fmtShort(next)}`;
-  if (!h) return `${backBtn()}<div class="sub">Revue du dimanche</div><h1>Pas encore de revue terminée</h1><div class="sub">${nextTxt}.</div>`;
+  if (!h) return `${backBtn()}<div class="sub">Revue du dimanche</div><h1>Pas encore de revue terminée</h1><div class="sub">${nextTxt}</div><div class="sub" style="margin-top:4px">En attendant, tes soldes maintenant :</div>
+  <div class="rvs2">${dailyAccs().map(a => `<div class="rvr"><div class="rvh">${logo(a.id, true)}<div class="rvn"><b>${esc(a.name)}</b><span>dans Cauris</span></div><div class="rvb"><b>${sfmt(B[a.id]) || '0'}</b></div></div></div>`).join('')}</div>`;
   const gl = h.gaps || [];
   return `${backBtn()}<div class="sub">Revue du dimanche · ${fmtDay(h.d)}</div><h1>Ta dernière revue</h1>
   ${h.spent != null || h.regrets ? `<div class="lk" style="margin-top:14px">${h.spent != null ? `<div><b>${m(h.spent)}</b><span>dépensé la semaine</span></div>` : ''}<div><b>${h.regrets || 0}</b><span>regret${(h.regrets || 0) > 1 ? 's' : ''}</span></div><div><b class="${gl.length ? 'in' : ''}">${gl.length}</b><span>écart${gl.length > 1 ? 's' : ''}</span></div></div>` : ''}
