@@ -1359,18 +1359,18 @@ function renderSaisie() {
         const mk0 = mkOf(s.d || today()), pl = planOf(mk0)[s.cat]; if (!pl) return '';
         const left = withoutEdit(() => pl - spentCat(s.cat, mk0)) - num(s.amt) - (s.cat === 'Frais' ? 0 : 0);
         return `<div class="crest${left < 0 ? ' over' : ''}">${esc(s.cat)} · ${left < 0 ? 'dépassé de ' + m(-left) : 'reste ' + m(left)}</div>`; })()}
-      ${s.fee || s.showFee || lf ? feeField : `<button class="lnk2" data-act="sFeeShow">+ Frais de paiement</button>`}
-      ${s.editId ? '' : (() => { // monnaie rendue sur un autre compte, ou complément payé avec un autre compte
-        const others = daily().filter(x => x.id !== s.acc), tl = (sel, act) => `<div class="accs">${others.map(x => tile(x.id, x.short, B[x.id], sel === x.id, act)).join('')}</div>`;
-        const chg = s.chgOpen ? `<div class="lab">Monnaie rendue sur un autre compte</div><div class="ln"><span>Montant</span><input id="sChg" inputmode="numeric" placeholder="0" value="${s.chg ? nb(+s.chg) : ''}" style="text-align:right"><span>FCFA</span></div>${tl(s.chgAcc, 'sChgAcc')}<div class="sub" style="margin:6px 2px 0">La dépense reste de ${m(+s.amt || 0)}. La monnaie rendue en espèces sur ${esc(accOf(s.acc)?.short || '')} n'a rien à noter.</div>` : `<button class="lnk2" data-act="sChgOpen">+ Monnaie rendue</button>`;
-        const plus = s.plusOpen ? `<div class="lab">Payé aussi avec</div><div class="ln"><span>Montant</span><input id="sPlus" inputmode="numeric" placeholder="0" value="${s.plus ? nb(+s.plus) : ''}" style="text-align:right"><span>FCFA</span></div>${tl(s.plusAcc, 'sPlusAcc')}` : `<button class="lnk2" data-act="sPlusOpen">+ Payé avec deux comptes</button>`;
-        return chg + plus; })()}
+      ${(() => { // options : une rangée discrète, une seule ouverte à la fois, chacune se referme
+        const X = [['fee', 'Frais', +s.fee ? nb(+s.fee) : ''], ...(s.editId ? [] : [['chg', 'Monnaie rendue', +s.chg ? nb(+s.chg) : ''], ['plus', 'Deux comptes', +s.plus ? nb(+s.plus) : '']]), ['tag', 'Occasion', s.tag || '']];
+        const chipsAcc = (sel, act) => `<div class="chips">${daily().filter(x => x.id !== s.acc).map(x => `<button class="chip ${sel === x.id ? 'on' : ''}" data-act="${act}" data-v="${x.id}">${esc(x.short)}</button>`).join('')}</div>`;
+        const amtLn = (id, lab, val) => `<div class="ln"><span>${lab}</span><input id="${id}" inputmode="numeric" placeholder="0" value="${val ? nb(+val) : ''}" style="text-align:right"><span>FCFA</span></div>`;
+        const o = s.xOpen, tags = o === 'tag' ? [...new Set(S.tx.slice().reverse().map(t => t.tag).filter(Boolean))].slice(0, 8) : [];
+        const panel = !o ? '' : o === 'fee' ? amtLn('sFee', 'Frais', s.fee) + (lf ? `<div class="chips"><button class="chip" data-act="sFeeLast" data-v="${lf}">Comme la dernière fois · ${nb(lf)}</button></div>` : '')
+          : o === 'chg' ? amtLn('sChg', 'Rendu', s.chg) + `<div class="xh">Arrivée sur</div>` + chipsAcc(s.chgAcc, 'sChgAcc')
+          : o === 'plus' ? amtLn('sPlus', 'Payé avec', s.plus) + `<div class="xh">Depuis</div>` + chipsAcc(s.plusAcc, 'sPlusAcc')
+          : (tags.length ? `<div class="chips">${tags.map(g => `<button class="chip ${s.tag === g ? 'on' : ''}" data-act="sTagPick" data-v="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : '') + `<div class="ln"><input id="sTag" placeholder="Nouvelle occasion" maxlength="30" value="${esc(s.tag || '')}"></div>`;
+        return `<div class="xrow">${X.map(([k, l, v]) => `<button class="xt${o === k ? ' open' : ''}${v ? ' set' : ''}" data-act="sX" data-v="${k}">${l}${v ? ` <b>${esc(v)}</b>` : ''}</button>`).join('')}</div>
+        ${o ? `<div class="xp${s._xa ? ' in' : ''}"><div class="xpb">${panel}</div><div class="xpa"><button class="link" data-act="sXClear" data-v="${o}">Retirer</button><button class="link ok" data-act="sX" data-v="${o}">OK</button></div></div>` : ''}`; })()}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
-      ${(() => { // étiquette d'occasion : facultative, tirée de tes propres étiquettes
-        if (!s.tag && !s.tagOpen) return `<button class="lnk2" data-act="sTagShow">+ Occasion</button>`;
-        const tags = [...new Set(S.tx.slice().reverse().map(t => t.tag).filter(Boolean))].slice(0, 8);
-        return `<div class="lab">Occasion</div>${tags.length ? `<div class="chips">${tags.map(g => `<button class="chip ${s.tag === g ? 'on' : ''}" data-act="sTagPick" data-v="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
-        <div class="ln"><input id="sTag" placeholder="Nouvelle occasion (ex. mariage d'Ali)" maxlength="30" value="${esc(s.tag || '')}"></div>`; })()}
       <div class="lab">Besoin ou envie</div>
       <div class="drow"><button class="chip ${s.need === 'besoin' ? 'on' : ''}" data-act="need" data-v="besoin">Besoin</button><button class="chip ${s.need === 'envie' ? 'on' : ''}" data-act="need" data-v="envie">Envie</button><span class="grow"></span>${s.editId ? '' : `<button class="link" data-act="toEnvies" style="font-size:13px">Liste d'envies ›</button>`}</div>`;
     if (s.mode === 'rev') body = `
@@ -1885,19 +1885,21 @@ document.addEventListener('click', async e => {
     case 'quick': { const [l, n, c, ac] = v.split('|'); Object.assign(saisie, {mode:'dep', label:l, amt:n, cat:CATS().includes(c) ? c : 'Autre', acc:accOf(ac) ? ac : 'cash', catOpen:false}); renderSaisie(); setTimeout(() => { const el = $('sAmt'); if (el && el.focus) { el.focus(); try { el.setSelectionRange(0, el.value.length); } catch (e) {} } }, 60); break; }
     case 'sAcc': saisie.acc = v; renderSaisie(); break;
     case 'sFeeShow': saisie.showFee = true; renderSaisie(); setTimeout(() => $('sFee')?.focus(), 50); break;
-    case 'sFeeLast': saisie.fee = String(+v); renderSaisie(); break;
+    case 'sFeeLast': saisie.fee = String(+v); saisie.xOpen = null; renderSaisie(); break;
     case 'sTo': saisie.to = v; renderSaisie(); break;
     case 'sEnv': saisie[b.dataset.k] = v; renderSaisie(); break;
     case 'photoPick': $('photoIn').value = ''; $('photoIn').click(); break;
     case 'photoDel': snap(); delete S.photo; save(); render(); toast('Photo retirée'); break;
     case 'sCatPick': saisie.cat = v; saisie.catOpen = false; renderSaisie(); break;
     case 'occOpen': ui.jq = v; ui.jAll = true; ui.tab = 'journal'; ui.sub = null; render(); break;
+    case 'sX': saisie.xOpen = saisie.xOpen === v ? null : v; saisie._xa = true; renderSaisie(); saisie._xa = false; if (saisie.xOpen) setTimeout(() => $({fee:'sFee', chg:'sChg', plus:'sPlus', tag:'sTag'}[v])?.focus(), 60); break;
+    case 'sXClear': if (v === 'fee') saisie.fee = ''; if (v === 'chg') { saisie.chg = ''; saisie.chgAcc = null; } if (v === 'plus') { saisie.plus = ''; saisie.plusAcc = null; } if (v === 'tag') saisie.tag = ''; saisie.xOpen = null; renderSaisie(); break;
     case 'sChgOpen': saisie.chgOpen = true; renderSaisie(); break;
     case 'sPlusOpen': saisie.plusOpen = true; renderSaisie(); break;
     case 'sChgAcc': saisie.chgAcc = v; renderSaisie(); break;
     case 'sPlusAcc': saisie.plusAcc = v; renderSaisie(); break;
     case 'sTagShow': saisie.tagOpen = true; renderSaisie(); setTimeout(() => $('sTag')?.focus(), 50); break;
-    case 'sTagPick': saisie.tag = saisie.tag === v ? '' : v; saisie.tagOpen = true; renderSaisie(); break;
+    case 'sTagPick': saisie.tag = saisie.tag === v ? '' : v; saisie.xOpen = saisie.tag ? null : 'tag'; renderSaisie(); break;
     case 'sCatOpen': saisie.catOpen = !saisie.catOpen; renderSaisie(); break;
     case 'sDay': saisie.d = addDays(today(), +v); if (saisie.d < S.since) saisie.d = S.since; renderSaisie(); break;
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;

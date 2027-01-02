@@ -692,3 +692,14 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .nav button svg{transition:transform .25s var(--spring)}.nav button.on svg{transform:translateY(-1px)}
 .amt,.big b{transition:color .3s ease}
 @media(prefers-reduced-motion:reduce){.scr.enter>*,.scr.enter .list>*,.scr.enter .dlist>*,.sheet.on .in{animation:none!important}.sheet{transition:none}}
+/* saisie : options repliées sur une rangée */
+.sai .xrow{display:flex;flex-wrap:wrap;gap:6px 18px;margin:16px 2px 2px}
+.sai .xt{background:none;border:0;padding:6px 0;font:inherit;font-size:13px;color:var(--sub);position:relative;-webkit-tap-highlight-color:transparent}
+.sai .xt::before{content:'+ ';opacity:.6}.sai .xt.set::before{content:''}
+.sai .xt.set{color:var(--ink)}.sai .xt b{color:var(--brand);font-weight:700}
+.sai .xt.open{color:var(--ink)}.sai .xt.open::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1.5px;border-radius:2px;background:var(--brand)}
+.sai .xp{margin:6px 0 4px;padding:4px 0 10px;border-bottom:1px solid var(--line)}
+.sai .xp.in{animation:xIn .26s cubic-bezier(.22,.8,.24,1) both}@keyframes xIn{from{opacity:0;transform:translateY(-4px)}}
+.sai .xp .chips{margin-top:8px}.sai .xh{font-size:11.5px;color:var(--sub);margin:10px 2px 0}
+.sai .xpa{display:flex;justify-content:space-between;margin-top:10px}.sai .xpa .link{font-size:13px;color:var(--sub)}.sai .xpa .ok{color:var(--brand);font-weight:700}
+@media(prefers-reduced-motion:reduce){.sai .xp.in{animation:none}}
