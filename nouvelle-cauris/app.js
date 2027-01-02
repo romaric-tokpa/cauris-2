@@ -1429,7 +1429,7 @@ function saveSaisie() {
   const backPay = ui.payRet && ui.payday, isSal = !s.editId && t.t === 'rev' && t.cat === 'Salaire';
   save(); closeSheet(); render();
   if (after) { setTimeout(() => openSaisie(after), 350); toast('Transfert enregistré, place au paiement'); return; }
-  if (isSal) { setTimeout(() => paydayModal(t.id), 350); return; } // jour de paie : s'ouvre quand tu saisis ton salaire, quelle que soit la date
+  if (isSal) { toast('Salaire enregistré'); setTimeout(() => paydayModal(t.id), 350); return; } // jour de paie : s'ouvre quand tu saisis ton salaire, quelle que soit la date
   if (backPay) setTimeout(() => paydayModal(ui.payday), 350);
   toast(s.editId ? 'Opération modifiée' : t.t === 'dep' ? `Dépense enregistrée · reste ${m(reste())}` : t.t === 'rev' ? 'Revenu enregistré' : 'Transfert enregistré');
   applyAlert(t, before);
@@ -1715,10 +1715,10 @@ function restoreFrom(file) {
 
 /* ---------- messages ---------- */
 function snap() { lastSnap = JSON.stringify(S); }
-function undo() { if (!lastSnap) return; S = JSON.parse(lastSnap); lastSnap = null; save(); hideToast(); render(); }
+function undo() { if (!lastSnap) return; S = JSON.parse(lastSnap); lastSnap = null; if (ui.modal === 'payday') { ui.payday = null; closeSheet(); } save(); hideToast(); render(); toast('Opération retirée', false); }
 function toast(msg, canUndo = true) {
   $('toastT').textContent = msg; $('toastU').classList.toggle('hide', !canUndo || !lastSnap);
-  $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(hideToast, 5000);
+  $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => { hideToast(); if (canUndo) lastSnap = null; }, 6000); // Annuler reste possible 6 s, pas plus tard
 }
 function hideToast() { $('toast').classList.remove('on'); }
 function notify(b, s) {
