@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05s'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05t'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1928,9 +1928,12 @@ function vCourses() {
   return `${backBtn()}<div class="sub">Courses</div><h1>Mes courses</h1>
   <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>en courses ce cycle</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div></div>
   <button class="scanl" data-act="courseNew" style="margin-top:14px">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button>
-  ${(() => { if (!l.length) return ''; const ch = l.slice(0, 8), v = ch.map(c => ({c, a:c.amt, t:tripsOf(c.id).reduce((q, x) => q + x.amt, 0)})), all = l.slice(0, 16).map(c => c.amt + tripsOf(c.id).reduce((q, x) => q + x.amt, 0)), mx = Math.max(...v.map(x => x.a + x.t), 1), avg = Math.round(all.reduce((q, x) => q + x, 0) / all.length);
-    // même style que « Ce qui te coûte le plus » : une ligne par course, la plus récente en haut, la barre se remplit (articles, puis trajet plus clair)
-    return `<h2>Chaque course</h2><div class="sub" style="margin:-4px 0 8px">${all.length > 1 ? 'Moyenne ' + m(avg) + ' par course' : 'Ta première course'}</div><div class="hbars">${v.map((x, i) => `<div class="hb"><div class="hbt"><span>${esc(x.c.label || x.c.shop || 'Courses')}</span><em>${fmtShort(x.c.d)}</em><b>${m(x.a + x.t)}</b></div><div class="hbl hb2">${all.length > 1 ? `<u style="left:${Math.min(100, Math.round(avg / mx * 100))}%"></u>` : ''}<i style="width:${Math.max(2, x.a / mx * 100)}%;animation-delay:${i * 40}ms"></i>${x.t ? `<i class="t" style="width:${x.t / mx * 100}%;animation-delay:${i * 40 + 80}ms"></i>` : ''}</div></div>`).join('')}</div>${v.some(x => x.t) || all.length > 1 ? `<div class="cleg" style="margin-top:10px"><span><i class="a"></i>articles</span>${v.some(x => x.t) ? '<span><i class="t"></i>trajet</span>' : ''}${all.length > 1 ? '<span><i class="avg"></i>moyenne</span>' : ''}</div>` : ''}`; })()}
+  ${(() => { if (!l.length) return ''; const ch = l.slice(0, 10).reverse(), v = ch.map(c => ({c, a:c.amt, t:tripsOf(c.id).reduce((q, x) => q + x.amt, 0)})), tot = v.map(x => x.a + x.t), mx = Math.max(...tot, 1), avg = Math.round(tot.reduce((q, x) => q + x, 0) / tot.length), H = 96;
+    // une colonne par course, de la plus ancienne à la plus récente : on voit tout de suite si ça monte ou si ça baisse ; touche une colonne pour la voir
+    const sel = ui.cbSel != null && ui.cbSel < v.length ? ui.cbSel : v.length - 1, cs = v[sel], k2 = n => n >= 1000 ? (Math.round(n / 100) / 10).toString().replace('.', ',') + 'k' : String(n);
+    return `<h2>Chaque course</h2><div class="ccol"><div class="cch"><div><b>${esc(cs.c.label || cs.c.shop || 'Courses')}</b><span>${fmtShort(cs.c.d)}${cs.t ? ' · dont ' + m(cs.t) + ' de trajet' : ''}</span></div><em>${m(cs.a + cs.t)}</em></div>
+    <div class="ccw" style="height:${H + 16}px">${v.length > 1 ? `<i class="cavg" style="bottom:${Math.round(avg / mx * H) + 16}px"><span>moy. ${k2(avg)}</span></i>` : ''}${v.map((x, i) => `<button class="cc${i === sel ? ' on' : ''}" data-act="cbSel" data-v="${i}" style="animation-delay:${i * 35}ms" aria-label="${esc(x.c.label || 'Course')} ${m(x.a + x.t)}"><small>${k2(x.a + x.t)}</small>${x.t ? `<i class="t" style="height:${Math.max(2, Math.round(x.t / mx * H))}px"></i>` : ''}<i class="a" style="height:${Math.max(3, Math.round(x.a / mx * H))}px"></i><span>${+x.c.d.slice(8)}/${+x.c.d.slice(5, 7)}</span></button>`).join('')}</div>
+    ${v.length > 1 ? `<div class="sub" style="margin-top:8px">Moyenne ${m(avg)} par course${v.some(x => x.t) ? ' · le haut clair, c\'est le trajet' : ''}</div>` : ''}</div>`; })()}
   ${(() => { const src = cyc.length ? cyc : l, g = {}; src.forEach(c => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; (g[k] = g[k] || {n:x.n, s:0, c:0}).s += +x.p || 0; g[k].c += +x.q || 1; }));
     const top = Object.values(g).sort((a, b) => b.s - a.s).slice(0, 6); if (!top.length) return ''; const mx = top[0].s || 1;
     return `<h2>Ce qui te coûte le plus</h2><div class="sub" style="margin:-4px 0 8px">${cyc.length ? 'Ce cycle' : 'Toutes tes courses'}</div><div class="hbars">${top.map((x, i) => `<div class="hb"><div class="hbt"><span>${esc(x.n)}</span><em>${x.c} fois</em><b>${m(x.s)}</b></div><div class="hbl"><i style="width:${Math.max(2, Math.round(x.s / mx * 100))}%;animation-delay:${i * 40}ms"></i></div></div>`).join('')}</div>`; })()}
@@ -2584,6 +2587,7 @@ document.addEventListener('click', async e => {
     case 'scWu': if (ui.scan) { const [i, u] = v.split('|'), it = ui.scan.items[+i]; if (it) { it.wu = u; courseModal(); } } break;
     case 'scQ': if (ui.scan) { const [i, d] = v.split('|'), it = ui.scan.items[+i]; if (it) { const q = it.q || 1, u = (+it.p || 0) / q, nq = Math.max(1, Math.min(99, q + +d)); it.q = nq; it.p = Math.round(u * nq); courseModal(); } } break;
     case 'scLinePick': if (ui.scan) { const j = v.indexOf('|'), i = +v.slice(0, j), a = pastArts().find(x => x.k === v.slice(j + 1)), it = ui.scan.items[i]; if (a && it) { const q = it.q || 1; it.n = a.n; if (a.wv && !it.wv) { it.wv = a.wv; it.wu = a.wu; } it.p = Math.round(unitP(a.p, a.q) * q); courseModal(); } } break;
+    case 'cbSel': ui.cbSel = +v; render(); break;
     case 'artOpen': ui.artOpen = ui.artOpen === v ? null : v; render(); break;
     case 'scPickF': if (ui.scan) { ui.scan[b.dataset.k === 'store' ? 'store' : 'title'] = v; courseModal(); } break;
     case 'scDrop': delete S.courseDraft; ui.scan = null; save(); closeSheet(); render(); toast('Course abandonnée', false); break;
