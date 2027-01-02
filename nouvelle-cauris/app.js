@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05o'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05p'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1818,10 +1818,13 @@ function trajetHtml(c, dir) {
   ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="scLegSug" data-v="${dir}|${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}</div>`;
 }
 // met à jour les totaux sans redessiner (le clavier reste ouvert)
+// aller et retour, chacun avec son montant, pour le total général du trajet
+function trSplit(c) { const sd = d => (c.trips || []).filter(x => (x.dir || 'a') === d).reduce((q, x) => q + (+x.amt || 0), 0), a = sd('a'), r = sd('r'); return a && r ? `aller ${nb(a)} + retour ${nb(r)}` : a ? 'aller' : r ? 'retour' : ''; }
 function courseLive() {
   const c = ui.scan; if (!c) return; if (c.auto) c.total = courseSum(c); const tr = legTot(c);
   const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
-  set('cTot', m(c.total)); set('cTotH', c.total + tr ? nb(c.total + tr) : ''); set('cAll', m(c.total + tr)); set('cAllS', `${m(c.total)} d'articles + ${m(tr)} de trajet, compté dans Déplacements`);
+  set('cTot', m(c.total)); set('cTotH', c.total + tr ? nb(c.total + tr) : ''); set('cAll', m(c.total + tr)); set('cAllS', `${m(c.total)} d'articles + ${m(tr)} de trajet`); set('cTr', m(tr)); set('cTrS', trSplit(c));
+  const tw = $('cTrW'); if (tw && tw.style) tw.style.display = tr ? '' : 'none';
   ['a', 'r'].forEach(d => set('cSub' + d, (() => { const s2 = (c.trips || []).filter(x => (x.dir || 'a') === d).reduce((q, x) => q + (+x.amt || 0), 0); return s2 ? m(s2) : ''; })()));
   const w = $('cAllW'); if (w && w.style) w.style.display = tr ? '' : 'none';
   const b = $('cSave'); if (b) { b.textContent = 'Enregistrer' + (c.total + tr > 0 ? ' · ' + m(c.total + tr) : ''); b.disabled = !(c.total > 0); }
@@ -1849,9 +1852,10 @@ function courseModal() {
     return `<div class="cbud"><span>${esc(c.cat)} · après cette course</span><b class="${left < 0 ? 'neg' : 'in'}">${left < 0 ? 'dépassé de ' + m(-left) : m(left) + ' restent'}</b><small>sur ${m(pl)} prévus ce cycle</small></div>`; })()}
   <div class="lab">Trajet</div>
   ${trajetHtml(c, 'a')}${trajetHtml(c, 'r')}
-  <div class="cbud" id="cAllW"${tr ? '' : ' style="display:none"'}><span>Course complète</span><b id="cAll">${m(c.total + tr)}</b><small id="cAllS">${m(c.total)} d'articles + ${m(tr)} de trajet, compté dans Déplacements</small></div>
+  <div class="trtot" id="cTrW"${tr ? '' : ' style="display:none"'}><span>Total du trajet</span><small id="cTrS">${trSplit(c)}</small><b id="cTr">${m(tr)}</b></div>
+  <div class="ctot2 call" id="cAllW"${tr ? '' : ' style="display:none"'}><div><span>Course complète</span><small id="cAllS">${m(c.total)} d'articles + ${m(tr)} de trajet</small></div><b id="cAll">${m(c.total + tr)}</b></div>
   <button class="btn gap brandb" id="cSave" data-act="scSave" ${c.total > 0 ? '' : 'disabled'}>Enregistrer${c.total + tr > 0 ? ' · ' + m(c.total + tr) : ''}</button>
-  ${c.editId ? '' : `<div class="pdf">Tu peux fermer et revenir : ta course reste ouverte jusqu'à Enregistrer, pour noter chaque trajet au moment où tu le fais.${S.courseDraft ? ` <button class="rvl" data-act="scDrop">Abandonner</button>` : ''}</div>`}`);
+  ${!c.editId && S.courseDraft ? `<div class="rva" style="margin-left:0;justify-content:center"><button class="rvl" data-act="scDrop">Abandonner la course</button></div>` : ''}`);
   courseKeep();
 }
 function courseSave() {

@@ -958,3 +958,5 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .rpb span{font-size:11px;color:var(--sub)}
 
 .ast{margin-top:10px}.ast div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}.app.dark .ast div{border-top-color:#222}.ast span{color:var(--sub)}.ast b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}.ast b:first-letter{color:inherit}
+.trtot{display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:12px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.app.dark .trtot{border-top-color:#222}.trtot span{font-size:13px;color:var(--sub)}.trtot small{grid-column:1;font-size:11px;color:var(--sub)}.trtot b{grid-row:1/3;grid-column:2;color:var(--brand);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.ctot2.call{margin-top:18px}
