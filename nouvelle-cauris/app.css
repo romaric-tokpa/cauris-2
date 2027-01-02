@@ -564,3 +564,27 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .app .btn[disabled],.app .btn:disabled{opacity:.35}
 .app .ib{background:transparent;box-shadow:none;width:40px;height:40px}
 .app .lock .btn,.app.dark .lock .btn{height:52px;background:#E2774F;color:#000;box-shadow:none;font-size:16px;font-weight:700;border-radius:16px;max-width:280px;margin-top:20px}
+/* Bandes de choix (partout) : onglets texte, fin soulignement terracotta */
+.app .seg{display:flex;background:none;border-radius:0;padding:0;gap:22px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.app .seg::-webkit-scrollbar{display:none}
+.app .seg button{flex:none;height:auto;min-height:44px;padding:10px 0 11px;border-radius:0;background:none!important;box-shadow:none!important;color:var(--sub);position:relative;font-size:14px;font-weight:600;white-space:nowrap;transition:color .2s}
+.app .seg button.on{color:var(--ink);font-weight:700}
+.app .seg button.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--brand);animation:tabIn .35s ease}
+/* Réglages : lignes fines, pas de cartes */
+.rg .card{background:none;box-shadow:none;border-radius:0;padding:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.rg .card.row{border:0;padding:6px 0}
+.rg .list .it{padding:13px 0;min-height:52px}
+.rg .list .it:first-child{padding-top:13px}.rg .list .it:last-child{padding-bottom:13px}
+.rg h2{margin-top:28px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sub)}
+.rg h2 small{text-transform:none;letter-spacing:0;font-weight:500}
+.rg .it .t b{font-weight:600;font-size:15px}
+.rg .field{background:none!important;box-shadow:none!important;border-bottom:1px solid var(--line);border-radius:0!important}
+.rg .chev{color:var(--sub);opacity:.6}
+/* comptes : solde du jour en terracotta, solde de départ en champ souligné */
+.acl .acr{gap:12px}
+.acl .acr .t span i{font-style:normal;color:var(--brand);font-weight:700}
+.acs{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+.acs small{font-size:10.5px;color:var(--sub);letter-spacing:.04em;text-transform:uppercase}
+.acsf{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);padding:2px 0;width:124px}
+.acsf input{flex:1;min-width:0;background:none;border:0;color:var(--ink);font:inherit;font-size:16px;font-weight:600;text-align:right;padding:2px 0}
+.acsf:focus-within{border-color:var(--brand)}

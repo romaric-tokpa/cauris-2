@@ -804,7 +804,7 @@ function vEpargne() {
 function vReglages() {
   const sw = (k, on) => `<button class="sw ${on ? 'on' : ''}" data-act="sw" data-v="${k}" role="switch" aria-checked="${on}"></button>`;
   const bk = S.lastBackup ? new Date(S.lastBackup) : null;
-  return `${backBtn()}
+  return `<div class="rg">${backBtn()}
   <h1>Réglages</h1>
   <div class="card row gap"><button class="av avp" data-act="photoPick" aria-label="${S.photo ? 'Changer la photo' : 'Ajouter une photo'}" style="width:56px;height:56px;font-size:20px">${avatar()}<i>${S.photo ? '' : '+'}</i></button><div class="grow"><div class="field" style="box-shadow:none;background:var(--card2);height:40px"><input data-f="name" placeholder="Ton prénom" maxlength="30" value="${esc(S.name)}" aria-label="Prénom"></div><div class="sub" style="margin-top:4px">Suivi depuis le ${fmtShort(S.since)} ${S.since.slice(0, 4)} · ${S.tx.length} opérations</div><div class="inline" style="margin-top:6px"><button class="lnk2" data-act="photoPick">${S.photo ? 'Changer la photo' : 'Ajouter ta photo'}</button>${S.photo ? `<button class="lnk2" data-act="photoDel" style="color:var(--sub)">Retirer</button>` : ''}</div></div></div>
   <h2>Apparence</h2>
@@ -828,7 +828,7 @@ function vReglages() {
     <button class="it" data-act="go" data-v="rappels"><div class="t"><b>Rappels de paiement</b><span>${S.rem.length ? S.rem.length + ' rappel' + (S.rem.length > 1 ? 's' : '') : ''}</span></div><span class="chev">›</span></button>
   </div>
   <h2>Comptes <small>Solde de départ au ${fmtShort(S.since)}</small></h2>
-  <div class="card list set">${S.acc.map(a => `<div class="it" style="flex-wrap:wrap">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:150px;margin:0;padding:0 10px">${sgnBtn('start-' + a.id)}<input id="start-${a.id}" data-start="${a.id}" data-signed="1" inputmode="numeric" placeholder="0" value="${sfmt(a.start)}" style="text-align:right" aria-label="Solde de départ ${esc(a.name)}"></div></div>`).join('')}</div>
+  <div class="card list set acl">${S.acc.map(a => `<div class="it acr">${logo(a.id)}<div class="t"><b>${esc(a.name)}</b><span>aujourd'hui <i>${m(B[a.id])}</i></span></div><label class="acs"><small>départ</small><span class="acsf">${sgnBtn('start-' + a.id)}<input id="start-${a.id}" data-start="${a.id}" data-signed="1" inputmode="numeric" placeholder="0" value="${sfmt(a.start)}" aria-label="Solde de départ ${esc(a.name)}"></span></label></div>`).join('')}</div>
   <h2>Sauvegarde en ligne</h2>
   <div class="card list">
     <div class="it"><span class="dot${SY.on && !SY.err ? ' ok' : ''}"></span><div class="t"><b>${SY.on ? 'Connectée' : 'Pas connectée'}</b>${SY.on ? `<span>${esc(syStatus())}</span>` : ''}</div>${SY.on ? `<button class="btn sm sec" data-act="syNow">Synchroniser</button>` : `<button class="btn sm" data-act="syOpen">Connecter</button>`}</div>
@@ -848,7 +848,7 @@ function vReglages() {
   </div>
   <h2>Données</h2>
   <div class="card list"><button class="it" data-act="wipe"><div class="t"><b style="color:var(--or)">${ui.wipeArmed ? 'Touche encore pour tout effacer' : 'Effacer toutes les données'}</b><span>${SY.on ? 'La copie en ligne reste' : ''}</span></div></button></div>
-  <p class="note" style="text-align:center;opacity:.5">${VERSION}</p>`;
+  <p class="note" style="text-align:center;opacity:.5">${VERSION}</p></div>`;
 }
 
 const CAL_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M12 13v4M10 15h4"/></svg>';
