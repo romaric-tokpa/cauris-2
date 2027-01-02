@@ -112,7 +112,8 @@ const CARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const CARD_BG = {wavec:'#1DC3F0', omc:'#FF7900', djamoc:'#111'};
 const logo = (id, sm) => {
   const c = 'lg' + (sm ? ' sm' : '');
-  if (CARD_BG[id]) return `<span class="${c}" style="background:${CARD_BG[id]}${id === 'djamoc' ? ';box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)' : ''}">${CARD}</span>`;
+  { const ac = typeof S !== 'undefined' && S.acc ? S.acc.find(x => x.id === id) : null, par = (ac && ac.parent) || (CARD_BG[id] ? id.replace(/c$/, '') : null);
+    if (par && par !== id) return `<span class="lgw${sm ? ' sm' : ''}">${logo(par, sm)}<i class="lgb">${CARD}</i></span>`; } // carte Visa : le logo de son appli, avec une petite carte
   if (id === 'sg') return `<span class="${c}" style="background:linear-gradient(#E60028 50%,#111 50%)">SG</span>`;
   if (id === 'om' || id === 'wave' || id === 'djamo') return `<span class="${c} im${id === 'wave' ? '' : ' dk'}"><img src="icons/acc-${id}.png" alt="" draggable="false"></span>`; // les vrais logos de tes applis
   if (id === 'cash') return `<span class="${c}" style="background:#8E6B4F">${NOTE}</span>`;
@@ -1064,25 +1065,28 @@ function lastReview() {
   const h = (S.revHist || []).filter(x => x.at).sort((a, b) => b.at - a.at)[0];
   if (h) return h;
   const ts = Object.values(S.reviews || {}).filter(x => typeof x === 'number').sort((a, b) => b - a)[0]; // revue faite avant qu'on garde le détail
-  return ts ? {at:ts, d:iso(new Date(ts)), gaps:[], old:true} : null;
+  if (ts) return {at:ts, d:iso(new Date(ts)), gaps:[], old:true};
+  const r = S.revDraft; // une revue commencée mais pas terminée : on montre ce que tu avais vérifié
+  if (r && r.ok && Object.keys(r.ok).length) return {d:r.d || today(), gaps:[], partial:true, bal:r.ok};
+  return null;
 }
 function vRevueLast() {
   const h = lastReview(), t = today(), dw = dOf(t).getDay(), next = addDays(t, dw === 0 ? 7 : 7 - dw);
   const nextTxt = `Prochaine revue : dimanche ${fmtShort(next)}`;
-  if (!h) return `${backBtn()}<div class="sub">Revue du dimanche</div><h1>Pas encore de revue</h1><div class="sub">${nextTxt}.</div>`;
+  if (!h) return `${backBtn()}<div class="sub">Revue du dimanche</div><h1>Pas encore de revue terminée</h1><div class="sub">${nextTxt}.</div>`;
   const gl = h.gaps || [];
   return `${backBtn()}<div class="sub">Revue du dimanche · ${fmtDay(h.d)}</div><h1>Ta dernière revue</h1>
   ${h.spent != null || h.regrets ? `<div class="lk" style="margin-top:14px">${h.spent != null ? `<div><b>${m(h.spent)}</b><span>dépensé la semaine</span></div>` : ''}<div><b>${h.regrets || 0}</b><span>regret${(h.regrets || 0) > 1 ? 's' : ''}</span></div><div><b class="${gl.length ? 'in' : ''}">${gl.length}</b><span>écart${gl.length > 1 ? 's' : ''}</span></div></div>` : ''}
   <h2>${gl.length ? 'Les écarts et leur cause' : 'Tes soldes'}</h2>
   ${gl.length ? `<div class="rvs2">${gl.map(g => { const n = causeWeeks(g.cause); return `<div class="rvr"><div class="rvh">${logo(g.acc, true)}<div class="rvn"><b>${esc(g.cause)}</b><span>${esc(accOf(g.acc)?.name || '')}${n > 1 ? ' · ' + ordSem(n) : ''}</span></div><div class="rvb"><b class="in">${g.gap > 0 ? '+' : '−'}${nb(Math.abs(g.gap))}</b></div></div></div>`; }).join('')}</div>`
-    : `<div class="sub" style="margin-top:6px">${h.old ? 'Tous tes soldes avaient été vérifiés.' : 'Tout était juste.'}</div>`}
+    : `<div class="sub" style="margin-top:6px">${h.partial ? 'Commencée, pas terminée : voici les comptes que tu avais confirmés.' : h.old ? 'Tous tes soldes avaient été vérifiés.' : 'Tout était juste.'}</div>`}
   ${h.bal ? `<div class="rvs2">${dailyAccs().filter(a => h.bal[a.id] != null).map(a => `<div class="rvr"><div class="rvh">${logo(a.id, true)}<div class="rvn"><b>${esc(a.name)}</b><span>vérifié</span></div><div class="rvb"><b>${sfmt(h.bal[a.id]) || '0'}</b></div></div></div>`).join('')}</div>` : ''}
   <div class="sub" style="margin-top:16px;text-align:center">${nextTxt}</div>`;
 }
 function vRevue() {
   const t = today(), wk = 'sun:' + t;
   if (!(S.revDraft && S.revDraft.step === 3) && !canReview(t)) return vRevueLast();
-  if (!S.revDraft || S.revDraft.wk !== wk) S.revDraft = {wk, step:1, real:null};
+  if (!S.revDraft || S.revDraft.wk !== wk) S.revDraft = {wk, d:t, step:1, real:null};
   const r = S.revDraft;
   if (r.step === 1) {
     const week = rangeSpent(wk, t), last = rangeSpent(addDays(wk, -7), addDays(wk, -1));
