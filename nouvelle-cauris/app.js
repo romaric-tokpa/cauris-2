@@ -1360,6 +1360,11 @@ function renderSaisie() {
         const left = withoutEdit(() => pl - spentCat(s.cat, mk0)) - num(s.amt) - (s.cat === 'Frais' ? 0 : 0);
         return `<div class="crest${left < 0 ? ' over' : ''}">${esc(s.cat)} · ${left < 0 ? 'dépassé de ' + m(-left) : 'reste ' + m(left)}</div>`; })()}
       ${s.fee || s.showFee || lf ? feeField : `<button class="lnk2" data-act="sFeeShow">+ Frais de paiement</button>`}
+      ${s.editId ? '' : (() => { // monnaie rendue sur un autre compte, ou complément payé avec un autre compte
+        const others = daily().filter(x => x.id !== s.acc), tl = (sel, act) => `<div class="accs">${others.map(x => tile(x.id, x.short, B[x.id], sel === x.id, act)).join('')}</div>`;
+        const chg = s.chgOpen ? `<div class="lab">Monnaie rendue sur un autre compte</div><div class="ln"><span>Montant</span><input id="sChg" inputmode="numeric" placeholder="0" value="${s.chg ? nb(+s.chg) : ''}" style="text-align:right"><span>FCFA</span></div>${tl(s.chgAcc, 'sChgAcc')}<div class="sub" style="margin:6px 2px 0">La dépense reste de ${m(+s.amt || 0)}. La monnaie rendue en espèces sur ${esc(accOf(s.acc)?.short || '')} n'a rien à noter.</div>` : `<button class="lnk2" data-act="sChgOpen">+ Monnaie rendue</button>`;
+        const plus = s.plusOpen ? `<div class="lab">Payé aussi avec</div><div class="ln"><span>Montant</span><input id="sPlus" inputmode="numeric" placeholder="0" value="${s.plus ? nb(+s.plus) : ''}" style="text-align:right"><span>FCFA</span></div>${tl(s.plusAcc, 'sPlusAcc')}` : `<button class="lnk2" data-act="sPlusOpen">+ Payé avec deux comptes</button>`;
+        return chg + plus; })()}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
       ${(() => { // étiquette d'occasion : facultative, tirée de tes propres étiquettes
         if (!s.tag && !s.tagOpen) return `<button class="lnk2" data-act="sTagShow">+ Occasion</button>`;
@@ -1407,7 +1412,12 @@ function saveSaisie() {
   const fee = +s.fee || 0;
   const src = s.acc === 'ep' ? 'ep:' + s.fromEnv : s.acc, dst = s.to === 'ep' ? 'ep:' + s.env : s.to;
   const ok = withoutEdit(() => {
-    if (s.mode === 'dep' && a + fee > B[s.acc] && !s.force) { toast(`Solde insuffisant sur ${accOf(s.acc).name}`, false); return false; }
+    const plus = s.mode === 'dep' && !s.editId ? +s.plus || 0 : 0, chg = s.mode === 'dep' && !s.editId ? +s.chg || 0 : 0;
+    if (plus && (!accOf(s.plusAcc) || s.plusAcc === s.acc)) { toast('Choisis le deuxième compte', false); return false; }
+    if (chg && (!accOf(s.chgAcc) || s.chgAcc === s.acc)) { toast('Choisis le compte où la monnaie est arrivée', false); return false; }
+    if (plus && plus >= a) { toast('Le deuxième compte paie moins que le total', false); return false; }
+    if (plus && plus > B[s.plusAcc]) { toast(`Solde insuffisant sur ${accOf(s.plusAcc).name}`, false); return false; }
+    if (s.mode === 'dep' && a + fee + chg - plus > B[s.acc] && !s.force) { toast(`Solde insuffisant sur ${accOf(s.acc).name}`, false); return false; }
     if (s.mode === 'trf') {
       if (src === dst || (s.acc === 'ep' && s.to === 'ep' && s.fromEnv === s.env)) { toast('Choisis deux comptes différents', false); return false; }
       if (a + fee > balOf(src)) { toast(`Solde insuffisant sur ${placeName(src)}`, false); return false; }
@@ -1425,6 +1435,11 @@ function saveSaisie() {
   if (s.editId) { const i = S.tx.findIndex(x => x.id === s.editId); S.tx[i] = t; }
   else S.tx.push(t);
   if (s.envId) S.envies = S.envies.filter(e => e.id !== s.envId);
+  // la monnaie rendue sur un autre compte, et le complément payé avec un autre compte, sont des transferts liés (pas des dépenses)
+  if (t.t === 'dep' && !s.editId) {
+    if (+s.chg && accOf(s.chgAcc)) S.tx.push({id:uid(), t:'trf', amt:+s.chg, acc:t.acc, to:s.chgAcc, d:t.d, h:t.h, label:'Monnaie rendue', link:t.id});
+    if (+s.plus && accOf(s.plusAcc)) S.tx.push({id:uid(), t:'trf', amt:+s.plus, acc:s.plusAcc, to:t.acc, d:t.d, h:t.h, label:'Complément de paiement', link:t.id});
+  }
   const after = s.after;
   const backPay = ui.payRet && ui.payday, isSal = !s.editId && t.t === 'rev' && t.cat === 'Salaire';
   save(); closeSheet(); render();
@@ -1877,6 +1892,10 @@ document.addEventListener('click', async e => {
     case 'photoDel': snap(); delete S.photo; save(); render(); toast('Photo retirée'); break;
     case 'sCatPick': saisie.cat = v; saisie.catOpen = false; renderSaisie(); break;
     case 'occOpen': ui.jq = v; ui.jAll = true; ui.tab = 'journal'; ui.sub = null; render(); break;
+    case 'sChgOpen': saisie.chgOpen = true; renderSaisie(); break;
+    case 'sPlusOpen': saisie.plusOpen = true; renderSaisie(); break;
+    case 'sChgAcc': saisie.chgAcc = v; renderSaisie(); break;
+    case 'sPlusAcc': saisie.plusAcc = v; renderSaisie(); break;
     case 'sTagShow': saisie.tagOpen = true; renderSaisie(); setTimeout(() => $('sTag')?.focus(), 50); break;
     case 'sTagPick': saisie.tag = saisie.tag === v ? '' : v; saisie.tagOpen = true; renderSaisie(); break;
     case 'sCatOpen': saisie.catOpen = !saisie.catOpen; renderSaisie(); break;
@@ -1902,7 +1921,7 @@ document.addEventListener('click', async e => {
     case 'txEdit': txEdit(v); break;
     case 'txDel': {
       const t = S.tx.find(x => x.id === v); if (!t) break;
-      snap(); S.tx = S.tx.filter(x => x.id !== v && !(t.t === 'lend' && x.t === 'back' && x.ref === v));
+      snap(); S.tx = S.tx.filter(x => x.id !== v && x.link !== v && !(t.t === 'lend' && x.t === 'back' && x.ref === v));
       save(); closeSheet(); render(); toast('Opération supprimée'); break;
     }
     case 'editB': planModal(mkOf(today())); break;
@@ -2173,6 +2192,8 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
   if (el.id === 'sTag') saisie.tag = el.value;
+  if (el.id === 'sChg') saisie.chg = String(num(el.value) || '');
+  if (el.id === 'sPlus') saisie.plus = String(num(el.value) || '');
   if (el.id === 'schedTxt') schedPreview();
   if (el.id === 'sAmt') { saisie.amt = String(num(el.value) || '').slice(0, 9); renderSaisie(); const f = $('sAmt'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
   if (el.id === 'sFee') { saisie.fee = String(num(el.value) || ''); renderSaisie(); const f = $('sFee'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
