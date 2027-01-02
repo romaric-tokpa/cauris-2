@@ -1078,21 +1078,29 @@ function vRevue() {
     ${days.length ? `<h2>Les opérations</h2>${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="list jl">${g.l.map(x => x.t === 'dep' ? `<div class="rgw${x.regret ? ' on' : ''}">${txRow(x)}<button class="rgt" data-act="regret" data-v="${x.id}" aria-label="${x.regret ? 'Retirer le regret' : 'Je regrette cette dépense'}">${IC_REG}</button></div>` : txRow(x)).join('')}</div>`).join('')}${wtx.some(x => x.t === 'dep') ? '<div class="sub" style="margin-top:10px">Touche le pouce sur une dépense qui ne valait pas le coup.</div>' : ''}` : ''}
     <button class="btn gap brandb" data-act="revNext">Continuer : tes soldes</button>`;
   }
-  if (!r.real) { r.real = {}; S.acc.forEach(a => r.real[a.id] = B[a.id]); save(); }
-  const rows = S.acc.map(a => {
-    const real = r.real[a.id] ?? B[a.id], gap = real - B[a.id];
-    return `<div class="card gap">
-      <div class="row">${logo(a.id)}<div class="grow"><b>${esc(a.name)}</b><div class="sub">Dans Cauris : ${m(B[a.id])}</div></div>${gap ? `<span class="badge">${gap > 0 ? '+' : '−'}${nb(Math.abs(gap))}</span>` : `<span class="pill">Juste</span>`}</div>
-      <div class="field">${sgnBtn('real-' + a.id)}<input id="real-${a.id}" inputmode="numeric" data-real="${a.id}" data-signed="1" value="${sfmt(real) || '0'}" aria-label="Solde réel ${esc(a.name)}"><span class="sub">FCFA</span></div>
-      ${gap ? `<div class="inline"><button class="btn sm" data-act="gapFound" data-v="${a.id}">J'ai retrouvé : saisir</button><button class="btn sm sec" data-act="gapLost" data-v="${a.id}">Je ne trouve pas</button></div>` : ''}
+  // tes soldes : le solde que Cauris calcule maintenant (toutes tes opérations jusqu'à cette minute), à comparer avec chaque appli.
+  // « Juste » le confirme ; « Autre » pour recopier le vrai solde ; un écart ne se corrige que par toi.
+  r.ent = r.ent || {}; r.ok = r.ok || {};
+  const accs = dailyAccs(), CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const stOf = a => { const e = r.ent[a.id]; if (e != null && e !== B[a.id]) return 'gap'; if (r.ok[a.id] === B[a.id] || (e != null && e === B[a.id])) return 'ok'; return r.open === a.id ? 'edit' : 'todo'; };
+  const rows = accs.map(a => {
+    const st = stOf(a), e = r.ent[a.id], gap = e != null ? e - B[a.id] : 0;
+    return `<div class="rvr ${st}">
+      <div class="rvh">${logo(a.id, true)}<div class="rvn"><b>${esc(a.name)}</b><span>${st === 'gap' ? `Sur ton appli : ${sfmt(e) || '0'}` : 'Dans Cauris'}</span></div>
+        <div class="rvb"><b>${sfmt(B[a.id]) || '0'}</b>${st === 'gap' ? `<em>écart ${gap > 0 ? '+' : '−'}${nb(Math.abs(gap))}</em>` : ''}</div></div>
+      ${st === 'ok' ? `<div class="rva"><span class="rvok">${CHK}Juste</span><button class="rvl" data-act="rvEdit" data-v="${a.id}">Modifier</button></div>`
+        : st === 'todo' ? `<div class="rva"><button class="prm" data-act="rvOk" data-v="${a.id}">Juste</button><button class="rvl" data-act="rvEdit" data-v="${a.id}">Autre montant</button></div>`
+        : `<div class="rvf">${sgnBtn('real-' + a.id)}<input id="real-${a.id}" inputmode="numeric" data-real="${a.id}" data-signed="1" value="${e != null ? sfmt(e) : ''}" placeholder="Solde sur ton appli" aria-label="Solde réel ${esc(a.name)}"><span>FCFA</span></div>
+          ${st === 'gap' ? `<div class="rva"><button class="prm" data-act="gapFound" data-v="${a.id}">J'ai retrouvé : saisir</button><button class="rvl" data-act="gapLost" data-v="${a.id}">Je ne trouve pas</button></div>` : ''}`}
     </div>`;
   }).join('');
-  const left = S.acc.filter(a => (r.real[a.id] ?? B[a.id]) !== B[a.id]).length;
+  const left = accs.filter(a => stOf(a) !== 'ok').length;
   return `${backBtn()}<div class="stepper"><i class="on"></i><i class="on"></i></div>
   <div class="sub">Revue du dimanche · 2 sur 2</div><h1>Tes soldes</h1>
-  <div class="sub">Recopie le solde affiché dans chaque appli.</div>
-  <div class="sai rvs">${rows}</div>
-  <button class="btn gap brandb" data-act="revDone" ${left ? 'disabled' : ''}>${left ? `${left} écart${left > 1 ? 's' : ''} à régler` : 'Terminer la revue'}</button>`;
+  <div class="sub">Compare avec chaque appli, maintenant.</div>
+  <div class="rvs2">${rows}</div>
+  ${accs.filter(a => stOf(a) === 'todo').length > 1 ? `<div class="inline" style="justify-content:center;margin-top:12px"><button class="rvl" data-act="rvAll">Tout le reste est juste</button></div>` : ''}
+  <button class="btn gap brandb" data-act="revDone" ${left ? 'disabled' : ''}>${left ? `${left} compte${left > 1 ? 's' : ''} à vérifier` : 'Terminer la revue'}</button>`;
 }
 
 // jour de paie : ce que tu fais à la main quand ton salaire arrive, dans l'ordre (rien ne part tout seul)
@@ -2237,9 +2245,12 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'revNext': S.revDraft.step = 2; save(); render(); $('view').scrollTop = 0; break;
-    case 'gapFound': { const gap = (S.revDraft.real[v] ?? B[v]) - B[v]; if (gap < 0) openSaisie({mode:'dep', amt:String(-gap), acc:v, cat:'Autre'}); else openSaisie({mode:'rev', amt:String(gap), acc:v, revCat:'Autre'}); break; }
+    case 'rvAll': { const r = S.revDraft; if (!r) break; r.ok = r.ok || {}; r.ent = r.ent || {}; dailyAccs().forEach(a => { if (r.ent[a.id] == null && r.open !== a.id) r.ok[a.id] = B[a.id]; }); save(); render(); break; }
+    case 'rvOk': { const r = S.revDraft; if (!r) break; r.ok = r.ok || {}; r.ent = r.ent || {}; r.ok[v] = B[v]; delete r.ent[v]; if (r.open === v) r.open = null; save(); render(); break; }
+    case 'rvEdit': { const r = S.revDraft; if (!r) break; r.ent = r.ent || {}; r.ok = r.ok || {}; delete r.ok[v]; delete r.ent[v]; r.open = v; save(); render(); setTimeout(() => { const el = $('real-' + v); if (el && el.focus) el.focus(); }, 60); break; }
+    case 'gapFound': { const gap = ((S.revDraft.ent || {})[v] ?? B[v]) - B[v]; if (gap < 0) openSaisie({mode:'dep', amt:String(-gap), acc:v, cat:'Autre'}); else openSaisie({mode:'rev', amt:String(gap), acc:v, revCat:'Autre'}); break; }
     case 'gapLost': {
-      const gap = (S.revDraft.real[v] ?? B[v]) - B[v]; if (!gap) break;
+      const gap = ((S.revDraft.ent || {})[v] ?? B[v]) - B[v]; if (!gap) break;
       snap(); S.tx.push({id:uid(), t:'adj', amt:gap, acc:v, d:today(), h:now(), cat:'Écart', label:''}); save(); render();
       toast(gap < 0 ? `Écart de ${nb(-gap)} noté dans Analyses` : 'Solde corrigé'); break;
     }
@@ -2327,7 +2338,7 @@ document.addEventListener('click', async e => {
       const n = num(el.value), neg = !isNeg(el.value);
       el.value = (neg ? '−' : '') + (n ? nb(n) : '');
       el.dispatchEvent?.(new Event('change', {bubbles:true}));
-      if (el.dataset.real && S.revDraft && S.revDraft.real) { S.revDraft.real[el.dataset.real] = snum(el.value); save(); if (ui.sub === 'revue') render(); }
+      if (el.dataset.real && S.revDraft) { (S.revDraft.ent = S.revDraft.ent || {})[el.dataset.real] = snum(el.value); save(); if (ui.sub === 'revue') render(); }
       break;
     }
     case 'backup': backup(); break;
@@ -2385,6 +2396,7 @@ document.addEventListener('change', e => {
   if (el.id === 'salFixe') { S.fixe = num(el.value); save(); }
   if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); if (key.startsWith('payFam|')) S.payFam = num(el.value); save(); paydayModal(sid); render(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
+  if (el.dataset && el.dataset.real && S.revDraft && ui.sub === 'revue') { const rr = S.revDraft; rr.ent = rr.ent || {}; if (String(el.value).trim() === '') delete rr.ent[el.dataset.real]; else rr.ent[el.dataset.real] = snum(el.value); rr.open = null; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }
   if (el.dataset.cat != null && ui.modal === 'cats') { if (renameCat(el.dataset.cat, el.value)) { save(); catsModal(); render(); } else el.value = el.dataset.cat; }
@@ -2405,7 +2417,7 @@ document.addEventListener('input', e => {
   if (el.id === 'schedTxt') schedPreview();
   if (el.id === 'sAmt') { saisie.amt = String(num(el.value) || '').slice(0, 9); renderSaisie(); const f = $('sAmt'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
   if (el.id === 'sFee') { saisie.fee = String(num(el.value) || ''); renderSaisie(); const f = $('sFee'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
-  if (el.dataset.real && S.revDraft && S.revDraft.real) { S.revDraft.real[el.dataset.real] = snum(el.value); save(); }
+  if (el.dataset.real && S.revDraft) { const rr = S.revDraft; rr.ent = rr.ent || {}; if (String(el.value).trim() === '') delete rr.ent[el.dataset.real]; else rr.ent[el.dataset.real] = snum(el.value); save(); }
   // montants : séparateur de milliers pendant la frappe (champs hors saisie)
   if (el.inputMode === 'numeric' && !['sAmt', 'sFee', 'pin1', 'pin2'].includes(el.id) && el.type !== 'password') {
     const n = num(el.value), neg = el.dataset.signed && isNeg(el.value), txt = (neg ? '−' : '') + (n ? nb(n) : '');

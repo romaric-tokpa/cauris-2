@@ -784,3 +784,20 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .dsum span{display:block;font-size:12px;color:var(--sub);margin-top:2px}
 .dsum .dsn{margin-left:auto;display:flex;align-items:center;gap:6px}.dsum .dsn span{margin:0}.dsum .dsn i{font-style:normal;color:var(--sub);font-size:16px}
 .dsum .dse{font-size:14px;color:var(--sub)}
+/* revue du dimanche · tes soldes : une ligne par compte, le solde de maintenant, Juste ou Autre montant */
+.rvs2{margin-top:14px}
+.rvr{padding:14px 0;border-bottom:1px solid var(--line)}
+.app.dark .rvr{border-bottom-color:#262626}
+.rvh{display:flex;align-items:center;gap:12px}
+.rvn{flex:1;min-width:0}.rvn b{display:block;font-size:15px;font-weight:600}.rvn span{display:block;font-size:12px;color:var(--sub);margin-top:2px}
+.rvb{text-align:right}.rvb b{display:block;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.rvb em{display:block;font-style:normal;font-size:12px;color:var(--brand);margin-top:2px;font-variant-numeric:tabular-nums}
+.rvr.gap .rvb b{color:var(--sub);text-decoration:line-through;text-decoration-thickness:1px}
+.rva{display:flex;align-items:center;gap:10px;margin:10px 0 0 44px}
+.rvl{background:none;border:0;color:var(--sub);font:inherit;font-size:13px;padding:6px 4px}
+.rvok{display:flex;align-items:center;gap:6px;color:var(--brand);font-size:13px;font-weight:600}
+.rvok svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rvf{display:flex;align-items:center;gap:8px;margin:10px 0 0 44px;border-bottom:1px solid var(--brand);padding:4px 0}
+.rvf input{flex:1;background:none;border:0;color:var(--ink);font:inherit;font-size:16px;font-variant-numeric:tabular-nums;outline:none;min-width:0}
+.rvf span{font-size:12px;color:var(--sub)}
+.rvr.ok .rvb b{color:var(--ink)}
