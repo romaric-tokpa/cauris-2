@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0';
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '04u'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1014,7 +1014,7 @@ function vReglages() {
   </div>
   <h2>Données</h2>
   <div class="card list"><button class="it" data-act="wipe"><div class="t"><b style="color:var(--or)">${ui.wipeArmed ? 'Touche encore pour tout effacer' : 'Effacer toutes les données'}</b><span>${SY.on ? 'La copie en ligne reste' : ''}</span></div></button></div>
-  <p class="note" style="text-align:center;opacity:.5">${VERSION}</p></div>`;
+  <p class="note" style="text-align:center;opacity:.5">Version ${VERSION} · ${BUILD}</p></div>`;
 }
 
 const CAL_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M12 13v4M10 15h4"/></svg>';
@@ -1945,7 +1945,8 @@ function render() {
     try { history.pushState({c:1}, ''); } catch (e) {}
   }
   ui._lastTab = ui.tab; ui._lastSub = ui.sub;
-  sc.innerHTML = views[v]();
+  let html; try { html = views[v](); } catch (e) { html = `${S.setup && ui.sub ? backBtn() : ''}<h1>Page indisponible</h1><div class="sub">Cette page n'a pas pu s'afficher. Dis-moi ce message : ${esc(String(e && e.message || e)).slice(0, 160)}</div>`; }
+  sc.innerHTML = html;
   if (!same && !ui._navBack) countUp(); // au retour, les chiffres sont là tout de suite
   // au retour, la page revient telle quelle, sans animation d'entrée (iOS la laissait vide quelques secondes)
   if (!same && ui._navBack) { sc.classList.remove('enter', 'back'); sc.classList.add('still'); ui._noEnter = false; }
@@ -1966,7 +1967,7 @@ try { ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(
 const NAV = [];
 const VIEWS = () => ({compte:vCompte, avenir:vAvenir, setup:vSetup, accueil:vAccueil, budget:vBudget, analyses:vAnalyses, epargne:vEpargne, reglages:vReglages, revue:vRevue, envies:vEnvies, prete:vPrete, dettes:vDettes, journal:vJournal, rappels:vRappels});
 const prevState = () => (ui.sub === 'revue' && S.revDraft && S.revDraft.step === 2 ? {tab:ui.tab, sub:'revue', rstep:1} : null) || NAV[NAV.length - 1] || (ui.sub ? {tab:ui.tab, sub:null} : ui.tab !== 'accueil' ? {tab:'accueil', sub:null} : null);
-function viewHtml(st) { const t = ui.tab, sb = ui.sub, rs = S.revDraft && S.revDraft.step; ui.tab = st.tab; ui.sub = st.sub; if (st.rstep && S.revDraft) S.revDraft.step = st.rstep; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) {} ui.tab = t; ui.sub = sb; if (st.rstep && S.revDraft) S.revDraft.step = rs; return h; }
+function viewHtml(st) { const t = ui.tab, sb = ui.sub, rs = S.revDraft && S.revDraft.step; ui.tab = st.tab; ui.sub = st.sub; if (st.rstep && S.revDraft) S.revDraft.step = st.rstep; let h = ''; try { h = VIEWS()[st.sub || st.tab](); } catch (e) { h = '<h1>Page indisponible</h1>'; } ui.tab = t; ui.sub = sb; if (st.rstep && S.revDraft) S.revDraft.step = rs; return h; }
 function goBack(quiet) {
   if ($('sheet').classList.contains('on')) { closeSheet(); return true; }
   const st = prevState(); if (!st) return false;
