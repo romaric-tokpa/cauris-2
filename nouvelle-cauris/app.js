@@ -372,12 +372,17 @@ const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0),
 function rule5050(mk) {
   // ta règle 2027 : épargner la moitié de ce que tu gagnes, et que l'autre moitié couvre tes charges.
   // Revenus : ce que tu as gagné (salaire, commissions, freelance) ; les remboursements et les intérêts n'en font pas partie.
-  const inc = S.tx.reduce((q, t) => q + (t.t === 'rev' && inMk(t, mk) && t.cat !== 'Remboursement' && t.cat !== 'Intérêts' ? t.amt : 0), 0);
+  const got = S.tx.reduce((q, t) => q + (t.t === 'rev' && inMk(t, mk) && t.cat !== 'Remboursement' && t.cat !== 'Intérêts' ? t.amt : 0), 0);
+  // avec ton salaire fixe net (Réglages), l'objectif part du fixe dès le début du cycle, avant que la paie arrive,
+  // puis monte avec tout ce qui rentre en plus (commissions, freelance). Un calcul seulement : rien n'est mis de côté tout seul.
+  const salIn = S.tx.some(t => t.t === 'rev' && t.cat === 'Salaire' && inMk(t, mk)), cr = cycleRange(mk);
+  const proj = !!S.fixe && !salIn && mk >= mkOf(today()) && cr.rawStart >= S.since;
+  const inc = got + (proj ? S.fixe : 0);
   const saved = S.tx.reduce((q, t) => q + (inMk(t, mk) && t.t === 'trf' ? (isEp(t.to) && !isEp(t.acc) ? t.amt : isEp(t.acc) && !isEp(t.to) ? -t.amt : 0) : 0), 0);
   const chg = monthSpent(mk), half = Math.round(inc / 2);
   const sp = inc ? Math.round(saved / inc * 100) : null, cp = inc ? Math.round(chg / inc * 100) : null;
   const sSt = sp === null ? 'wait' : sp >= 50 ? 'ok' : sp >= 40 ? 'near' : 'low', cSt = cp === null ? 'wait' : cp <= 50 ? 'ok' : cp <= 60 ? 'near' : 'over';
-  return {inc, saved, chg, half, sp, cp, sSt, cSt};
+  return {inc, got, proj, saved, chg, half, sp, cp, sSt, cSt};
 }
 const ST_TXT = {ok:'Atteint', near:'Presque', low:'Pas encore', over:'Dépassé', wait:'En attente'};
 function rule5050Html(mk, full, only) {
@@ -504,9 +509,9 @@ function goalsBar(mk0) {
   return `<section class="gband">
     <div class="gbl-l">
       <h2>Objectif : épargner au moins 50 %</h2>
-      <div class="gblab">${inc ? `De mon revenu de ${m(inc)} FCFA, sur le ${cycleLabel(mk)}` : `Saisis ta paie du ${cycleLabel(mk)} pour suivre ton objectif`}</div>
+      <div class="gblab">${inc ? r.proj ? `Sur ton fixe de ${m(S.fixe)} FCFA${r.got ? ` et ${m(r.got)} déjà rentrés` : ''}, en attendant ta paie` : `De mon revenu de ${m(inc)} FCFA, sur le ${cycleLabel(mk)}` : `Saisis ta paie du ${cycleLabel(mk)} pour suivre ton objectif`}</div>
       <div class="gbig"><span data-count="${sp}">${sp}</span> %</div>
-      <div class="gbst"><i></i>${!inc ? 'En attente de ta paie' : sp >= 50 ? `Objectif atteint : ${m(saved)} FCFA mis de côté` : `${m(saved)} FCFA mis de côté, il manque ${m(Math.max(half - saved, 0))} FCFA pour 50 %`}</div>
+      <div class="gbst"><i></i>${!inc ? 'En attente de ta paie' : r.proj && !saved ? `Objectif : ${m(half)} FCFA à mettre de côté` : sp >= 50 ? `Objectif atteint : ${m(saved)} FCFA mis de côté` : `${m(saved)} FCFA mis de côté, il manque ${m(Math.max(half - saved, 0))} FCFA pour 50 %`}</div>
     </div>
     <div class="gbl-r">
       <div class="gtr">${segs}<u style="left:${50 / MAX * 100}%"></u></div>
@@ -810,10 +815,10 @@ const catsRange = (a, b) => { const by = {}; S.tx.forEach(t => { if (t.d < a || 
 function yearHtml(y) {
   const cmk = mkOf(today()), first = mkOf(S.since), mks = []; for (let i = 1; i <= 12; i++) { const k = y + '-' + pad(i); if (k >= first && k <= cmk) mks.push(k); }
   const inY = t => mks.includes(mkOf(t.d));
-  const earned = mks.reduce((q, k) => q + rule5050(k).inc, 0), spent = mks.reduce((q, k) => q + monthSpent(k), 0), saved = mks.reduce((q, k) => q + epSavedMk(k), 0);
+  const earned = mks.reduce((q, k) => q + rule5050(k).got, 0), spent = mks.reduce((q, k) => q + monthSpent(k), 0), saved = mks.reduce((q, k) => q + epSavedMk(k), 0);
   const rate = earned ? Math.round(saved / earned * 100) : null, rp = rate === null ? 0 : Math.min(Math.max(rate, 0), 80);
   const cats = CATS().map(c => ({c, s:mks.reduce((q, k) => q + spentCat(c, k), 0)})).filter(x => x.s).sort((a, b) => b.s - a.s);
-  const cyc = mks.map(k => ({k, r:rule5050(k).inc, sv:epSavedMk(k)})), cmax = Math.max(1, ...cyc.map(c => c.r));
+  const cyc = mks.map(k => ({k, r:rule5050(k).got, sv:epSavedMk(k)})), cmax = Math.max(1, ...cyc.map(c => c.r));
   const years = []; for (let yy = +first.slice(0, 4); yy <= +cmk.slice(0, 4); yy++) years.push(yy);
   return `<div class="mnav"><button data-act="aYear" data-v="${+y - 1}" ${years.includes(+y - 1) ? '' : 'disabled'} aria-label="Année précédente">‹</button><b>${y}<span class="sub" style="display:block;font-weight:500">Bilan de l'année</span></b><button data-act="aYear" data-v="${+y + 1}" ${years.includes(+y + 1) ? '' : 'disabled'} aria-label="Année suivante">›</button></div>
   <div class="lbl">Gagné en ${y}</div><div class="big">${m(earned)}<small>FCFA</small></div>
