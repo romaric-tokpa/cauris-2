@@ -372,14 +372,14 @@ const epFlow = t => (t.t === 'trf' && isEp(t.to) && !isEp(t.acc)) ? t.amt : (t.t
 const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0), 0);
 function rule5050(mk) {
   // ta règle 2027 : épargner la moitié de ce que tu gagnes, et que l'autre moitié couvre tes charges.
-  // Revenus : tout ce que tu as gagné (salaire, commissions, freelance, intérêts reçus) ; les remboursements de ta mère n'en font pas partie.
-  const got = S.tx.reduce((q, t) => q + (t.t === 'rev' && inMk(t, mk) && t.cat !== 'Remboursement' && !(t.cat === 'Intérêts' && isEp(t.acc)) ? t.amt : 0), 0); // les intérêts reçus sur un compte du quotidien comptent ; ceux du compte bloqué restent dessus
+  // Revenus : toutes tes entrées (salaire, commission, freelance, intérêts, remboursements, autre). Une entrée reçue directement sur un compte d'épargne compte aussi comme épargnée.
+  const got = S.tx.reduce((q, t) => q + (t.t === 'rev' && inMk(t, mk) ? t.amt : 0), 0); // toutes les entrées comptent, quelle que soit la catégorie
   // avec ton salaire fixe net (Réglages), l'objectif part du fixe dès le début du cycle, avant que la paie arrive,
   // puis monte avec tout ce qui rentre en plus (commissions, freelance). Un calcul seulement : rien n'est mis de côté tout seul.
   const salIn = S.tx.some(t => t.t === 'rev' && t.cat === 'Salaire' && inMk(t, mk)), cr = cycleRange(mk);
   const proj = !!S.fixe && !salIn && mk >= mkOf(today()) && cr.rawStart >= S.since;
   const inc = got + (proj ? S.fixe : 0);
-  const saved = S.tx.reduce((q, t) => q + (inMk(t, mk) && t.t === 'trf' ? (isEp(t.to) && !isEp(t.acc) ? t.amt : isEp(t.acc) && !isEp(t.to) ? -t.amt : 0) : 0), 0);
+  const saved = epSavedMk(mk);
   const chg = monthSpent(mk), half = Math.round(inc / 2);
   const sp = inc ? Math.round(saved / inc * 100) : null, cp = inc ? Math.round(chg / inc * 100) : null;
   const sSt = sp === null ? 'wait' : sp >= 50 ? 'ok' : sp >= 40 ? 'near' : 'low', cSt = cp === null ? 'wait' : cp <= 50 ? 'ok' : cp <= 60 ? 'near' : 'over';
@@ -502,7 +502,7 @@ function goalCard(x) {
 function goalsBar(mk0) {
   // bande « Objectif épargne » reprise de ta page de décembre : ce cycle, par rapport à ce que tu as gagné
   const mk = mk0 || mkOf(today()), r = rule5050(mk), inc = r.inc, MAX = 80;
-  const moves = S.ep.map(x => { const k = 'ep:' + x.id; return {x, amt:S.tx.reduce((q, t) => q + (inMk(t, mk) && t.t === 'trf' ? (t.to === k && !isEp(t.acc) ? t.amt : t.acc === k && !isEp(t.to) ? -t.amt : 0) : 0), 0)}; }).filter(o => o.amt > 0);
+  const moves = S.ep.map(x => { const k = 'ep:' + x.id; return {x, amt:S.tx.reduce((q, t) => q + (inMk(t, mk) ? (t.t === 'trf' ? (t.to === k && !isEp(t.acc) ? t.amt : t.acc === k && !isEp(t.to) ? -t.amt : 0) : t.t === 'rev' && t.acc === k ? t.amt : 0) : 0), 0)}; }).filter(o => o.amt > 0);
   const plan = upcomingOf(mk).filter(o => o.act === 'goalOk' && !o.paid).map(o => ({x:envOf(o.v), amt:o.amt}));
   const pct = v => inc ? Math.max(0, v / inc * 100) : 0, w = v => Math.min(pct(v) / MAX * 100, 100);
   const saved = moves.reduce((q, o) => q + o.amt, 0), sp = inc ? Math.round(saved / inc * 100) : 0, half = Math.round(inc / 2);
@@ -816,7 +816,7 @@ function fixVarHtml(pred) {
 }
 // d'où vient l'argent : revenus par type (les remboursements de prêts faits ne sont pas des revenus)
 function incomeHtml(pred) {
-  const by = {}; S.tx.forEach(t => { if (t.t === 'rev' && t.cat !== 'Remboursement' && pred(t)) by[t.cat || 'Autre'] = (by[t.cat || 'Autre'] || 0) + t.amt; });
+  const by = {}; S.tx.forEach(t => { if (t.t === 'rev' && pred(t)) by[t.cat || 'Autre'] = (by[t.cat || 'Autre'] || 0) + t.amt; });
   const l = Object.entries(by).sort((a, b) => b[1] - a[1]), tot = l.reduce((q, x) => q + x[1], 0);
   if (!tot) return '<div class="sub" style="padding:6px 0">Aucun revenu saisi</div>';
   return `<div class="inc"><span class="incb">${l.map(([c, v], i) => `<i style="flex:${v};background:${i ? shade(i) : 'var(--brand)'}"></i>`).join('')}</span>
