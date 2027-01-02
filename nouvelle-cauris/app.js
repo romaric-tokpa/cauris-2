@@ -814,11 +814,16 @@ function incomeHtml(pred) {
 }
 // jours sans dépense du cycle : un point par jour écoulé (virements, épargne et remboursements ne comptent pas)
 function noSpendHtml(mk) {
+  // un point par jour du cycle, comme la Reconstitution : plein = rien dépensé, vide = dépense, pointillé = à venir ; toucher un point montre le jour
   const {start, end} = cycleRange(mk), t = today(), last = end < t ? end : t; if (start > last) return '';
-  // fondu dans le résumé du cycle : un point par jour du cycle, plein quand rien n'a été dépensé, à venir en pointillé
-  const days = []; for (let d = start; d <= end; d = addDays(d, 1)) days.push({d, fut: d > last, free: d <= last && !S.tx.some(x => x.t === 'dep' && x.d === d)});
-  const n = days.filter(x => x.free).length, past = days.filter(x => !x.fut).length;
-  return `<div class="nsd2"><div class="nsr">${days.map((x, i) => `<i class="${x.free ? 'on' : x.fut ? 'fu' : ''}" style="animation-delay:${Math.min(i * 12, 360)}ms"></i>`).join('')}</div><span><b>${n}</b> jour${n > 1 ? 's' : ''} sans dépense sur ${past}</span></div>`;
+  const spentOn = d => S.tx.reduce((q, x) => q + (x.d === d ? (x.t === 'dep' ? x.amt : 0) + feeOf(x) : 0), 0);
+  const days = []; for (let d = start; d <= end; d = addDays(d, 1)) { const fut = d > last, sp = fut ? 0 : spentOn(d); days.push({d, fut, sp, free: !fut && !S.tx.some(x => x.t === 'dep' && x.d === d)}); }
+  const past = days.filter(x => !x.fut), n = past.filter(x => x.free).length;
+  let best = 0, run = 0; past.forEach(x => { run = x.free ? run + 1 : 0; best = Math.max(best, run); });
+  const sel = days.find(x => x.d === ui.nsdSel && !x.fut);
+  return `<div class="lbl" style="margin-top:18px">Jours sans dépense</div>
+  <div class="nsdd">${days.map((x, i) => x.fut ? `<i class="fu"></i>` : `<button class="${x.free ? 'on' : ''}${x.d === t ? ' td' : ''}${sel && sel.d === x.d ? ' sel' : ''}" data-act="nsdPick" data-v="${x.d}" aria-label="${fmtShort(x.d)}" style="animation-delay:${Math.min(i * 25, 700)}ms"></button>`).join('')}</div>
+  <div class="nsdl">${sel ? `${cap(fmtDay(sel.d))} · ${sel.free ? (sel.sp ? 'aucune dépense, ' + m(sel.sp) + ' de frais' : 'aucune dépense') : m(sel.sp) + ' dépensés'}` : `<b>${n}</b> jour${n > 1 ? 's' : ''} sans dépense sur ${past.length}${best > 1 ? ` · meilleure série <b>${best}</b> jours` : ''}`}</div>`;
 }
 // occasions : ce que chaque étiquette t'a coûté en tout, tous postes confondus
 function occHtml() {
@@ -1888,6 +1893,7 @@ document.addEventListener('click', async e => {
   switch (act) {
     case 'tab': ui.tab = v; ui.sub = null; if (v === 'analyses') ui.aMk = null; if (v === 'budget') ui.bMk = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
     case 'accView': ui.accId = v; ui.cMk = null; ui.cAll = false; ui.sub = 'compte'; render(); $('view').scrollTop = 0; break;
+    case 'nsdPick': ui.nsdSel = ui.nsdSel === v ? null : v; render(); break;
     case 'cAll': ui.cAll = v === '1'; render(); break;
     case 'cMk': ui.cMk = v; render(); break;
     case 'go': ui.sub = v; ui.wipeArmed = false; ui.remDel = null; ui.debtDel = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
