@@ -674,7 +674,7 @@ function vAccueil() {
   ${(() => { const mk0 = mkOf(t), p0 = planOf(mk0), l = Object.keys(p0).map(c => ({c, b:p0[c], s:spentCat(c, mk0)})).filter(x => x.b && x.s <= x.b && x.s / x.b * 100 >= S.seuil);
     return l.length ? `<button class="nearh" data-act="tab" data-v="budget">${l.map(x => `<span><i></i>${esc(x.c)} à ${Math.round(x.s / x.b * 100)} % · reste ${m(x.b - x.s)}</span>`).join('')}</button>` : ''; })()}
   <div class="prin gap">${princ}</div>
-  ${(() => { const st = lastSalary(); if (!st) return ''; const l = paySteps(st).filter(x => !x.ok && !x.skip).length; return l ? `<button class="card banner" data-act="payday" data-v="${st.id}"><span class="ico">${ICON.cal}</span><div class="grow"><b>Jour de paie</b><div class="sub">${l} étape${l > 1 ? 's' : ''} à faire</div></div><span class="chev">›</span></button>` : ''; })()}
+  ${(() => { const st = lastSalary(); if (!st) return ''; const l = paySteps(st).filter(x => !x.ok && !x.skip && x.amt > 0).length; return l ? `<button class="card banner" data-act="payday" data-v="${st.id}"><span class="ico">${ICON.cal}</span><div class="grow"><b>Jour de paie</b><div class="sub">${l} étape${l > 1 ? 's' : ''} à faire</div></div><span class="chev">›</span></button>` : ''; })()}
   ${!isSun ? '' : revDone ? `<div class="card banner"><span class="ico" style="background:var(--greenSoft);color:var(--green)">${ICON.cal}</span><div class="grow"><b>Revue faite</b></div></div>`
   : `<button class="card banner" data-act="go" data-v="revue"><span class="ico">${ICON.cal}</span><div class="grow"><b>Revue du dimanche</b></div><span class="chev">›</span></button>`}
   ${needBackup ? `<button class="card banner" data-act="syOpen"><span class="ico" style="background:var(--card2);color:var(--ink)">${ICON.cloud}</span><div class="grow"><b>${needBackup === 'off' ? 'Activer la sauvegarde' : 'Sauvegarde en échec'}</b>${needBackup === 'off' ? '' : `<div class="sub">${esc(SY.err)}</div>`}</div><span class="chev">›</span></button>` : ''}
@@ -1108,12 +1108,15 @@ function paySteps(st) {
   // loyer : ta ligne du plan du cycle, s'il n'y a pas déjà un rappel pour lui
   const rent = planOf(mk).Loyer || 0;
   if (rent && !out.some(x => /loyer/i.test(x.name || ''))) { const paidR = spentCat('Loyer', mk); out.push({name:'Loyer', sub: paidR >= rent ? 'Payé' : paidR ? `${m(paidR)} déjà payés` : 'Selon ton plan du cycle', amt:rent, ok: paidR >= rent, act:'payRent', v:st.id}); }
+  // famille : ce que tu envoies à la famille, montant que tu règles toi-même (repris d'une paie à l'autre)
+  { const fam = S.payFam != null ? S.payFam : (planOf(mk).Famille || 0);
+    out.push({name:'Famille', sub:'', amt:fam, ok:false, act:'payFam', v:st.id}); }
   // budgets : le montant réservé par ligne est le tien (modifiable), ce qui est fait vient de tes vraies opérations
   const sk = (S.paySkip || {})[st.id] || [], al = (S.payAlloc || {})[st.id] || {};
   out.forEach(x => { x.key = x.act + '|' + x.v; const base = x.amt;
     if (al[x.key] != null) x.amt = al[x.key];
-    x.done = x.act === 'payEp' ? Math.min(saved, Math.max(x.amt, 0)) : x.act === 'payRent' ? spentCat('Loyer', mk) : x.ok ? base : 0;
-    if (x.act === 'payEp' || x.act === 'payRent') x.ok = x.amt > 0 && x.done >= x.amt;
+    x.done = x.act === 'payEp' ? Math.min(saved, Math.max(x.amt, 0)) : x.act === 'payRent' ? spentCat('Loyer', mk) : x.act === 'payFam' ? spentCat('Famille', mk) : x.ok ? base : 0;
+    if (x.act === 'payEp' || x.act === 'payRent' || x.act === 'payFam') x.ok = x.amt > 0 && x.done >= x.amt;
     x.skip = !x.ok && sk.includes(x.key); });
   return out;
 }
@@ -1131,7 +1134,7 @@ function paydayModal(id) {
     const verb = ['payEp', 'goalOk'].includes(x.act) ? 'Transférer' : 'Payer';
     return `<div class="pdr${x.ok ? ' ok' : ''}${x.skip ? ' skip' : ''}"><div class="t"><b>${esc(x.name)}</b><span>${state}</span></div>
       ${x.ok ? `<span class="amt">${m(x.amt)}</span><span class="pdn">${CHK}</span>` : `<input class="pdin" inputmode="numeric" data-pkey="${esc(id + '#' + x.key)}" value="${nb(x.amt)}" aria-label="Budget ${esc(x.name)}"${x.skip ? ' disabled' : ''}>
-      <div class="pdact">${x.skip ? '' : `<button class="prm" data-act="${x.act}" data-v="${esc(x.v)}" data-pay="1">${verb}</button>`}<button class="pskip" data-act="paySkip" data-v="${esc(id + '#' + x.key)}">${x.skip ? 'Reprendre' : 'Passer'}</button></div>`}</div>`; };
+      <div class="pdact">${x.skip ? '' : `<button class="prm" data-act="${x.act === 'schedOk' ? 'schedPay' : x.act}" data-v="${esc(x.v)}" data-pay="1">${verb}</button>`}<button class="pskip" data-act="paySkip" data-v="${esc(id + '#' + x.key)}">${x.skip ? 'Reprendre' : 'Passer'}</button></div>`}</div>`; };
   openModal(`<div class="sh"><button data-act="payClose">Fermer</button><b>Jour de paie</b><span style="width:52px"></span></div>
   <div class="pdh"><span>Salaire du ${fmtShort(st.d)}</span><b>${m(st.amt)}<small> FCFA</small></b></div>
   <div class="lk acy pdsp"><div><b>${m(epA)}</b><span>épargne</span></div><div><b>${m(chg)}</b><span>charges</span></div><div><b class="${free < 0 ? 'neg' : 'in'}">${m(free)}</b><span>libre</span></div></div>
@@ -2239,6 +2242,7 @@ document.addEventListener('click', async e => {
     case 'payday': paydayModal(v); break;
     case 'paySkip': { const [sid, key] = v.split('#'); S.paySkip = S.paySkip || {}; const l = S.paySkip[sid] || (S.paySkip[sid] = []); const i = l.indexOf(key); if (i < 0) l.push(key); else l.splice(i, 1); save(); paydayModal(sid); render(); break; }
     case 'payRent': { const st = S.tx.find(t => t.id === v); if (!st) break; const r = paySteps(st).find(x => x.act === 'payRent'), left = r ? Math.max(r.amt - r.done, 0) : 0; openSaisie({mode:'dep', cat:'Loyer', amt:String(left), label:'Loyer'}); break; }
+    case 'payFam': { const st = S.tx.find(t => t.id === v); if (!st) break; const r = paySteps(st).find(x => x.act === 'payFam'), left = r ? Math.max(r.amt - r.done, 0) : 0; openSaisie({mode:'dep', cat:'Famille', amt:left ? String(left) : '', label:'Famille'}); break; }
     case 'payClose': ui.payday = null; closeSheet(); break;
     case 'payEp': { const st = S.tx.find(t => t.id === v); if (!st) break; const step = paySteps(st)[0], done = Math.min(num(step.sub) || 0, step.amt);
       openSaisie({mode:'trf', acc:accOf(st.acc) ? st.acc : 'sg', to:'ep', env:(S.ep.find(e => e.id === 'prec') || S.ep[0]).id, amt:String(Math.max(step.amt - done, 0)), label:'Épargne 50 %'}); break; }
@@ -2350,7 +2354,7 @@ document.addEventListener('change', e => {
   if (el.id === 'sDate' && saisie) { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) saisie.d = el.value < S.since ? S.since : el.value; renderSaisie(); }
   if (el.id === 'seuil') { S.seuil = +el.value; save(); }
   if (el.id === 'salFixe') { S.fixe = num(el.value); save(); }
-  if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); save(); paydayModal(sid); render(); }
+  if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); if (key.startsWith('payFam|')) S.payFam = num(el.value); save(); paydayModal(sid); render(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }
