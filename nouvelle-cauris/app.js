@@ -372,8 +372,8 @@ const epFlow = t => (t.t === 'trf' && isEp(t.to) && !isEp(t.acc)) ? t.amt : (t.t
 const epSavedMk = mk => S.tx.reduce((s, t) => s + (inMk(t, mk) ? epFlow(t) : 0), 0);
 function rule5050(mk) {
   // ta règle 2027 : épargner la moitié de ce que tu gagnes, et que l'autre moitié couvre tes charges.
-  // Revenus : ce que tu as gagné (salaire, commissions, freelance) ; les remboursements et les intérêts n'en font pas partie.
-  const got = S.tx.reduce((q, t) => q + (t.t === 'rev' && inMk(t, mk) && t.cat !== 'Remboursement' && t.cat !== 'Intérêts' ? t.amt : 0), 0);
+  // Revenus : tout ce que tu as gagné (salaire, commissions, freelance, intérêts reçus) ; les remboursements de ta mère n'en font pas partie.
+  const got = S.tx.reduce((q, t) => q + (t.t === 'rev' && inMk(t, mk) && t.cat !== 'Remboursement' && !(t.cat === 'Intérêts' && isEp(t.acc)) ? t.amt : 0), 0); // les intérêts reçus sur un compte du quotidien comptent ; ceux du compte bloqué restent dessus
   // avec ton salaire fixe net (Réglages), l'objectif part du fixe dès le début du cycle, avant que la paie arrive,
   // puis monte avec tout ce qui rentre en plus (commissions, freelance). Un calcul seulement : rien n'est mis de côté tout seul.
   const salIn = S.tx.some(t => t.t === 'rev' && t.cat === 'Salaire' && inMk(t, mk)), cr = cycleRange(mk);
