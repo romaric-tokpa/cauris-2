@@ -744,3 +744,5 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .lpb{background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:16px;font-weight:600;height:54px;-webkit-tap-highlight-color:transparent;transition:background-color .12s}
 .lpb:active{background:var(--card2)}.lpb.del{color:var(--or)}.lpb.cancel{border-bottom:0;color:var(--sub);font-weight:500}
 .epact{display:flex;gap:10px;margin-top:14px}.epact .btn{flex:1;margin:0}
+.pdr.skip{opacity:.5}.pdr.skip .amt{text-decoration:line-through}
+.pskip{background:none;border:0;color:var(--sub);font:inherit;font-size:12px;padding:6px 4px;margin-right:2px;-webkit-tap-highlight-color:transparent}

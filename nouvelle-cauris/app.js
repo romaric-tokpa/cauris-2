@@ -674,7 +674,7 @@ function vAccueil() {
   ${(() => { const mk0 = mkOf(t), p0 = planOf(mk0), l = Object.keys(p0).map(c => ({c, b:p0[c], s:spentCat(c, mk0)})).filter(x => x.b && x.s <= x.b && x.s / x.b * 100 >= S.seuil);
     return l.length ? `<button class="nearh" data-act="tab" data-v="budget">${l.map(x => `<span><i></i>${esc(x.c)} à ${Math.round(x.s / x.b * 100)} % · reste ${m(x.b - x.s)}</span>`).join('')}</button>` : ''; })()}
   <div class="prin gap">${princ}</div>
-  ${(() => { const st = lastSalary(); if (!st) return ''; const l = paySteps(st).filter(x => !x.ok).length; return l ? `<button class="card banner" data-act="payday" data-v="${st.id}"><span class="ico">${ICON.cal}</span><div class="grow"><b>Jour de paie</b><div class="sub">${l} étape${l > 1 ? 's' : ''} à faire</div></div><span class="chev">›</span></button>` : ''; })()}
+  ${(() => { const st = lastSalary(); if (!st) return ''; const l = paySteps(st).filter(x => !x.ok && !x.skip).length; return l ? `<button class="card banner" data-act="payday" data-v="${st.id}"><span class="ico">${ICON.cal}</span><div class="grow"><b>Jour de paie</b><div class="sub">${l} étape${l > 1 ? 's' : ''} à faire</div></div><span class="chev">›</span></button>` : ''; })()}
   ${!isSun ? '' : revDone ? `<div class="card banner"><span class="ico" style="background:var(--greenSoft);color:var(--green)">${ICON.cal}</span><div class="grow"><b>Revue faite</b></div></div>`
   : `<button class="card banner" data-act="go" data-v="revue"><span class="ico">${ICON.cal}</span><div class="grow"><b>Revue du dimanche</b></div><span class="chev">›</span></button>`}
   ${needBackup ? `<button class="card banner" data-act="syOpen"><span class="ico" style="background:var(--card2);color:var(--ink)">${ICON.cloud}</span><div class="grow"><b>${needBackup === 'off' ? 'Activer la sauvegarde' : 'Sauvegarde en échec'}</b>${needBackup === 'off' ? '' : `<div class="sub">${esc(SY.err)}</div>`}</div><span class="chev">›</span></button>` : ''}
@@ -1105,17 +1105,22 @@ function paySteps(st) {
   const up = upcomingOf(mk);
   up.filter(x => x.act === 'goalOk').forEach(x => out.push(Object.assign({}, x, {sub:x.paid ? 'Versé' : x.sub, ok:x.paid})));
   up.filter(x => x.act === 'payRem' || x.act === 'debtPay').forEach(x => out.push(Object.assign({}, x, {sub:x.paid ? 'Payé' : (x.sub ? x.sub + ' · ' : '') + 'le ' + fmtShort(x.d), ok:x.paid})));
+  // loyer : ta ligne du plan du cycle, s'il n'y a pas déjà un rappel pour lui
+  const rent = planOf(mk).Loyer || 0;
+  if (rent && !out.some(x => /loyer/i.test(x.name || ''))) { const paidR = spentCat('Loyer', mk); out.push({name:'Loyer', sub: paidR >= rent ? 'Payé' : paidR ? `${m(paidR)} déjà payés` : 'Selon ton plan du cycle', amt:rent, ok: paidR >= rent, act:'payRent', v:st.id}); }
+  const sk = (S.paySkip || {})[st.id] || [];
+  out.forEach(x => { x.key = x.act + '|' + x.v; x.skip = !x.ok && sk.includes(x.key); });
   return out;
 }
 const lastSalary = () => S.tx.filter(t => t.t === 'rev' && t.cat === 'Salaire' && inMk(t, mkOf(today()))).sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h))[0];
 function paydayModal(id) {
   const st = S.tx.find(t => t.id === id); if (!st) return;
   ui.modal = 'payday'; ui.payday = id;
-  const steps = paySteps(st), left = steps.filter(x => !x.ok).length;
+  const steps = paySteps(st), left = steps.filter(x => !x.ok && !x.skip).length;
   const CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', GO = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
   openModal(`<div class="sh"><button data-act="payClose">Fermer</button><b>Jour de paie</b><span style="width:52px"></span></div>
   <div class="pdh"><span>Salaire du ${fmtShort(st.d)}</span><b>${m(st.amt)}<small> FCFA</small></b><em>${left ? left + (left > 1 ? ' étapes à faire' : ' étape à faire') + ', dans l\'ordre' : 'Tout est fait'}</em></div>
-  <div class="pdl">${steps.map((x, i) => `<div class="pdr${x.ok ? ' ok' : ''}"><span class="pdn">${x.ok ? CHK : i + 1}</span><div class="t"><b>${esc(x.name)}</b><span>${esc(x.sub || '')}</span></div><span class="amt">${m(x.amt)}</span>${x.ok ? '' : `<button class="dic" data-act="${x.act}" data-v="${esc(x.v)}" data-pay="1" aria-label="Faire">${GO}</button>`}</div>`).join('')}</div>
+  <div class="pdl">${steps.map((x, i) => `<div class="pdr${x.ok ? ' ok' : ''}${x.skip ? ' skip' : ''}"><span class="pdn">${x.ok ? CHK : x.skip ? '–' : i + 1}</span><div class="t"><b>${esc(x.name)}</b><span>${x.skip ? 'Passé ce cycle' : esc(x.sub || '')}</span></div><span class="amt">${m(x.amt)}</span>${x.ok ? '' : `<button class="pskip" data-act="paySkip" data-v="${esc(id + '#' + x.key)}">${x.skip ? 'Reprendre' : 'Passer'}</button>${x.skip ? '' : `<button class="dic" data-act="${x.act}" data-v="${esc(x.v)}" data-pay="1" aria-label="Faire">${GO}</button>`}`}</div>`).join('')}</div>
   <div class="pdf">Chaque ligne attend ta validation, rien ne part tout seul.</div>`);
 }
 function upcomingOf(mk) {
@@ -2214,6 +2219,8 @@ document.addEventListener('click', async e => {
     case 'dOpen': ui.dOpen = ui.dOpen === v ? null : v; render(); break;
     case 'lendDel': if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } snap(); S.tx = S.tx.filter(x => x.id !== v && !(x.t === 'back' && x.ref === v)); ui.debtDel = null; save(); render(); toast('Prêt retiré'); break;
     case 'payday': paydayModal(v); break;
+    case 'paySkip': { const [sid, key] = v.split('#'); S.paySkip = S.paySkip || {}; const l = S.paySkip[sid] || (S.paySkip[sid] = []); const i = l.indexOf(key); if (i < 0) l.push(key); else l.splice(i, 1); save(); paydayModal(sid); render(); break; }
+    case 'payRent': { const st = S.tx.find(t => t.id === v); if (!st) break; const mk = mkOf(st.d), left = Math.max((planOf(mk).Loyer || 0) - spentCat('Loyer', mk), 0); openSaisie({mode:'dep', cat:'Loyer', amt:String(left), label:'Loyer'}); break; }
     case 'payClose': ui.payday = null; closeSheet(); break;
     case 'payEp': { const st = S.tx.find(t => t.id === v); if (!st) break; const step = paySteps(st)[0], done = Math.min(num(step.sub) || 0, step.amt);
       openSaisie({mode:'trf', acc:accOf(st.acc) ? st.acc : 'sg', to:'ep', env:(S.ep.find(e => e.id === 'prec') || S.ep[0]).id, amt:String(Math.max(step.amt - done, 0)), label:'Épargne 50 %'}); break; }
