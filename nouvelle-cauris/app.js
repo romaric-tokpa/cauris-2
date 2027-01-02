@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05a'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05b'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1705,10 +1705,20 @@ function pastArts() {
   const by = {}; courses().forEach((c, ci) => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; if (!by[k]) by[k] = {k, n:x.n, p:x.p, q:x.q || 1, c:0, r:ci}; by[k].c++; }));
   return Object.values(by).sort((a, b) => b.c - a.c || a.r - b.r);
 }
+function lev(a, b) { const d = Array.from({length:b.length + 1}, (_, j) => j); for (let i = 1; i <= a.length; i++) { let pv = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, pv + (a[i - 1] === b[j - 1] ? 0 : 1)); pv = t; } } return d[b.length]; }
+// un article connu correspond à ce que tu tapes, même avec une petite faute (« poison » → « poisson »)
+function artMatch(q, k) { if (!q) return true; if (k.includes(q) || k.split(' ').some(w => w.startsWith(q))) return true; if (q.length < 4) return false; const tol = q.length >= 6 ? 2 : 1; return lev(q, k.slice(0, q.length)) <= tol || k.split(' ').some(w => lev(q, w.slice(0, q.length)) <= tol); }
 function sugHtml() {
   const c = ui.scan; if (!c) return ''; const q = itemKey(c.qn), have = new Set(c.items.map(x => itemKey(x.n)));
-  const l = pastArts().filter(a => !have.has(a.k) && (!q || a.k.includes(q) || a.k.split(' ').some(w => w.startsWith(q)))).slice(0, q ? 6 : 8);
+  const l = pastArts().filter(a => !have.has(a.k) && artMatch(q, a.k)).slice(0, q ? 6 : 8);
   return l.map(a => `<button class="chip" data-act="scPick" data-v="${esc(a.k)}">${esc(a.n)} <b>${nb(a.p)}</b></button>`).join('');
+}
+// quand tu corriges le nom d'une ligne : tes articles connus qui correspondent, pour la rattacher au bon article
+function lineSug(i) {
+  const c = ui.scan, x = c && c.items[i]; if (!x) return ''; const q = itemKey(x.n); if (!q) return '';
+  const others = new Set(c.items.filter((_, j) => j !== i).map(y => itemKey(y.n)));
+  const l = pastArts().filter(a => !others.has(a.k) && !(a.k === q && a.n === x.n) && artMatch(q, a.k)).slice(0, 4);
+  return l.map(a => `<button class="chip" data-act="scLinePick" data-v="${i}|${esc(a.k)}">${esc(a.n)} <b>${nb(a.p)}</b></button>`).join('');
 }
 function courseAddQuick() {
   const c = ui.scan; if (!c) return; const n = String(c.qn || '').trim(); if (!n) return;
@@ -1759,7 +1769,7 @@ function courseModal() {
   <div class="csum"><input class="cstore" data-sc="store" value="${esc(c.store)}" placeholder="Magasin" aria-label="Magasin"><label class="cdate"><span>${c.d === today() ? 'Aujourd\'hui' : fmtShort(c.d)}</span><input type="date" data-sc="d" value="${c.d}" max="${today()}" min="${S.since}" aria-label="Date"></label></div>
   <div class="cadd"><label class="cf"><small>Article</small><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Ex. poulet" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"></label><label class="cf cfp"><small>Prix</small><input id="cQp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="0" enterkeyhint="done" aria-label="Prix"></label><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="chips csug" id="cSug">${sugHtml()}</div>
-  ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" aria-label="Article">${priceDiff(x, lastBuy(x.n, c.editId))}</div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" placeholder="0" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div>`).join('')}</div>` : `<div class="sub" style="margin-top:10px">Tape un article et son prix, puis +. Tes articles habituels reviennent ici avec leur dernier prix.</div>`}
+  ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" autocomplete="off" autocorrect="off" aria-label="Article"><span class="cdf" id="cDf${i}">${priceDiff(x, lastBuy(x.n, c.editId))}</span></div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" placeholder="0" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div><div class="chips csug lsug" id="cLs${i}"></div>`).join('')}</div>` : `<div class="sub" style="margin-top:10px">Tape un article et son prix, puis +. Tes articles habituels reviennent ici avec leur dernier prix.</div>`}
   ${c.auto && !c.totEdit ? `<div class="ctot2"><div><span>Total payé</span><small>${c.items.length ? c.items.length + ' article' + (c.items.length > 1 ? 's' : '') : 'Ajoute tes articles'}</small></div><b id="cTot">${m(c.total)}</b></div><div class="rva" style="margin-left:0"><button class="rvl" data-act="scTotEdit">Ajuster le total</button></div>`
     : `<div class="ctot"><span>Total payé</span><input id="cTotIn" inputmode="numeric" data-sc="total" value="${c.total ? nb(c.total) : ''}" placeholder="0" aria-label="Total payé"><span>FCFA</span></div>${c.items.length && sum !== c.total ? `<div class="sub" style="margin-top:6px">Tes articles font ${m(sum)}. <button class="rvl" data-act="scAuto">Prendre ce total</button></div>` : ''}`}
   <div class="lab">Payé avec</div>${courseAcc(c.acc, 'm', 'scAcc')}
@@ -1805,6 +1815,12 @@ function repasHtml(mk) {
     <div class="rpb">${l.map(x => `<div><i style="height:${Math.max(3, Math.round(x.s / mx * 44))}px" class="${x.mk === mk ? 'on' : ''}"></i><span>${MS[+x.mk.slice(5) - 1] || ''}</span></div>`).join('')}</div>
     <div class="sub">Ton objectif : tout préparer à la maison. Mets tes repas achetés dehors dans « Repas dehors ».</div></div>`;
 }
+// une courbe fine : un point par achat, le dernier plus marqué ; un seul point s'affiche seul, sans rien inventer
+function curve(v, W, H) {
+  if (!v.length) return ''; const lo = Math.min(...v), hi = Math.max(...v), rg = hi - lo || 1, p = 4;
+  const xy = v.map((y, i) => [v.length === 1 ? W / 2 : Math.round(p + i / (v.length - 1) * (W - 2 * p)), hi === lo ? H / 2 : Math.round(H - p - (y - lo) / rg * (H - 2 * p))]);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${xy.length > 1 ? `<polyline points="${xy.map(q => q.join(',')).join(' ')}"/>` : ''}${xy.map((q, i) => `<circle cx="${q[0]}" cy="${q[1]}" r="${i === xy.length - 1 ? 3 : 1.6}"/>`).join('')}</svg>`;
+}
 function vCourses() {
   const mk = mkOf(today()), l = courses(), cyc = l.filter(t => inMk(t, mk)), tot = cyc.reduce((q, t) => q + t.amt, 0), plan = planOf(mk).Nourriture || 0;
   const by = {}; l.slice().reverse().forEach(c => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; (by[k] = by[k] || {n:x.n, h:[]}).h.push({p:unitP(x.p, x.q), d:c.d}); }));
@@ -1812,12 +1828,22 @@ function vCourses() {
   return `${backBtn()}<div class="sub">Courses</div><h1>Mes courses</h1>
   <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>en courses ce cycle</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div></div>
   <button class="scanl" data-act="courseNew" style="margin-top:14px">${SCAN_ICO}<span>Saisir une course</span></button>
+  ${(() => { if (!l.length) return ''; const ch = l.slice(0, 16).reverse(), v = ch.map(c => ({a:c.amt, t:tripsOf(c.id).reduce((q, x) => q + x.amt, 0), d:c.d})), tot = v.map(x => x.a + x.t), mx = Math.max(...tot, 1), avg = Math.round(tot.reduce((q, x) => q + x, 0) / tot.length), H = 84;
+    return `<h2>Chaque course</h2><div class="cbars"><div class="nwh"><span>${v.length > 1 ? 'Moyenne ' + m(avg) + ' par course' : 'Ta première course'}</span><b>${m(tot[tot.length - 1])}</b></div>
+    <div class="cbw" style="height:${H}px">${v.length > 1 ? `<i class="cavg" style="bottom:${Math.round(avg / mx * H)}px"></i>` : ''}${v.map((x, i) => `<div class="cb" style="animation-delay:${i * 30}ms"><i class="t" style="height:${Math.round(x.t / mx * H)}px"></i><i class="a${i === v.length - 1 ? ' on' : ''}" style="height:${Math.max(2, Math.round(x.a / mx * H))}px"></i></div>`).join('')}</div>
+    <div class="nwl"><span>${fmtShort(ch[0].d)}</span>${v.length > 1 ? `<span>${fmtShort(ch[ch.length - 1].d)}</span>` : ''}</div>${v.some(x => x.t) ? `<div class="cleg"><span><i class="a"></i>articles</span><span><i class="t"></i>trajet</span></div>` : ''}</div>`; })()}
+  ${(() => { const src = cyc.length ? cyc : l, g = {}; src.forEach(c => c.items.forEach(x => { const k = itemKey(x.n); if (!k) return; (g[k] = g[k] || {n:x.n, s:0, c:0}).s += +x.p || 0; g[k].c++; }));
+    const top = Object.values(g).sort((a, b) => b.s - a.s).slice(0, 6); if (!top.length) return ''; const mx = top[0].s || 1;
+    return `<h2>Ce qui te coûte le plus</h2><div class="sub" style="margin:-4px 0 8px">${cyc.length ? 'Ce cycle' : 'Toutes tes courses'}</div><div class="hbars">${top.map((x, i) => `<div class="hb"><div class="hbt"><span>${esc(x.n)}</span><em>${x.c} fois</em><b>${m(x.s)}</b></div><div class="hbl"><i style="width:${Math.max(2, Math.round(x.s / mx * 100))}%;animation-delay:${i * 40}ms"></i></div></div>`).join('')}</div>`; })()}
   ${repasHtml(mk)}
   ${(() => { const g = {}; cyc.forEach(c => { g[c.cat] = (g[c.cat] || 0) + c.amt; }); const ks = Object.keys(g); if (ks.length < 1) return '';
-    return `<h2>Par budget ce cycle</h2><div class="rvs2">${ks.sort((a, b) => g[b] - g[a]).map(k => { const pl = planOf(mk)[k] || 0, sp = spentCat(k, mk); return `<div class="rvr"><div class="rvh">${ci(k)}<div class="rvn"><b>${esc(k)}</b><span>${m(g[k])} en courses${pl ? ' · ' + m(pl) + ' prévus' : ''}</span></div><div class="rvb">${pl ? `<b class="${sp > pl ? 'neg' : 'in'}">${sp > pl ? '−' + nb(sp - pl) : nb(pl - sp)}</b><em class="dn">${sp > pl ? 'dépassé' : 'restent'}</em>` : ''}</div></div></div>`; }).join('')}</div>`; })()}
-  ${l.length ? `<h2>Tes courses</h2><div class="rvs2">${l.slice(0, 40).map(c => { const open = ui.courseOpen === c.id; return `<div class="rvr"><button class="rvh crow2" data-act="courseOpen" data-v="${c.id}"><div class="rvn"><b>${esc(c.shop || c.label || 'Courses')}</b><span>${fmtDay(c.d)} · ${esc(c.cat)} · ${c.items.length} article${c.items.length > 1 ? 's' : ''}</span></div><div class="rvb"><b>${m(c.amt + tripsOf(c.id).reduce((q, x) => q + x.amt, 0))}</b>${tripsOf(c.id).length ? `<em class="dn">dont ${nb(tripsOf(c.id).reduce((q, x) => q + x.amt, 0))} trajet</em>` : ''}</div></button>
+    const tt = ks.reduce((q, k) => q + g[k], 0) || 1, srt = ks.slice().sort((a, b) => g[b] - g[a]);
+    return `<h2>Par budget ce cycle</h2>${ks.length > 1 ? `<div class="stk">${srt.map((k, i) => `<i style="flex:${g[k]};opacity:${Math.max(.3, 1 - i * .22)}" title="${esc(k)}"></i>`).join('')}</div><div class="cleg">${srt.map((k, i) => `<span><i style="opacity:${Math.max(.3, 1 - i * .22)}"></i>${esc(k)} ${Math.round(g[k] / tt * 100)} %</span>`).join('')}</div>` : ''}<div class="rvs2">${ks.sort((a, b) => g[b] - g[a]).map(k => { const pl = planOf(mk)[k] || 0, sp = spentCat(k, mk); return `<div class="rvr"><div class="rvh">${ci(k)}<div class="rvn"><b>${esc(k)}</b><span>${m(g[k])} en courses${pl ? ' · ' + m(pl) + ' prévus' : ''}</span></div><div class="rvb">${pl ? `<b class="${sp > pl ? 'neg' : 'in'}">${sp > pl ? '−' + nb(sp - pl) : nb(pl - sp)}</b><em class="dn">${sp > pl ? 'dépassé' : 'restent'}</em>` : ''}</div></div></div>`; }).join('')}</div>`; })()}
+  ${l.length ? `<h2>Historique</h2><div class="rvs2">${l.slice(0, 40).map(c => { const open = ui.courseOpen === c.id; return `<div class="rvr"><button class="rvh crow2" data-act="courseOpen" data-v="${c.id}"><div class="rvn"><b>${esc(c.shop || c.label || 'Courses')}</b><span>${fmtDay(c.d)} · ${esc(c.cat)} · ${c.items.length} article${c.items.length > 1 ? 's' : ''}</span></div><div class="rvb"><b>${m(c.amt + tripsOf(c.id).reduce((q, x) => q + x.amt, 0))}</b>${tripsOf(c.id).length ? `<em class="dn">dont ${nb(tripsOf(c.id).reduce((q, x) => q + x.amt, 0))} trajet</em>` : ''}</div></button>
     ${open ? `<div class="cl">${c.items.map(x => `<div class="clr"><div class="cn"><span>${esc(x.n)}${x.q && x.q !== 1 ? ` <em>× ${nb(x.q)}</em>` : ''}</span>${priceDiff(x, lastBuy(x.n, c.id))}</div><b>${sfmt(x.p) || '0'}</b></div>`).join('')}<div class="rva" style="margin-left:0"><button class="rvl" data-act="courseEdit" data-v="${c.id}">Modifier</button></div></div>` : ''}</div>`; }).join('')}</div>` : `<div class="sub" style="margin-top:16px">Saisis ta première course : tes articles et leurs prix apparaîtront ici.</div>`}
-  ${arts.length ? `<h2>Tes articles</h2><div class="rvs2">${arts.map(a => { const lst = a.h[a.h.length - 1], pv = a.h[a.h.length - 2], d = Math.round(lst.p - pv.p); return `<div class="rvr"><div class="rvh"><div class="rvn"><b>${esc(a.n)}</b><span>${a.h.length} achats · dernier le ${fmtShort(lst.d)}</span></div><div class="rvb"><b>${nb(Math.round(lst.p))}</b><em class="${d > 0 ? '' : 'dn'}">${d === 0 ? 'même prix' : (d > 0 ? '+' : '−') + nb(Math.abs(d))}</em></div></div></div>`; }).join('')}</div>` : ''}`;
+  ${arts.length ? `<h2>Tes articles</h2><div class="rvs2">${arts.map(a => { const lst = a.h[a.h.length - 1], pv = a.h[a.h.length - 2], d = Math.round(lst.p - pv.p), k = itemKey(a.n), open = ui.artOpen === k, lo = Math.min(...a.h.map(x => x.p)), hi = Math.max(...a.h.map(x => x.p));
+    return `<div class="rvr"><button class="rvh crow2" data-act="artOpen" data-v="${esc(k)}"><div class="rvn"><b>${esc(a.n)}</b><span>${a.h.length} achats · dernier le ${fmtShort(lst.d)}</span></div><span class="msp">${curve(a.h.map(x => x.p), 56, 22)}</span><div class="rvb"><b>${nb(Math.round(lst.p))}</b><em class="${d > 0 ? '' : 'dn'}">${d === 0 ? 'même prix' : (d > 0 ? '+' : '−') + nb(Math.abs(d))}</em></div></button>
+    ${open ? `<div class="nwc ccv"><div class="nwh"><span>${lo === hi ? 'Toujours ' + nb(Math.round(lo)) : 'De ' + nb(Math.round(lo)) + ' à ' + nb(Math.round(hi))}</span><b>${nb(Math.round(lst.p))}</b></div>${curve(a.h.map(x => x.p), 300, 56)}<div class="nwl"><span>${fmtShort(a.h[0].d)}</span><span>${fmtShort(lst.d)}</span></div></div>` : ''}</div>`; }).join('')}</div>` : ''}`;
 }
 
 function txModal(id) {
@@ -2450,6 +2476,8 @@ document.addEventListener('click', async e => {
     case 'courseNew': courseNew(); break;
     case 'scQuick': courseAddQuick(); break;
     case 'scPick': if (ui.scan) { const a = pastArts().find(x => x.k === v); if (a) { ui.scan.items.push({n:a.n, q:1, p:a.p}); ui.scan.qn = ''; ui.scan.qp = ''; courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); } } break;
+    case 'scLinePick': if (ui.scan) { const j = v.indexOf('|'), i = +v.slice(0, j), a = pastArts().find(x => x.k === v.slice(j + 1)), it = ui.scan.items[i]; if (a && it) { it.n = a.n; it.p = a.p; it.q = 1; courseModal(); } } break;
+    case 'artOpen': ui.artOpen = ui.artOpen === v ? null : v; render(); break;
     case 'scAuto': if (ui.scan) { ui.scan.auto = true; ui.scan.totEdit = false; courseModal(); } break;
     case 'scTotEdit': if (ui.scan) { ui.scan.totEdit = true; courseModal(); setTimeout(() => { const el = $('cTotIn'); if (el && el.focus) el.focus(); }, 40); } break;
     case 'scDel': if (ui.scan) { ui.scan.items.splice(+v, 1); courseModal(); } break;
@@ -2625,6 +2653,7 @@ document.addEventListener('change', e => {
   if (el.id === 'salFixe') { S.fixe = num(el.value); save(); }
   if (el.dataset && el.dataset.pkey) { const [sid, key] = el.dataset.pkey.split('#'); S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); if (key.startsWith('payFam|')) S.payFam = num(el.value); save(); paydayModal(sid); render(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
+  if (el.dataset && el.dataset.sc === 'n' && ui.scan && ui.scan.items[+el.dataset.i]) { const it = ui.scan.items[+el.dataset.i], a = pastArts().find(x => x.k === itemKey(it.n)); if (a && a.n !== it.n) { it.n = a.n; el.value = a.n; } } // même article, même nom : l'historique des prix suit
   if (el.dataset && el.dataset.sc && ui.scan && ui.modal === 'course' && !['store', 'n', 'qn', 'qp', 'p', 'tp', 'lf', 'lt'].includes(el.dataset.sc)) { if (el.dataset.sc === 'd' && /^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) ui.scan.d = el.value < S.since ? S.since : el.value; courseModal(); }
   if (el.dataset && el.dataset.real && S.revDraft && ui.sub === 'revue') { const rr = S.revDraft; rr.ent = rr.ent || {}; if (String(el.value).trim() === '') delete rr.ent[el.dataset.real]; else rr.ent[el.dataset.real] = snum(el.value); rr.open = null; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
@@ -2637,7 +2666,9 @@ document.addEventListener('input', e => {
   if (e.target.dataset && e.target.dataset.sc && ui.scan) { const k = e.target.dataset.sc, i = +e.target.dataset.i, v = e.target.value;
     if (k === 'qn') { ui.scan.qn = v; const g = $('cSug'); if (g) g.innerHTML = sugHtml(); }
     else if (k === 'qp') ui.scan.qp = v; else if (k === 'd') {}
-    else if (k === 'store') ui.scan.store = v; else if (k === 'total') { ui.scan.total = num(v); ui.scan.auto = false; courseLive(); } else if (k === 'tp') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i].amt = num(v); courseLive(); } else if (k === 'lf' || k === 'lt') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i][k === 'lf' ? 'from' : 'to'] = v; } else if (ui.scan.items[i]) { ui.scan.items[i][k] = k === 'p' ? snum(v) : v; if (k === 'p') courseLive(); } }
+    else if (k === 'store') ui.scan.store = v; else if (k === 'total') { ui.scan.total = num(v); ui.scan.auto = false; courseLive(); } else if (k === 'tp') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i].amt = num(v); courseLive(); } else if (k === 'lf' || k === 'lt') { if (ui.scan.trips && ui.scan.trips[i]) ui.scan.trips[i][k === 'lf' ? 'from' : 'to'] = v; } else if (ui.scan.items[i]) { ui.scan.items[i][k] = k === 'p' ? snum(v) : v; if (k === 'p') courseLive();
+      if (k === 'n') { const g = $('cLs' + i); if (g) g.innerHTML = lineSug(i); }
+      const df = $('cDf' + i); if (df) df.innerHTML = priceDiff(ui.scan.items[i], lastBuy(ui.scan.items[i].n, ui.scan.editId)); } }
   if (e.target.classList && e.target.classList.contains('pdin')) { const [sid, key] = (e.target.dataset.pkey || '').split('#'); if (sid && key) { S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(e.target.value); if (key.startsWith('payFam|')) S.payFam = num(e.target.value); } }
   if (e.target.id === 'jQ') { ui.jq = e.target.value; const r = $('jRes'); if (r && ui.jq.trim()) { r.innerHTML = jResults(); return; } const pos = e.target.selectionStart; render(); const q = $('jQ'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (/^ev(Goal|Mo|Chg|Mult|Day|Start)$/.test(e.target.id)) evPreview();
