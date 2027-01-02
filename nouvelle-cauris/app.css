@@ -675,23 +675,17 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 @keyframes vIn{from{opacity:0;transform:translate3d(14px,0,0)}to{opacity:1;transform:none}}
 @keyframes vBack{from{opacity:0;transform:translate3d(-14px,0,0)}to{opacity:1;transform:none}}
 @keyframes rise{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
-.scr>*,.scr.enter>*{animation:vIn .34s var(--ease) both}
+.scr>*,.scr.enter>*{animation:vIn .3s var(--ease)} /* sans « both » : le contenu reste visible même si l'animation ne démarre pas */
 .scr.back>*{animation-name:vBack}
-.scr.enter>*:nth-child(2){animation-delay:.03s}.scr.enter>*:nth-child(3){animation-delay:.06s}.scr.enter>*:nth-child(4){animation-delay:.09s}
-.scr.enter>*:nth-child(5){animation-delay:.12s}.scr.enter>*:nth-child(n+6){animation-delay:.15s}
-.scr.enter .list>*,.scr.enter .dlist>*,.scr.enter .rg .acr{animation:rise .38s var(--ease) both}
-.scr.enter .list>*:nth-child(2),.scr.enter .dlist>*:nth-child(2){animation-delay:.04s}.scr.enter .list>*:nth-child(3),.scr.enter .dlist>*:nth-child(3){animation-delay:.08s}
-.scr.enter .list>*:nth-child(4),.scr.enter .dlist>*:nth-child(4){animation-delay:.12s}.scr.enter .list>*:nth-child(5),.scr.enter .dlist>*:nth-child(5){animation-delay:.16s}
-.scr.enter .list>*:nth-child(n+6),.scr.enter .dlist>*:nth-child(n+6){animation-delay:.2s}
 .sheet{transition:transform .46s var(--spring)}
-.sheet.on .in{animation:rise .42s var(--ease) .06s both}
+.sheet.on .in{animation:rise .36s var(--ease)}
 .veil{transition:opacity .35s var(--ease)}
 .toast{transition:transform .4s var(--spring),opacity .25s ease}
 .it,.chip,.acct,.cg,.dic,.gol,.rmr,.nav button,.lnk2,.link,.app .btn,.seg button{transition:transform .14s ease,opacity .14s ease}
 .it:active,.chip:active,.acct:active,.cg:active,.nav button:active,.lnk2:active,.link:active,.app .btn:active,.seg button:active{transform:scale(.97);opacity:.75}
 .nav button svg{transition:transform .25s var(--spring)}.nav button.on svg{transform:translateY(-1px)}
 .amt,.big b{transition:color .3s ease}
-@media(prefers-reduced-motion:reduce){.scr.enter>*,.scr.enter .list>*,.scr.enter .dlist>*,.sheet.on .in{animation:none!important}.sheet{transition:none}}
+@media(prefers-reduced-motion:reduce){.scr>*,.sheet.on .in{animation:none!important}.sheet{transition:none}}
 /* saisie : options repliées sur une rangée */
 .sai .xrow{display:flex;flex-wrap:wrap;gap:6px 18px;margin:16px 2px 2px}
 .sai .xt{background:none;border:0;padding:6px 0;font:inherit;font-size:13px;color:var(--sub);position:relative;-webkit-tap-highlight-color:transparent}
@@ -717,3 +711,4 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .nsdd i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--track);animation:gFade .4s ease both}
 .nsdd i.on{background:var(--brand);box-shadow:none}.nsdd i.fu{box-shadow:inset 0 0 0 1px var(--line);opacity:.6}
 .nsdn{color:var(--brand);font-weight:700;margin-left:6px;font-size:inherit}
+.rst1{margin-top:28px}.rst1 .btn{margin-top:12px}

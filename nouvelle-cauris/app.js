@@ -197,7 +197,7 @@ function load() {
 function save(fromSync) {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast("Impossible d'enregistrer sur le téléphone : stockage plein ?", false); }
-  if (!fromSync && SY.on) { SY.dirty = true; SY.n = (SY.n || 0) + 1; sySave(); clearTimeout(syTimer); syTimer = setTimeout(syPush, 2500); }
+  if (!fromSync && SY.on) { SY.dirty = true; SY.n = (SY.n || 0) + 1; sySave(); clearTimeout(syTimer); syTimer = setTimeout(syPush, 900); }
 }
 
 /* ---------- sauvegarde en ligne : chiffrée sur le téléphone, envoyée à /api/sync (Turso) ---------- */
@@ -269,6 +269,7 @@ async function syPush() {
   } catch (e) { SY.err = navigator.onLine ? 'Sauvegarde en ligne impossible pour l\'instant' : null; }
   syBusy = false; sySave(); syUi();
   if (SY.dirty && !SY.err && (SY.n || 0) !== sent) { clearTimeout(syTimer); syTimer = setTimeout(syPush, 1500); }
+  else if (SY.dirty && SY.err) { clearTimeout(syTimer); syTimer = setTimeout(syPush, 30e3); } // réessaie tout seul tant que ce n'est pas parti
 }
 async function syPull(force) {
   if (!SY.on || syBusy || !navigator.onLine) return;
@@ -597,6 +598,13 @@ const initial = () => esc((S.name || 'C').trim().charAt(0).toUpperCase() || 'C')
 function vSetup() {
   const f = (id, label, val, sub = 'FCFA', signed) => `<div class="field"><span class="sub">${label}</span>${signed ? sgnBtn(id) : ''}<input id="${id}" inputmode="numeric" placeholder="0" value="${signed ? sfmt(val) : val ? nb(val) : ''}" ${signed ? 'data-signed="1"' : ''} style="text-align:right"><span class="sub" style="min-width:0">${sub}</span></div>`;
   const inSafari = navigator.standalone === false;
+  // après une réinstallation (icône supprimée, nouveau téléphone) : d'abord ton code, et tout revient de la base en ligne
+  if (!ui.newStart) return `<div class="welcome"><img class="mk" src="./icons/icon-192.png" alt=""><h1>Cauris</h1></div>
+  ${inSafari ? `<div class="card banner" style="margin-top:18px"><span class="ico">${ICON.plus}</span><div class="grow"><b>Installe d'abord Cauris</b><div class="sub">Partager, puis « Sur l'écran d'accueil ». Ouvre ensuite depuis l'icône.</div></div></div>` : ''}
+  <div class="rst1"><div class="lbl">Récupérer mes données</div>
+  <div class="field"><input id="syCode" type="password" autocomplete="current-password" placeholder="Ton code" maxlength="100"></div>
+  <button class="btn gap" data-act="syLink">Récupérer</button><div id="syMsg" class="symsg"></div></div>
+  <button class="link" data-act="setupNew" style="display:block;margin:26px auto 0;font-size:13px">Premier démarrage</button>`;
   return `<div class="welcome"><img class="mk" src="./icons/icon-192.png" alt=""><h1>Bienvenue dans Cauris</h1></div>
   ${inSafari ? `<div class="card banner" style="margin-top:18px"><span class="ico">${ICON.plus}</span><div class="grow"><b>Installe d'abord Cauris</b><div class="sub">Partager, puis « Sur l'écran d'accueil ». Saisis ensuite depuis l'icône.</div></div></div>` : ''}
   <div class="set">
@@ -730,7 +738,7 @@ function vCompte() {
   const row = t => { const v = effOn(t, a.id); return txRow(t).replace(/<span class="amt[^"]*">[^<]*<\/span><\/button>$/, `<span class="amt ${v > 0 ? 'pos' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${m(Math.abs(v))}</span></button>`); };
   const canNext = mk < mkOf(today()), canPrev = mk > mkOf(S.since || today());
   return `${backBtn()}<div class="acch">${isE ? epIco(ex) : logo(a.id, true)}<h1>${esc(a.name)}</h1></div>
-  <div class="big ${bal < 0 ? 'neg' : ''}" data-count="${bal}">${m(bal)}<small>FCFA</small></div>
+  <div class="big ${bal < 0 ? 'neg' : ''}">${m(bal)}<small>FCFA</small></div>
   <div class="seg jsc">${[[0, 'Par cycle'], [1, 'Tout']].map(([k, l]) => `<button class="${(all ? 1 : 0) === k ? 'on' : ''}" data-act="cAll" data-v="${k}">${l}</button>`).join('')}</div>
   ${all ? '' : `<div class="mnav"><button data-act="cMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cycleRange(mk).start)} – ${fmtShort(cycleRange(mk).end)}</span></b><button data-act="cMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`}
   ${list.length ? `<div class="jtot"><span>${list.length} opération${list.length > 1 ? 's' : ''}</span>${inn ? `<span>entrées <b class="in">${m(inn)}</b></span>` : ''}${out ? `<span>sorties <b>${m(out)}</b></span>` : ''}</div>` : ''}
@@ -1794,7 +1802,7 @@ function render() {
   sc.innerHTML = views[v]();
   if (!same) countUp();
   if (!same && ui._noEnter) { sc.classList.remove('enter'); ui._noEnter = false; }
-  else if (!same) { sc.classList.remove('enter', 'back'); void sc.offsetWidth; sc.classList.add('enter'); if (ui._navBack) sc.classList.add('back'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter'), 900); }
+  else if (!same) { sc.classList.remove('enter', 'back'); void sc.offsetWidth; sc.classList.add('enter'); if (ui._navBack) sc.classList.add('back'); clearTimeout(ui._enterT); ui._enterT = setTimeout(() => sc.classList.remove('enter', 'back'), 900); }
   if (same) sc.querySelectorAll(':scope>*').forEach(el => el.style.animation = 'none');
   sc.scrollTop = keep; ui._last = v;
   const nav = S.setup;
@@ -2165,6 +2173,7 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'backup': backup(); break;
+    case 'setupNew': ui.newStart = true; render(); break;
     case 'syOpen': if (SY.on) { ui.tab = 'accueil'; ui.sub = 'reglages'; render(); $('view').scrollTop = 0; } else syModal(); break;
     case 'syLink': {
       const c = ($('syCode')?.value || '').trim();
@@ -2280,6 +2289,7 @@ navigator.storage?.persist?.();
 if (SY.on) setTimeout(() => syPull(true), 600);
 window.addEventListener('online', () => syPull(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syPull(); else if (SY.dirty) syPush(); });
+addEventListener('pagehide', () => { if (SY.dirty) syPush(); });
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js').catch(() => {});
