@@ -1425,7 +1425,16 @@ function renderSaisie() {
     }
     const tile = (id, label, bal, sel, act) => `<button class="acct ${sel ? 'on' : ''}" data-act="${act}" data-v="${id}">${logo(id, true)}<span>${esc(label)}</span>${bal != null ? `<em>${m(bal)}</em>` : ''}</button>`;
     const daily = () => S.acc.filter(x => x.id !== 'sg').concat(S.acc.filter(x => x.id === 'sg')); // dépenses : comptes du quotidien d'abord, SG courant en dernier
-    const accTiles = (sel, act, withEp) => `<div class="accs" style="${withEp ? 'grid-template-columns:repeat(3,minmax(0,1fr))' : ''}">${(withEp ? S.acc : daily()).map(x => tile(x.id, x.short, B[x.id], sel === x.id, act)).join('')}${withEp ? tile('ep', 'Épargne', null, sel === 'ep', act) : ''}</div>`;
+    // choix du compte : une seule ligne avec le compte choisi ; on la touche pour voir la liste, on touche un compte, la liste se referme
+    const accName = id => id === 'ep' ? 'Épargne' : (accOf(id) ? accOf(id).name : '');
+    const accTiles = (sel, act, withEp) => {
+      const ids = (withEp ? S.acc : daily()).map(x => x.id).concat(withEp ? ['ep'] : []);
+      const bal = id => id === 'ep' ? epFree() : B[id];
+      const CHEV = '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>', CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+      const ico = id => id === 'ep' ? '<span class="lg sm ep">É</span>' : logo(id, true);
+      if (s.open !== act) return `<button class="apick" data-act="accOpen" data-v="${act}">${ico(sel)}<span class="an">${esc(accName(sel))}</span><span class="ab">${m(bal(sel))}</span><span class="ach">${CHEV}</span></button>`;
+      return `<div class="alist">${ids.map(id => `<button class="arow${sel === id ? ' on' : ''}" data-act="${act}" data-v="${id}">${ico(id)}<span class="an">${esc(accName(id))}</span><span class="ab">${m(bal(id))}</span><span class="ack">${sel === id ? CHK : ''}</span></button>`).join('')}</div>`;
+    };
     const envChips = (key) => `<div class="chips">${S.ep.filter(x => key !== 'fromEnv' || !x.locked).map(x => `<button class="chip ${s[key] === x.id ? 'on' : ''}" data-act="sEnv" data-k="${key}" data-v="${x.id}">${esc(x.name)} · ${m(E[x.id])}</button>`).join('')}</div>`;
     const yd = addDays(today(), -1), isT = s.d === today(), isY = s.d === yd, canY = yd >= S.since;
     const dateRow = `<div class="lab">Date</div><div class="drow"><button class="chip ${isT ? 'on' : ''}" data-act="sDay" data-v="0">Aujourd'hui</button>${canY ? `<button class="chip ${isY ? 'on' : ''}" data-act="sDay" data-v="-1">Hier</button>` : ''}<label class="dpick ${!isT && !isY ? 'on' : ''}"><span>${isT || isY ? 'Autre jour' : fmtShort(s.d)}</span><input type="date" id="sDate" value="${s.d}" max="${today()}" min="${S.since}" aria-label="Choisir une date"></label></div>${canY ? '' : `<div class="dnote">Suivi depuis le ${fmtShort(S.since)} : pas de date avant</div>`}`;
@@ -1461,7 +1470,7 @@ function renderSaisie() {
     if (s.mode === 'rev') body = `
       <div class="lab">Catégorie</div>
       <div class="chips">${REV_CATS.map(c => `<button class="chip ${s.revCat === c ? 'on' : ''}" data-act="revCat" data-v="${c}">${c}</button>`).join('')}</div>
-      ${s.revCat === 'Salaire' && accOf('sg') ? `<div class="lab">Arrive sur</div><div class="fixacc">${logo('sg', true)}<span>${esc(accOf('sg').name)}</span></div>` : `<div class="lab">Arrive sur</div>${accTiles(s.acc, 'sAcc', true)}
+      ${s.revCat === 'Salaire' && accOf('sg') ? `<div class="lab">Arrive sur</div><div class="fixacc">${logo('sg', true)}<span class="an">${esc(accOf('sg').name)}</span><span class="ab">${m(B.sg)}</span></div>` : `<div class="lab">Arrive sur</div>${accTiles(s.acc, 'sAcc', true)}
       ${s.acc === 'ep' ? envChips('env') : ''}`}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>`;
     if (s.mode === 'trf') body = `
@@ -2047,10 +2056,11 @@ document.addEventListener('click', async e => {
     case 'close': closeSheet(); break;
     case 'sMode': saisie.mode = v; if (v === 'trf' && saisie.to === saisie.acc) saisie.to = saisie.acc === 'djamo' ? 'sg' : 'djamo'; if ((v === 'dep' || v === 'pass') && saisie.acc === 'ep') saisie.acc = v === 'pass' ? 'cash' : 'sg'; renderSaisie(); break;
     case 'quick': { const [l, n, c, ac] = v.split('|'); Object.assign(saisie, {mode:'dep', label:l, amt:n, cat:CATS().includes(c) ? c : 'Autre', acc:accOf(ac) ? ac : 'cash', catOpen:false}); renderSaisie(); setTimeout(() => { const el = $('sAmt'); if (el && el.focus) { el.focus(); try { el.setSelectionRange(0, el.value.length); } catch (e) {} } }, 60); break; }
-    case 'sAcc': saisie.acc = v; renderSaisie(); break;
+    case 'accOpen': saisie.open = saisie.open === v ? null : v; renderSaisie(); break;
+    case 'sAcc': saisie.acc = v; saisie.open = null; renderSaisie(); break;
     case 'sFeeShow': saisie.showFee = true; renderSaisie(); setTimeout(() => $('sFee')?.focus(), 50); break;
     case 'sFeeLast': saisie.fee = String(+v); saisie.xOpen = null; renderSaisie(); break;
-    case 'sTo': saisie.to = v; renderSaisie(); break;
+    case 'sTo': saisie.to = v; saisie.open = null; renderSaisie(); break;
     case 'sEnv': saisie[b.dataset.k] = v; renderSaisie(); break;
     case 'photoPick': $('photoIn').value = ''; $('photoIn').click(); break;
     case 'photoDel': snap(); delete S.photo; save(); render(); toast('Photo retirée'); break;
