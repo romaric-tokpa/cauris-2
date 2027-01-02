@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05f'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05g'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1762,14 +1762,27 @@ function pastLegs() { // tes étapes déjà faites, les plus fréquentes d'abord
 function trajetHtml(c, dir) {
   const legs = (c.trips || []).map((x, i) => [x, i]).filter(([x]) => (x.dir || 'a') === dir), sub = legs.reduce((q, [x]) => q + (+x.amt || 0), 0);
   const last = legs.length ? legs[legs.length - 1][0] : null, have = new Set(legs.map(([x]) => itemKey(x.from) + '>' + itemKey(x.to) + '>' + (x.mode || '')));
-  const sug = pastLegs().filter(l => !have.has(l.k) && (!last || !last.to || itemKey(l.from) === itemKey(last.to))).slice(0, 4);
+  const editing = legs.some(([x]) => !x.ok), sug = editing ? [] : pastLegs().filter(l => !have.has(l.k) && (!last || !last.to || itemKey(l.from) === itemKey(last.to))).slice(0, 4);
   const aller = (c.trips || []).filter(x => (x.dir || 'a') === 'a');
-  return `<div class="trj"><div class="trh"><b>${dir === 'a' ? 'Aller' : 'Retour'}</b>${sub ? `<span id="cSub${dir}">${m(sub)}</span>` : `<span id="cSub${dir}"></span>`}</div>
-  ${legs.map(([x, i]) => `<div class="leg"><div class="lgt"><input data-sc="lf" data-i="${i}" value="${esc(x.from || '')}" placeholder="De" autocomplete="off" aria-label="Départ"><span class="lga">→</span><input data-sc="lt" data-i="${i}" value="${esc(x.to || '')}" placeholder="À" autocomplete="off" aria-label="Arrivée"><input class="cp" inputmode="numeric" data-sc="tp" data-i="${i}" value="${x.amt ? nb(x.amt) : ''}" placeholder="Prix" aria-label="Prix"><button class="cx" data-act="scTripDel" data-v="${i}" aria-label="Retirer">×</button></div>
-    <div class="lgm">${MODES.map(md => `<button class="mchip${x.mode === md ? ' on' : ''}" data-act="scMode" data-v="${i}|${md}">${md}</button>`).join('')}</div>
-    ${courseAcc(x.acc, String(i), 'scTripPick')}</div>`).join('')}
+  // le parcours validé : une ligne de temps, un point par lieu, un segment par moyen de transport
+  let prevTo = null;
+  const rows = legs.map(([x, i]) => {
+    if (!x.ok) return `<div class="leg lged"><div class="lgt"><input data-sc="lf" data-i="${i}" value="${esc(x.from || '')}" placeholder="De" autocomplete="off" aria-label="Départ"><span class="lga">→</span><input data-sc="lt" data-i="${i}" value="${esc(x.to || '')}" placeholder="À" autocomplete="off" aria-label="Arrivée"><input class="cp" inputmode="numeric" data-sc="tp" data-i="${i}" value="${x.amt ? nb(x.amt) : ''}" placeholder="Prix" aria-label="Prix"></div>
+      <div class="lgm">${MODES.map(md => `<button class="mchip${x.mode === md ? ' on' : ''}" data-act="scMode" data-v="${i}|${md}">${md}</button>`).join('')}</div>
+      ${courseAcc(x.acc, String(i), 'scTripPick')}
+      <div class="lgok"><button class="rvl" data-act="scTripDel" data-v="${i}">Retirer</button><button class="lgv" data-act="scLegOk" data-v="${i}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Valider l'étape</button></div></div>`;
+    const out = (prevTo !== null && itemKey(prevTo) === itemKey(x.from) ? '' : `<div class="tls"><i></i><span>${esc(x.from || '…')}</span></div>`)
+      + `<button class="tlg" data-act="scLegEdit" data-v="${i}"><span class="tlm">${esc(x.mode || 'Trajet')}</span>${logo(x.acc, true)}<b>${m(+x.amt || 0)}</b></button>`
+      + `<div class="tls"><i></i><span>${esc(x.to || '…')}</span></div>`;
+    prevTo = x.to; return out;
+  }).join('');
+  const okl = legs.filter(([x]) => x.ok).map(([x]) => x), stops = okl.length ? [okl[0].from].concat(okl.map(x => x.to)).filter(Boolean) : [];
+  const modes = [...new Set(okl.map(x => x.mode).filter(Boolean))];
+  return `<div class="trj"><div class="trh"><b>${dir === 'a' ? 'Aller' : 'Retour'}</b><span id="cSub${dir}">${sub ? m(sub) : ''}</span></div>
+  ${rows ? `<div class="tl">${rows}</div>` : ''}
+  ${okl.length && !editing ? `<div class="trec"><b>${stops.map(esc).join(' → ')}</b><span>${okl.length} étape${okl.length > 1 ? 's' : ''}${modes.length ? ' · ' + modes.map(esc).join(', ') : ''} · ${m(okl.reduce((q, x) => q + (+x.amt || 0), 0))}</span></div>` : ''}
   ${sug.length ? `<div class="chips csug">${sug.map(l => `<button class="chip" data-act="scLegSug" data-v="${dir}|${esc(l.k)}">${esc(l.from || '…')} → ${esc(l.to || '…')}${l.mode ? ' · ' + esc(l.mode) : ''} <b>${nb(l.amt)}</b></button>`).join('')}</div>` : ''}
-  <div class="rva" style="margin-left:0"><button class="rvl" data-act="scLegAdd" data-v="${dir}">${legs.length ? 'Ajouter une étape' : dir === 'a' ? 'Ajouter l\'aller' : 'Ajouter le retour'}</button>${dir === 'r' && !legs.length && aller.length ? `<button class="rvl" data-act="scMirror">Même trajet au retour</button>` : ''}</div></div>`;
+  ${editing ? '' : `<div class="rva" style="margin-left:0"><button class="rvl" data-act="scLegAdd" data-v="${dir}">${legs.length ? 'Étape suivante' : dir === 'a' ? 'Ajouter l\'aller' : 'Ajouter le retour'}</button>${dir === 'r' && !legs.length && aller.length ? `<button class="rvl" data-act="scMirror">Même trajet au retour</button>` : ''}</div>`}</div>`;
 }
 // met à jour les totaux sans redessiner (le clavier reste ouvert)
 function courseLive() {
@@ -1825,7 +1838,7 @@ function courseSave() {
 }
 function courseEdit(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
-  ui.scan = {editId:id, title:t.title != null ? t.title : (t.shop ? '' : t.label || ''), store:t.shop || '', d:t.d, items:(t.items || []).map(x => Object.assign({}, x)), total:t.amt, auto:(t.items || []).reduce((q, x) => q + (+x.p || 0), 0) === t.amt, qn:'', qp:'', acc:t.acc, cat:t.cat, trips:tripsOf(id).map(x => Object.assign({amt:x.amt, acc:x.acc, dir:'a', from:'', to:'', mode:''}, x.leg || {}))};
+  ui.scan = {editId:id, title:t.title != null ? t.title : (t.shop ? '' : t.label || ''), store:t.shop || '', d:t.d, items:(t.items || []).map(x => Object.assign({}, x)), total:t.amt, auto:(t.items || []).reduce((q, x) => q + (+x.p || 0), 0) === t.amt, qn:'', qp:'', acc:t.acc, cat:t.cat, trips:tripsOf(id).map(x => Object.assign({amt:x.amt, acc:x.acc, dir:'a', from:'', to:'', mode:''}, x.leg || {}, {ok:true}))};
   courseModal();
 }
 // mes courses : l'historique, et l'évolution du prix de chaque article d'un cycle à l'autre
@@ -2513,11 +2526,13 @@ document.addEventListener('click', async e => {
     case 'scOpen': if (ui.scan) { ui.scan.open = ui.scan.open === v ? null : v; courseModal(); } break;
     case 'scCat': if (ui.scan) { ui.scan.cat = v; courseModal(); } break;
     case 'scCatAll': if (ui.scan) { ui.scan.catAll = true; courseModal(); } break;
-    case 'scLegAdd': if (ui.scan) { const c = ui.scan, tl = (c.trips = c.trips || []), same = tl.filter(x => (x.dir || 'a') === v), lst = same[same.length - 1] || tl[tl.length - 1];
+    case 'scLegAdd': if (ui.scan) { (ui.scan.trips || []).forEach(y => { if (!y.ok && +y.amt > 0) y.ok = true; }); const c = ui.scan, tl = (c.trips = c.trips || []), same = tl.filter(x => (x.dir || 'a') === v), lst = same[same.length - 1] || tl[tl.length - 1];
       tl.push({dir:v, from:same.length ? same[same.length - 1].to || '' : '', to:'', mode:'', amt:0, acc:lst ? lst.acc : 'cash'}); courseModal();
       try { const f = [...document.querySelectorAll('.sai input[data-sc="' + (same.length ? 'lt' : 'lf') + '"]')].find(e => +e.dataset.i === tl.length - 1); if (f && f.focus) f.focus(); } catch (e) {} } break;
-    case 'scLegSug': if (ui.scan) { const [d, k] = [v.slice(0, 1), v.slice(2)], l = pastLegs().find(x => x.k === k); if (l) { (ui.scan.trips = ui.scan.trips || []).push({dir:d, from:l.from, to:l.to, mode:l.mode, amt:l.amt, acc:accOf(l.acc) ? l.acc : 'cash'}); courseModal(); } } break;
-    case 'scMirror': if (ui.scan) { const al = (ui.scan.trips || []).filter(x => (x.dir || 'a') === 'a'); al.slice().reverse().forEach(x => ui.scan.trips.push({dir:'r', from:x.to, to:x.from, mode:x.mode, amt:x.amt, acc:x.acc})); courseModal(); } break;
+    case 'scLegOk': if (ui.scan) { const x = (ui.scan.trips || [])[+v]; if (x) { if (!(+x.amt > 0)) { toast('Mets le prix de cette étape', false); break; } x.ok = true; ui.scan.open = null; courseModal(); } } break;
+    case 'scLegEdit': if (ui.scan) { (ui.scan.trips || []).forEach((y, j) => { if (j !== +v && !y.ok && +y.amt > 0) y.ok = true; }); const x = (ui.scan.trips || [])[+v]; if (x) { x.ok = false; courseModal(); } } break;
+    case 'scLegSug': if (ui.scan) { const [d, k] = [v.slice(0, 1), v.slice(2)], l = pastLegs().find(x => x.k === k); if (l) { (ui.scan.trips = ui.scan.trips || []).push({dir:d, from:l.from, to:l.to, mode:l.mode, amt:l.amt, acc:accOf(l.acc) ? l.acc : 'cash', ok:true}); courseModal(); } } break;
+    case 'scMirror': if (ui.scan) { const al = (ui.scan.trips || []).filter(x => (x.dir || 'a') === 'a'); al.slice().reverse().forEach(x => ui.scan.trips.push({dir:'r', from:x.to, to:x.from, mode:x.mode, amt:x.amt, acc:x.acc, ok:true})); courseModal(); } break;
     case 'scMode': if (ui.scan) { const [i, md] = v.split('|'), x = (ui.scan.trips || [])[+i]; if (x) { x.mode = x.mode === md ? '' : md; courseModal(); } } break;
     case 'scTripDel': if (ui.scan && ui.scan.trips) { ui.scan.trips.splice(+v, 1); courseModal(); } break;
     case 'scTripPick': if (ui.scan && ui.scan.trips) { const [i, id] = v.split('|'); if (ui.scan.trips[+i]) ui.scan.trips[+i].acc = id; ui.scan.open = null; courseModal(); } break;
