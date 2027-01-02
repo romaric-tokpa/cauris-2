@@ -700,9 +700,10 @@ function vAccueil() {
     ${upcomingOf(mk).filter(x => x.act === 'goalOk').map(x => `<div class="it"><div class="date"><small>${MS[dOf(x.d).getMonth()]}</small><b>${dOf(x.d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${x.paid ? '' : 'Au plus tard le ' + fmtShort(x.d)}</span></div>${x.paid ? `<span class="pill">Payé</span>` : `<span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="goalOk" data-v="${x.v}">Valider</button>`}</div>`).join('')}</div>
   ${dueSoon.length ? `<h2>À rembourser</h2>
   <div class="card list">${dueSoon.map(x => `<div class="it"><div class="date" style="${x.d < t ? 'background:var(--orSoft);color:var(--or)' : ''}"><small>${MS[dOf(x.d).getMonth()]}</small><b>${dOf(x.d).getDate()}</b></div><div class="t"><b>${esc(x.name)}</b><span>${x.d < t ? 'Date promise passée' : x.d === t ? 'Aujourd\'hui' : fmtDay(x.d)}</span></div><span class="amt" style="margin-right:6px">${m(x.amt)}</span><button class="btn sm sec" data-act="${x.act}" data-v="${x.v}">Rembourser</button></div>`).join('')}</div>` : ''}
-  <h2>Aujourd'hui <small>${daySpent(t) ? '−' + m(daySpent(t)) : ''}</small></h2>
-  <div class="card list">${txs.length ? txs.map(txRow).join('') : '<div class="empty">Rien aujourd\'hui</div>'}</div>
-  <div class="inline" style="justify-content:center"><button class="link" data-act="tab" data-v="journal" style="font-size:12.5px">Journal ›</button></div>`;
+  <h2>Aujourd'hui</h2>
+  ${(() => { // un bref résumé du jour ; le détail ligne par ligne est dans le Journal
+    const sp = daySpent(t), rc = txs.filter(x => x.t === 'rev').reduce((q, x) => q + x.amt, 0), n = txs.length;
+    return `<button class="dsum" data-act="tab" data-v="journal">${n ? `<div><b>${m(sp)}</b><span>dépensé</span></div>${rc ? `<div><b class="in">${m(rc)}</b><span>reçu</span></div>` : ''}<div class="dsn"><span>${n} opération${n > 1 ? 's' : ''}</span><i>›</i></div>` : `<div class="dse">Rien aujourd'hui</div><div class="dsn"><span>Journal</span><i>›</i></div>`}</button>`; })()}`;
 }
 
 const feeT = t => t.fee ? ' · ' + nb(t.fee) + ' de frais' : '';

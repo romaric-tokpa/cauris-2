@@ -777,3 +777,10 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 @keyframes alIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .sai .lg.ep{background:#2A2A2A;color:var(--ink)}
 .app.dark .sai .apick,.app.dark .sai .arow,.app.dark .sai .fixacc{border-bottom-color:#262626}
+/* accueil · aujourd'hui : un résumé sur une ligne, le détail est dans le Journal */
+.dsum{display:flex;align-items:flex-end;gap:22px;width:100%;padding:12px 2px 14px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);text-align:left;font:inherit}
+.dsum b{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.dsum b.in{color:var(--brand)}
+.dsum span{display:block;font-size:12px;color:var(--sub);margin-top:2px}
+.dsum .dsn{margin-left:auto;display:flex;align-items:center;gap:6px}.dsum .dsn span{margin:0}.dsum .dsn i{font-style:normal;color:var(--sub);font-size:16px}
+.dsum .dse{font-size:14px;color:var(--sub)}
