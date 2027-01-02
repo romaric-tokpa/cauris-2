@@ -640,7 +640,7 @@ function vAccueil() {
   const prec = E.prec ?? 0;
   const marge = fundMonths(); // même calcul que l'anneau du fonds d'urgence dans Épargne
   const txs = sortTx(S.tx.filter(x => x.d === t));
-  const isSun = dOf(t).getDay() === 0, wk = mondayOf(t), revDone = !!S.reviews[wk];
+  const isSun = dOf(t).getDay() === 0, wk = mondayOf(t), revDone = !!S.reviews['sun:' + t];
   const needBackup = !SY.on ? 'off' : SY.err && (!SY.lastOk || Date.now() - SY.lastOk > 2 * 864e5) ? 'err' : '';
   const remDate = day => { const st = dOf(cyc.rawStart); let y = st.getFullYear(), m0 = st.getMonth(); if (Math.min(day, new Date(y, m0 + 1, 0).getDate()) < payDayIn(y, m0)) { m0++; if (m0 > 11) { m0 = 0; y++; } } return iso(new Date(y, m0, Math.min(day, new Date(y, m0 + 1, 0).getDate()))); };
   const rems = S.rem.map(x => Object.assign({}, x, {_d: remDate(x.day)})).sort((a, b) => a._d.localeCompare(b._d));
@@ -1056,8 +1056,34 @@ function regretHtml(pred) {
   return `<div class="rgs"><b>${m(tot)}<small> FCFA</small></b><span>en ${l.length} dépense${l.length > 1 ? 's' : ''} que tu regrettes</span></div>
   <div class="list">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div class="it">${ci(c)}<div class="t"><b>${esc(c)}</b><span>${Math.round(v / tot * 100)} %</span></div><span class="amt">${m(v)}</span></div>`).join('')}</div>`;
 }
+const GAP_CAUSES = ['Opération oubliée', 'Frais oubliés', 'Mauvais montant', 'Mauvais compte', 'Transfert non noté', 'Je ne sais pas'];
+// combien de revues (les 8 dernières) ont eu cette cause
+const causeWeeks = c => (S.revHist || []).slice(-8).filter(h => h.gaps.some(g => g.cause === c)).length;
+const ordSem = n => n === 1 ? '1re semaine' : n + 'e semaine';
+// la revue ne se fait que le dimanche, une fois ; les autres jours tu retrouves ta dernière revue, en lecture
+const canReview = (t = today()) => dOf(t).getDay() === 0 && !S.reviews['sun:' + t];
+function lastReview() {
+  const h = (S.revHist || []).filter(x => x.at).sort((a, b) => b.at - a.at)[0];
+  if (h) return h;
+  const ts = Object.values(S.reviews || {}).filter(x => typeof x === 'number').sort((a, b) => b - a)[0]; // revue faite avant qu'on garde le détail
+  return ts ? {at:ts, d:iso(new Date(ts)), gaps:[], old:true} : null;
+}
+function vRevueLast() {
+  const h = lastReview(), t = today(), dw = dOf(t).getDay(), next = addDays(t, dw === 0 ? 7 : 7 - dw);
+  const nextTxt = `Prochaine revue : dimanche ${fmtShort(next)}`;
+  if (!h) return `${backBtn()}<div class="sub">Revue du dimanche</div><h1>Pas encore de revue</h1><div class="sub">${nextTxt}.</div>`;
+  const gl = h.gaps || [];
+  return `${backBtn()}<div class="sub">Revue du dimanche · ${fmtDay(h.d)}</div><h1>Ta dernière revue</h1>
+  ${h.spent != null || h.regrets ? `<div class="lk" style="margin-top:14px">${h.spent != null ? `<div><b>${m(h.spent)}</b><span>dépensé la semaine</span></div>` : ''}<div><b>${h.regrets || 0}</b><span>regret${(h.regrets || 0) > 1 ? 's' : ''}</span></div><div><b class="${gl.length ? 'in' : ''}">${gl.length}</b><span>écart${gl.length > 1 ? 's' : ''}</span></div></div>` : ''}
+  <h2>${gl.length ? 'Les écarts et leur cause' : 'Tes soldes'}</h2>
+  ${gl.length ? `<div class="rvs2">${gl.map(g => { const n = causeWeeks(g.cause); return `<div class="rvr"><div class="rvh">${logo(g.acc, true)}<div class="rvn"><b>${esc(g.cause)}</b><span>${esc(accOf(g.acc)?.name || '')}${n > 1 ? ' · ' + ordSem(n) : ''}</span></div><div class="rvb"><b class="in">${g.gap > 0 ? '+' : '−'}${nb(Math.abs(g.gap))}</b></div></div></div>`; }).join('')}</div>`
+    : `<div class="sub" style="margin-top:6px">${h.old ? 'Tous tes soldes avaient été vérifiés.' : 'Tout était juste.'}</div>`}
+  ${h.bal ? `<div class="rvs2">${dailyAccs().filter(a => h.bal[a.id] != null).map(a => `<div class="rvr"><div class="rvh">${logo(a.id, true)}<div class="rvn"><b>${esc(a.name)}</b><span>vérifié</span></div><div class="rvb"><b>${sfmt(h.bal[a.id]) || '0'}</b></div></div></div>`).join('')}</div>` : ''}
+  <div class="sub" style="margin-top:16px;text-align:center">${nextTxt}</div>`;
+}
 function vRevue() {
-  const t = today(), wk = mondayOf(t);
+  const t = today(), wk = 'sun:' + t;
+  if (!(S.revDraft && S.revDraft.step === 3) && !canReview(t)) return vRevueLast();
   if (!S.revDraft || S.revDraft.wk !== wk) S.revDraft = {wk, step:1, real:null};
   const r = S.revDraft;
   if (r.step === 1) {
@@ -1078,6 +1104,13 @@ function vRevue() {
     ${days.length ? `<h2>Les opérations</h2>${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="list jl">${g.l.map(x => x.t === 'dep' ? `<div class="rgw${x.regret ? ' on' : ''}">${txRow(x)}<button class="rgt" data-act="regret" data-v="${x.id}" aria-label="${x.regret ? 'Retirer le regret' : 'Je regrette cette dépense'}">${IC_REG}</button></div>` : txRow(x)).join('')}</div>`).join('')}${wtx.some(x => x.t === 'dep') ? '<div class="sub" style="margin-top:10px">Touche le pouce sur une dépense qui ne valait pas le coup.</div>' : ''}` : ''}
     <button class="btn gap brandb" data-act="revNext">Continuer : tes soldes</button>`;
   }
+  if (r.step === 3) { // ce que la revue t'apprend : les écarts de la semaine et leur cause
+    const gl = Object.entries(r.gaps || {}).filter(([, g]) => g.cause);
+    return `${backBtn()}<div class="sub">Revue du dimanche · terminée</div><h1>Ce qui a causé les écarts</h1>
+    <div class="rvs2">${gl.map(([id, g]) => { const n = causeWeeks(g.cause); return `<div class="rvr"><div class="rvh">${logo(id, true)}<div class="rvn"><b>${esc(g.cause)}</b><span>${esc(accOf(id)?.name || '')}${n > 1 ? ' · ' + ordSem(n) : ''}</span></div><div class="rvb"><b class="${n > 1 ? 'in' : ''}">${g.gap > 0 ? '+' : '−'}${nb(Math.abs(g.gap))}</b></div></div></div>`; }).join('')}</div>
+    ${(() => { const rep = [...new Set(gl.map(([, g]) => g.cause))].filter(c => c !== 'Je ne sais pas' && causeWeeks(c) > 1); return rep.length ? `<div class="sub" style="margin-top:14px">À surveiller cette semaine : <b style="color:var(--brand)">${rep.map(esc).join(', ')}</b>.</div>` : ''; })()}
+    <button class="btn gap brandb" data-act="revClose">Fermer</button>`;
+  }
   // tes soldes : le solde que Cauris calcule maintenant (toutes tes opérations jusqu'à cette minute), à comparer avec chaque appli.
   // « Juste » le confirme ; « Autre » pour recopier le vrai solde ; un écart ne se corrige que par toi.
   r.ent = r.ent || {}; r.ok = r.ok || {};
@@ -1091,13 +1124,15 @@ function vRevue() {
       ${st === 'ok' ? `<div class="rva"><span class="rvok">${CHK}Juste</span><button class="rvl" data-act="rvEdit" data-v="${a.id}">Modifier</button></div>`
         : st === 'todo' ? `<div class="rva"><button class="prm" data-act="rvOk" data-v="${a.id}">Juste</button><button class="rvl" data-act="rvEdit" data-v="${a.id}">Autre montant</button></div>`
         : `<div class="rvf">${sgnBtn('real-' + a.id)}<input id="real-${a.id}" inputmode="numeric" data-real="${a.id}" data-signed="1" value="${e != null ? sfmt(e) : ''}" placeholder="Solde sur ton appli" aria-label="Solde réel ${esc(a.name)}"><span>FCFA</span></div>
-          ${st === 'gap' ? `<div class="rva"><button class="prm" data-act="gapFound" data-v="${a.id}">J'ai retrouvé : saisir</button><button class="rvl" data-act="gapLost" data-v="${a.id}">Je ne trouve pas</button></div>` : ''}`}
+          ${st === 'gap' ? (() => { const c = ((r.gaps || {})[a.id] || {}).cause; return `<div class="rvq"><span>Pourquoi ?</span>${GAP_CAUSES.map(x => `<button class="rvc${c === x ? ' on' : ''}" data-act="gapCause" data-v="${a.id}" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+          ${c ? `<div class="rva"><button class="prm" data-act="gapFound" data-v="${a.id}">${c === 'Je ne sais pas' ? 'Saisir quand même' : 'Saisir la correction'}</button><button class="rvl" data-act="gapLost" data-v="${a.id}">Noter l'écart</button></div>` : ''}`; })() : ''}`}
     </div>`;
   }).join('');
   const left = accs.filter(a => stOf(a) !== 'ok').length;
   return `${backBtn()}<div class="stepper"><i class="on"></i><i class="on"></i></div>
   <div class="sub">Revue du dimanche · 2 sur 2</div><h1>Tes soldes</h1>
   <div class="sub">Compare avec chaque appli, maintenant.</div>
+  ${(() => { const h = (S.revHist || []).slice(-8), by = {}; h.forEach(x => [...new Set(x.gaps.map(g => g.cause))].forEach(c => { if (c && c !== 'Je ne sais pas') by[c] = (by[c] || 0) + 1; })); const top = Object.entries(by).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1])[0]; return top ? `<div class="rvwarn">${esc(top[0])} · ${top[1]} semaines sur ${h.length}</div>` : ''; })()}
   <div class="rvs2">${rows}</div>
   ${accs.filter(a => stOf(a) === 'todo').length > 1 ? `<div class="inline" style="justify-content:center;margin-top:12px"><button class="rvl" data-act="rvAll">Tout le reste est juste</button></div>` : ''}
   <button class="btn gap brandb" data-act="revDone" ${left ? 'disabled' : ''}>${left ? `${left} compte${left > 1 ? 's' : ''} à vérifier` : 'Terminer la revue'}</button>`;
@@ -2244,17 +2279,25 @@ document.addEventListener('click', async e => {
       openSaisie({mode:'dep', amt:String(d.monthly ? Math.min(d.monthly, debtLeft(d)) : debtLeft(d)), acc:d.kind === 'fixe' ? 'sg' : (arrived || 'sg'), cat:'Dettes', label:d.name, need:'besoin', debt:d.id});
       break;
     }
-    case 'revNext': S.revDraft.step = 2; save(); render(); $('view').scrollTop = 0; break;
+    case 'revNext': if (!S.revDraft) break; S.revDraft.step = 2; save(); render(); $('view').scrollTop = 0; break;
+    case 'gapCause': { const r = S.revDraft; if (!r) break; r.gaps = r.gaps || {}; const e = (r.ent || {})[v], gap = e != null ? e - B[v] : 0; r.gaps[v] = {gap, cause:b.dataset.c}; save(); render(); break; }
+    case 'revClose': S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); break;
     case 'rvAll': { const r = S.revDraft; if (!r) break; r.ok = r.ok || {}; r.ent = r.ent || {}; dailyAccs().forEach(a => { if (r.ent[a.id] == null && r.open !== a.id) r.ok[a.id] = B[a.id]; }); save(); render(); break; }
-    case 'rvOk': { const r = S.revDraft; if (!r) break; r.ok = r.ok || {}; r.ent = r.ent || {}; r.ok[v] = B[v]; delete r.ent[v]; if (r.open === v) r.open = null; save(); render(); break; }
-    case 'rvEdit': { const r = S.revDraft; if (!r) break; r.ent = r.ent || {}; r.ok = r.ok || {}; delete r.ok[v]; delete r.ent[v]; r.open = v; save(); render(); setTimeout(() => { const el = $('real-' + v); if (el && el.focus) el.focus(); }, 60); break; }
+    case 'rvOk': { const r = S.revDraft; if (!r) break; r.ok = r.ok || {}; r.ent = r.ent || {}; r.ok[v] = B[v]; delete r.ent[v]; if (r.gaps) delete r.gaps[v]; if (r.open === v) r.open = null; save(); render(); break; }
+    case 'rvEdit': { const r = S.revDraft; if (!r) break; r.ent = r.ent || {}; r.ok = r.ok || {}; delete r.ok[v]; delete r.ent[v]; if (r.gaps) delete r.gaps[v]; r.open = v; save(); render(); setTimeout(() => { const el = $('real-' + v); if (el && el.focus) el.focus(); }, 60); break; }
     case 'gapFound': { const gap = ((S.revDraft.ent || {})[v] ?? B[v]) - B[v]; if (gap < 0) openSaisie({mode:'dep', amt:String(-gap), acc:v, cat:'Autre'}); else openSaisie({mode:'rev', amt:String(gap), acc:v, revCat:'Autre'}); break; }
     case 'gapLost': {
       const gap = ((S.revDraft.ent || {})[v] ?? B[v]) - B[v]; if (!gap) break;
       snap(); S.tx.push({id:uid(), t:'adj', amt:gap, acc:v, d:today(), h:now(), cat:'Écart', label:''}); save(); render();
       toast(gap < 0 ? `Écart de ${nb(-gap)} noté dans Analyses` : 'Solde corrigé'); break;
     }
-    case 'revDone': S.reviews[S.revDraft.wk] = Date.now(); S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); toast('Revue terminée, soldes à jour', false); break;
+    case 'revDone': { const r = S.revDraft; if (!r) break; S.reviews[r.wk] = Date.now();
+      const gaps = Object.entries(r.gaps || {}).filter(([, g]) => g.cause).map(([acc, g]) => ({acc, gap:g.gap, cause:g.cause}));
+      const t0 = today(), bal = {}; dailyAccs().forEach(a => bal[a.id] = B[a.id]);
+      const regrets = S.tx.filter(x => x.regret && x.d >= mondayOf(t0) && x.d <= t0).length;
+      S.revHist = (S.revHist || []).filter(h => h.wk !== r.wk); S.revHist.push({wk:r.wk, d:t0, at:Date.now(), bal, spent:rangeSpent(mondayOf(t0), t0), regrets, gaps}); if (S.revHist.length > 52) S.revHist = S.revHist.slice(-52);
+      if (gaps.length) { r.step = 3; save(); render(); $('view').scrollTop = 0; break; }
+      S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); toast('Revue terminée, tout était juste', false); break; }
     case 'envAdd': { const n = $('envName').value.trim(), p = num($('envPrice').value); if (!n || !p) { toast('Indique ce qui te fait envie et son prix', false); break; } snap(); S.envies.unshift({id:uid(), name:n.slice(0, 40), price:p, at:Date.now()}); save(); if (ui.modal === 'envie') closeSheet(); render(); toast('Envie et coffre créés'); break; }
     case 'envDrop': { const en = S.envies.find(x => x.id === v); if (!en) break; if (wishBal(v) > 0) { toast("Retire d'abord l'argent du coffre", false); break; }
       if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } ui.debtDel = null; snap(); S.envSaved += en.price; S.envies = S.envies.filter(x => x.id !== v); save(); render(); toast(`${nb(en.price)} gardés dans ta poche`); break; }

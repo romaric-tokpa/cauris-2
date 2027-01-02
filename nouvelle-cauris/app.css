@@ -801,3 +801,10 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .rvf input{flex:1;background:none;border:0;color:var(--ink);font:inherit;font-size:16px;font-variant-numeric:tabular-nums;outline:none;min-width:0}
 .rvf span{font-size:12px;color:var(--sub)}
 .rvr.ok .rvb b{color:var(--ink)}
+.rvq{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 0 44px}
+.rvq span{width:100%;font-size:12px;color:var(--sub);margin-bottom:2px}
+.rvc{background:none;border:0;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);font:inherit;font-size:12.5px;padding:6px 11px}
+.app.dark .rvc{box-shadow:inset 0 0 0 1px #2C2C2C}
+.rvc.on,.app.dark .rvc.on{box-shadow:inset 0 0 0 1.5px var(--brand);color:var(--brand)}
+.rvwarn{margin-top:10px;font-size:13px;color:var(--brand)}
+.rvb b.in{color:var(--brand)}
