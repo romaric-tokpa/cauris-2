@@ -867,6 +867,7 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .ctot2{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 0;border-bottom:1px solid var(--brand)}
 .ctot2 div{display:flex;flex-direction:column;gap:2px}.ctot2 span{font-size:13px;color:var(--ink);font-weight:600}.ctot2 small{font-size:12px;color:var(--sub)}
 .ctot2 b{font-size:28px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums;letter-spacing:-.5px;transition:transform .2s}
+.cshop{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.app.dark .cshop{border-bottom-color:#2c2c2c}.cshop small{font-size:12px;color:var(--sub);width:64px;flex:none}.cshop input{flex:1;min-width:0;background:none;border:0;color:var(--ink);font:inherit;font-size:16px;outline:none;padding:2px 0}
 .cdate{position:relative;font-size:12px;color:var(--sub)}.cdate input{position:absolute;inset:0;opacity:0;width:100%}
 .scanl{display:flex;align-items:center;gap:10px;width:100%;padding:11px 2px;margin-bottom:4px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--brand);font:inherit;font-size:14px;font-weight:600;text-align:left}
 .app.dark .scanl{border-bottom-color:#262626}
