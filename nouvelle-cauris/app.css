@@ -643,3 +643,4 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .jsc{margin-bottom:10px}
 .jtot{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin:4px 0 10px}
 .jtot b{font-size:16px;font-weight:800;color:var(--ink)}.jtot b.in{color:var(--brand)}
+.dic.wv{width:auto;padding:0 10px 0 6px;gap:2px;display:flex;border-radius:16px}.dic.wv small{font-size:12px;font-weight:600}

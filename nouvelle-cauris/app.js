@@ -1036,17 +1036,23 @@ function vEnvies() {
   const IC = {add:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', out:'<svg viewBox="0 0 24 24"><path d="M9 14l-4-4 4-4M5 10h9a5 5 0 010 10h-2"/></svg>', buy:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', del:'<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>'};
   const rows = S.envies.map(e => { const b = Math.max(wishBal(e.id), 0), p = e.price ? Math.min(Math.round(b / e.price * 100), 100) : 0, full = b >= e.price;
     return `<div class="drow wsh${full ? ' full' : ''}"><div class="dtop"><div class="dmain"><span class="dav">${esc((e.name || '?')[0].toUpperCase())}</span><span class="dtx"><b>${esc(e.name)}</b><span>${full ? '<i>Coffre plein, prêt à acheter</i>' : `<i>${m(b)}</i> sur ${m(e.price)} · ${p} %`}</span></span></div>
-      <span class="dacts"><button class="dic" data-act="wishIn" data-v="${e.id}" aria-label="Mettre de l'argent">${IC.add}</button>${b > 0 ? `<button class="dic del" data-act="wishOut" data-v="${e.id}" aria-label="Retirer de l'argent">${IC.out}</button>` : ''}${full ? `<button class="dic" data-act="wishBuy" data-v="${e.id}" aria-label="Je l'achète">${IC.buy}</button>` : ''}<button class="dic del${ui.debtDel === e.id ? ' sure' : ''}" data-act="envDrop" data-v="${e.id}" aria-label="Laisser tomber">${ui.debtDel === e.id ? '<b>Sûr ?</b>' : IC.del}</button></span></div>
+      <span class="dacts"><button class="dic wv" data-act="wishIn" data-v="${e.id}" aria-label="Verser dans le coffre">${IC.add}<small>Verser</small></button>${b > 0 ? `<button class="dic del" data-act="wishOut" data-v="${e.id}" aria-label="Retirer de l'argent">${IC.out}</button>` : ''}${full ? `<button class="dic" data-act="wishBuy" data-v="${e.id}" aria-label="Je l'achète">${IC.buy}</button>` : ''}<button class="dic del${ui.debtDel === e.id ? ' sure' : ''}" data-act="envDrop" data-v="${e.id}" aria-label="Laisser tomber">${ui.debtDel === e.id ? '<b>Sûr ?</b>' : IC.del}</button></span></div>
       <span class="dbar"><i style="width:${p}%"></i></span></div>`; }).join('');
   return `${backBtn()}
   <h1>Liste d'envies</h1>
   <div class="sub" style="margin:-4px 0 14px">Un coffre par envie. Tu y mets de l'argent à la main, et tu achètes quand il est plein.</div>
   ${S.envSaved ? `<div class="lk" style="margin-bottom:14px"><div><b>${m(S.envSaved)}</b><span>économisés sur des envies laissées</span></div>${wishTotal() ? `<div><b>${m(wishTotal())}</b><span>dans tes coffres</span></div>` : ''}</div>` : ''}
   <div class="dlist">${rows || '<div class="empty" style="padding:14px 0">Ta liste est vide.</div>'}</div>
-  <h2>Nouvelle envie</h2>
-  <div class="field"><input id="envName" placeholder="Ce qui te fait envie" maxlength="40"></div>
-  <div class="field gap"><input id="envPrice" inputmode="numeric" placeholder="Prix"><span class="sub">FCFA</span></div>
-  <button class="btn gap" data-act="envAdd">Créer le coffre</button>`;
+  <button class="btn gap" data-act="envNewW">+ Ajouter une envie</button>`;
+}
+function wishNewModal() {
+  // nouvelle envie en feuille : crée aussi son coffre, Annuler ferme sans rien enregistrer
+  ui.modal = 'envie';
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Nouvelle envie</b><button data-act="envAdd" style="font-weight:700">Créer</button></div>
+  <div class="sub" style="margin:2px 4px 8px">Son coffre est créé en même temps. Tu y verses de l'argent quand tu veux.</div>
+  <div class="field gap"><input id="envName" placeholder="Ce qui te fait envie" maxlength="40"></div>
+  <div class="field gap"><span class="sub">Prix</span><input id="envPrice" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
+  <button class="btn gap" data-act="envAdd">Créer l'envie et son coffre</button>`);
 }
 function wishModal(id, dir) {
   const e = S.envies.find(x => x.id === id); if (!e) return;
@@ -1952,10 +1958,11 @@ document.addEventListener('click', async e => {
       toast(gap < 0 ? `Écart de ${nb(-gap)} noté dans Analyses` : 'Solde corrigé'); break;
     }
     case 'revDone': S.reviews[S.revDraft.wk] = Date.now(); S.revDraft = null; save(); ui.sub = null; ui.tab = 'accueil'; render(); toast('Revue terminée, soldes à jour', false); break;
-    case 'envAdd': { const n = $('envName').value.trim(), p = num($('envPrice').value); if (!n || !p) { toast('Indique ce qui te fait envie et son prix', false); break; } snap(); S.envies.unshift({id:uid(), name:n.slice(0, 40), price:p, at:Date.now()}); save(); render(); toast('Envie ajoutée, on en reparle dans 48 h'); break; }
+    case 'envAdd': { const n = $('envName').value.trim(), p = num($('envPrice').value); if (!n || !p) { toast('Indique ce qui te fait envie et son prix', false); break; } snap(); S.envies.unshift({id:uid(), name:n.slice(0, 40), price:p, at:Date.now()}); save(); if (ui.modal === 'envie') closeSheet(); render(); toast('Envie et coffre créés'); break; }
     case 'envDrop': { const en = S.envies.find(x => x.id === v); if (!en) break; if (wishBal(v) > 0) { toast("Retire d'abord l'argent du coffre", false); break; }
       if (ui.debtDel !== v) { ui.debtDel = v; render(); break; } ui.debtDel = null; snap(); S.envSaved += en.price; S.envies = S.envies.filter(x => x.id !== v); save(); render(); toast(`${nb(en.price)} gardés dans ta poche`); break; }
     case 'envBuy': wishBuyModal(v); break;
+    case 'envNewW': wishNewModal(); break;
     case 'wishIn': wishModal(v, 'in'); break;
     case 'wishOut': wishModal(v, 'out'); break;
     case 'wishBuy': wishBuyModal(v); break;
