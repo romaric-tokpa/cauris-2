@@ -751,3 +751,7 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .pdr{flex-wrap:wrap}.pdin{width:104px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:15px;font-weight:700;text-align:right;padding:4px 2px;font-variant-numeric:tabular-nums}
 .pdin:focus{outline:none;border-bottom-color:var(--brand)}
 .pdact{flex-basis:100%;display:flex;gap:8px;align-items:center;justify-content:flex-end}
+/* toast minimal : une petite pilule en haut, jamais sur le formulaire ni sur le + */
+.toast,.app.dark .toast{left:50%;right:auto;top:calc(env(safe-area-inset-top) + 10px);bottom:auto;max-width:86%;width:max-content;background:rgba(28,28,30,.94);color:#fff;border-radius:999px;padding:7px 8px 7px 14px;gap:10px;font-size:12.5px;box-shadow:0 0 0 1px rgba(255,255,255,.08);transform:translate(-50%,-14px);opacity:0;transition:transform .25s ease,opacity .2s ease}
+.toast.on{transform:translate(-50%,0);opacity:1}
+.toast span{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.toast button{height:24px;padding:0 8px;font-size:12.5px;background:none;border:0}

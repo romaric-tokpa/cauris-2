@@ -1386,6 +1386,7 @@ function quickChips() {
 }
 
 function openSaisie(pre = {}) {
+  hideToast(); // le petit message s'efface dès que tu ouvres une opération
   saisie = Object.assign({mode:'dep', amt:'', d:today(), acc:'cash', to:'djamo', cat:'Transport', label:'', need:null, fee:'', env:S.ep[0].id, fromEnv:S.ep[0].id, revCat:'Salaire'}, pre);
   renderSaisie();
   $('veil').classList.add('on'); $('sheet').classList.add('on');
@@ -2426,5 +2427,7 @@ if ('serviceWorker' in navigator) {
   document.addEventListener('focusout', () => setTimeout(apply, 300));
 }
 })();
+// le petit message disparaît dès que tu touches ailleurs
+try { document.addEventListener('pointerdown', e => { const t = $('toast'); if (t && t.classList.contains('on') && !(e.target.closest && e.target.closest('#toast'))) hideToast(); }, {passive:true}); } catch (e) {}
 // retour visuel net sur les touches du code, même pour un toucher très bref (iOS n'allume pas toujours :active)
 try { $('lock').addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.keys button'); if (!b) return; b.classList.add('pr'); setTimeout(() => b.classList.remove('pr'), 180); }, {passive:true}); } catch (e) {}
