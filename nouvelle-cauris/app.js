@@ -1125,6 +1125,18 @@ function paySteps(st) {
   return out;
 }
 const lastSalary = () => S.tx.filter(t => t.t === 'rev' && t.cat === 'Salaire' && inMk(t, mkOf(today()))).sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h))[0];
+// comptes rangés selon ton usage : le plus utilisé pour tes opérations du quotidien (60 derniers jours) en premier, SG courant en dernier
+function byUse(ids) {
+  const from = addDays(today(), -60), n = {}, last = {};
+  S.tx.forEach(t => { if (t.d < from || !['dep', 'pass', 'passout', 'lend', 'repay'].includes(t.t)) return; n[t.acc] = (n[t.acc] || 0) + 1; if (!last[t.acc] || t.d + (t.h || '') > last[t.acc]) last[t.acc] = t.d + (t.h || ''); });
+  return ids.slice().sort((a, b) => (a === 'sg') - (b === 'sg') || (n[b] || 0) - (n[a] || 0) || String(last[b] || '').localeCompare(String(last[a] || '')) || ids.indexOf(a) - ids.indexOf(b));
+}
+function payFlush() {
+  // enregistre les montants tapés dans le Jour de paie (sur iPhone, toucher Payer peut arriver avant la fin de la saisie)
+  document.querySelectorAll('.pdin').forEach(el => { const [sid, key] = (el.dataset.pkey || '').split('#'); if (!sid || !key) return;
+    S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(el.value); if (key.startsWith('payFam|')) S.payFam = num(el.value); });
+  save();
+}
 function paydayModal(id) {
   // jour de paie = tes budgets du cycle : 50 % réservés à l'épargne, le reste réparti sur tes charges fixes.
   // Rien n'est payé ni transféré ici : chaque ligne a son bouton, à toucher le jour où tu fais vraiment l'opération.
@@ -1428,7 +1440,7 @@ function renderSaisie() {
     // choix du compte : une seule ligne avec le compte choisi ; on la touche pour voir la liste, on touche un compte, la liste se referme
     const accName = id => id === 'ep' ? 'Épargne' : (accOf(id) ? accOf(id).name : '');
     const accTiles = (sel, act, withEp) => {
-      const ids = (withEp ? S.acc : daily()).map(x => x.id).concat(withEp ? ['ep'] : []);
+      const ids = byUse((withEp ? S.acc : daily()).map(x => x.id)).concat(withEp ? ['ep'] : []);
       const bal = id => id === 'ep' ? epFree() : B[id];
       const CHEV = '<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>', CHK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
       const ico = id => id === 'ep' ? '<span class="lg sm ep">É</span>' : logo(id, true);
@@ -2019,7 +2031,7 @@ try {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, v = b.dataset.v;
-  if (b.dataset.pay) ui.payRet = true;
+  if (b.dataset.pay) { ui.payRet = true; payFlush(); } // le montant que tu viens de taper compte, même sans avoir quitté la case
   switch (act) {
     case 'tab': ui.tab = v; ui.sub = null; if (v === 'analyses') ui.aMk = null; if (v === 'budget') ui.bMk = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
     case 'accView': ui.accId = v; ui.cMk = null; ui.cAll = false; ui.sub = 'compte'; render(); $('view').scrollTop = 0; break;
@@ -2378,6 +2390,7 @@ document.addEventListener('change', e => {
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
 document.addEventListener('input', e => {
+  if (e.target.classList && e.target.classList.contains('pdin')) { const [sid, key] = (e.target.dataset.pkey || '').split('#'); if (sid && key) { S.payAlloc = S.payAlloc || {}; (S.payAlloc[sid] = S.payAlloc[sid] || {})[key] = num(e.target.value); if (key.startsWith('payFam|')) S.payFam = num(e.target.value); } }
   if (e.target.id === 'jQ') { ui.jq = e.target.value; const r = $('jRes'); if (r && ui.jq.trim()) { r.innerHTML = jResults(); return; } const pos = e.target.selectionStart; render(); const q = $('jQ'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (/^ev(Goal|Mo|Chg|Mult|Day|Start)$/.test(e.target.id)) evPreview();
   if ((e.target.id === 'dTotal' || e.target.id === 'dRepay') && $('dRate')) { const b = num($('dTotal').value), r = num($('dRepay')?.value || ''); $('dRate').textContent = b && r > b ? `Intérêts ${m(r - b)} · soit ${rateTxt(r - b, b)}` : b && r && r < b ? 'Le montant à rembourser est plus petit que l\'emprunt' : ''; }
