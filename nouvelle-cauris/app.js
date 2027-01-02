@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05t'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05u'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1762,14 +1762,23 @@ function pickSug(f) {
 function rowW(c) { const w = parseFloat(String(c.qw || '').replace(',', '.')); return w > 0 ? {wv:w, wu:c.qwu === 'g' ? 'g' : 'kg'} : null; }
 function rowReset(c) { c.qn = ''; c.qp = ''; c.qw = ''; c.qq = 1; c.qwu = 'kg'; }
 // un article saisi d'un coup : nom, poids, quantité et prix à l'unité ; le dernier ajouté passe en haut de la liste
+// ta liste préparée à la maison : au magasin, tu touches un article pour l'ajouter, il se coche ; les articles achetés quittent la liste à l'enregistrement
+const listDone = (c, l) => (c.items || []).some(x => x.lid === l.id || itemKey(x.n) === itemKey(l.n));
+function listAdd() { const el = $('mlIn'), n = String(el && el.value || '').trim().slice(0, 60); if (!n) return; S.list = S.list || []; if (!S.list.some(x => itemKey(x.n) === itemKey(n))) S.list.push({id:uid(), n}); save(); render(); const f = $('mlIn'); if (f && f.focus) f.focus(); }
+function listHtml(c) { const l = S.list || []; if (!l.length) return ''; const todo = l.filter(x => !listDone(c, x)), done = l.filter(x => listDone(c, x));
+  return `<div class="clst"><small>Ta liste · ${done.length}/${l.length}</small><div class="chips">${todo.map(x => `<button class="chip" data-act="scList" data-v="${x.id}">${esc(x.n)}</button>`).join('')}${done.map(x => `<span class="chip done">✓ ${esc(x.n)}</span>`).join('')}</div></div>`; }
+// ce qui reste sur la ligne du budget de la course (Nourriture) pour le cycle, cette course comprise
+function courseRest(c) { const mk = mkOf(c.d), pl = planOf(mk)[c.cat] || 0; if (!pl) return ''; const spent = spentCat(c.cat, mk) - (c.editId ? ((S.tx.find(t => t.id === c.editId) || {}).amt || 0) : 0), left = pl - spent - (c.total || 0);
+  return `${esc(c.cat)} : <b class="${left < 0 ? 'neg' : ''}">${left < 0 ? 'dépassé de ' + m(-left) : 'reste ' + m(left)}</b>`; }
 function courseAddQuick() {
   const c = ui.scan; if (!c) return; const n = String(c.qn || '').trim(); if (!n) return;
   const prev = pastArts().find(a => a.k === itemKey(n)), u = String(c.qp).trim() === '' && prev ? prev.p : snum(c.qp), q = Math.max(1, Math.min(99, c.qq || 1));
   const w = rowW(c) || (prev && prev.wv && itemKey(prev.n) === itemKey(n) ? {wv:prev.wv, wu:prev.wu} : null);
   const j = c.items.findIndex(x => itemKey(x.n) === itemKey(n) && Math.round((+x.p || 0) / (x.q || 1)) === Math.round(+u || 0) && String(x.wv || '') + (x.wu || '') === (w ? String(w.wv) + w.wu : ''));
   if (j >= 0) { const same = c.items.splice(j, 1)[0]; same.q = Math.min(99, (same.q || 1) + q); same.p = Math.round((+u || 0) * same.q); c.items.push(same); } // le même article : une seule ligne, quantités additionnées
-  else c.items.push(Object.assign({n:prev && itemKey(prev.n) === itemKey(n) ? prev.n : n, q, p:Math.round((+u || 0) * q)}, w || {}));
-  rowReset(c); courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); // tout de suite : l'iPhone garde le clavier ouvert
+  else c.items.push(Object.assign({n:prev && itemKey(prev.n) === itemKey(n) ? prev.n : n, q, p:Math.round((+u || 0) * q)}, w || {}, c.fromList ? {lid:c.fromList} : {}));
+  if (j >= 0 && c.fromList) c.items[c.items.length - 1].lid = c.fromList;
+  c.fromList = null; rowReset(c); courseModal(); const el = $('cQn'); if (el && el.focus) el.focus(); // tout de suite : l'iPhone garde le clavier ouvert
 }
 const wTxt = x => x && +x.wv > 0 ? String(x.wv).replace('.', ',') + ' ' + (x.wu === 'g' ? 'g' : 'kg') : '';
 // la course ouverte est gardée à chaque changement (articles, trajet, magasin…), sur le téléphone et en ligne : rien ne se perd si l'appli se ferme
@@ -1829,6 +1838,7 @@ function trSplit(c) { const sd = d => (c.trips || []).filter(x => (x.dir || 'a')
 function courseLive() {
   const c = ui.scan; if (!c) return; if (c.auto) c.total = courseSum(c); const tr = legTot(c);
   const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+  const rs = $('cRest'); if (rs) rs.innerHTML = courseRest(c);
   set('cTot', m(c.total)); set('cTotH', c.total + tr ? nb(c.total + tr) : ''); set('cAll', m(c.total + tr)); set('cAllS', `${m(c.total)} d'articles + ${m(tr)} de trajet`); set('cTr', m(tr)); set('cTrS', trSplit(c));
   const tw = $('cTrW'); if (tw && tw.style) tw.style.display = tr ? '' : 'none';
   ['a', 'r'].forEach(d => set('cSub' + d, (() => { const s2 = (c.trips || []).filter(x => (x.dir || 'a') === d).reduce((q, x) => q + (+x.amt || 0), 0); return s2 ? m(s2) : ''; })()));
@@ -1847,8 +1857,9 @@ function courseModal() {
   <div class="cadd"><label class="cf"><small>Article</small><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Ex. poulet" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"></label></div>
   <div class="cadd cadd2"><div class="cf cfw"><small>Poids</small><span class="cwi"><input id="cQw" data-sc="qw" inputmode="decimal" value="${esc(c.qw || '')}" placeholder="—" enterkeyhint="next" aria-label="Poids"><button class="wu${c.qwu !== 'g' ? ' on' : ''}" data-act="scQwu" data-v="kg">kg</button><button class="wu${c.qwu === 'g' ? ' on' : ''}" data-act="scQwu" data-v="g">g</button></span></div><div class="cf cfq"><small>Qté</small><span class="cq${(c.qq || 1) > 1 ? ' on' : ''}" id="cQqs"><button data-act="scQq" data-v="-1" aria-label="Moins">−</button><b id="cQq">${c.qq || 1}</b><button data-act="scQq" data-v="1" aria-label="Plus">+</button></span></div><label class="cf cfp"><small>Prix</small><input id="cQp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="0" enterkeyhint="done" aria-label="Prix à l'unité"></label><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="chips csug" id="cSug">${sugHtml()}</div>
+  ${c.editId ? '' : listHtml(c)}
   ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" autocomplete="off" autocorrect="off" aria-label="Article"><span class="cdf" id="cDf${i}">${priceDiff(x, lastBuy(x.n, c.editId))}</span></div><span class="cq${(x.q || 1) > 1 ? ' on' : ''}"><button data-act="scQ" data-v="${i}|-1" aria-label="Moins">−</button><b>${x.q || 1}</b><button data-act="scQ" data-v="${i}|1" aria-label="Plus">+</button></span><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(Math.round((+x.p || 0) / (x.q || 1))) || ''}" placeholder="0" aria-label="Prix à l'unité"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div><div class="cmeta"><span class="cw">${+x.wv > 0 || c.wOpen === i ? `<input id="cW${i}" data-sc="wv" data-i="${i}" inputmode="decimal" value="${x.wv ? esc(String(x.wv).replace('.', ',')) : ''}" placeholder="Poids" aria-label="Poids"><button class="wu${x.wu !== 'g' ? ' on' : ''}" data-act="scWu" data-v="${i}|kg">kg</button><button class="wu${x.wu === 'g' ? ' on' : ''}" data-act="scWu" data-v="${i}|g">g</button>` : `<button class="cwb" data-act="scWOpen" data-v="${i}">+ poids</button>`}</span><span class="clt" id="cLt${i}">${(x.q || 1) > 1 ? `${x.q} × ${nb(Math.round(x.p / x.q))} = <b>${nb(x.p)}</b>` : ''}</span></div><div class="chips csug lsug" id="cLs${i}"></div>`).reverse().join('')}</div>` : ''}
-  ${c.auto && !c.totEdit ? `<div class="ctot2"><div><span>Total payé</span><small>${c.items.length ? c.items.length + ' article' + (c.items.length > 1 ? 's' : '') : 'Ajoute tes articles'}</small></div><b id="cTot">${m(c.total)}</b></div><div class="rva" style="margin-left:0"><button class="rvl" data-act="scTotEdit">Ajuster le total</button></div>`
+  ${c.auto && !c.totEdit ? `<div class="ctot2"><div><span>Total payé</span><small>${c.items.length ? c.items.length + ' article' + (c.items.length > 1 ? 's' : '') : 'Ajoute tes articles'}</small><small class="crst" id="cRest">${courseRest(c)}</small></div><b id="cTot">${m(c.total)}</b></div><div class="rva" style="margin-left:0"><button class="rvl" data-act="scTotEdit">Ajuster le total</button></div>`
     : `<div class="ctot"><span>Total payé</span><input id="cTotIn" inputmode="numeric" data-sc="total" value="${c.total ? nb(c.total) : ''}" placeholder="0" aria-label="Total payé"><span>FCFA</span></div>${c.items.length && sum !== c.total ? `<div class="sub" style="margin-top:6px">Tes articles font ${m(sum)}. <button class="rvl" data-act="scAuto">Prendre ce total</button></div>` : ''}`}
   <div class="lab">Payé avec</div>${courseAcc(c.acc, 'm', 'scAcc')}
   <div class="lab">Budget</div>
@@ -1878,7 +1889,7 @@ function courseSave() {
   S.tx = S.tx.filter(x => !(x.trip && x.link === cid));
   (c.trips || []).filter(x => +x.amt > 0 && accOf(x.acc)).forEach(x => { const f = String(x.from || '').trim().slice(0, 40), to = String(x.to || '').trim().slice(0, 40);
     S.tx.push({id:uid(), t:'dep', amt:Math.round(+x.amt), acc:x.acc, cat:CATS().includes('Déplacements') ? 'Déplacements' : 'Autre', need:'besoin', label:'Transport · ' + (f || to ? (f || '…') + ' → ' + (to || '…') : (c.store || 'courses')) + (x.mode ? ' (' + x.mode + ')' : ''), d:co.d, h:co.h, link:cid, trip:1, leg:{dir:x.dir || 'a', from:f, to, mode:x.mode || ''}}); });
-  const ed = !!c.editId; if (!ed) delete S.courseDraft; ui.scan = null; save(); closeSheet(); render();
+  const ed = !!c.editId; if (!ed) { delete S.courseDraft; if ((S.list || []).length) S.list = S.list.filter(x => !listDone(c, x)); } ui.scan = null; save(); closeSheet(); render();
   toast(ed ? 'Course modifiée' : `Course enregistrée · ${m(c.total + legTot(c))}`);
 }
 function courseEdit(id) {
@@ -1928,6 +1939,7 @@ function vCourses() {
   return `${backBtn()}<div class="sub">Courses</div><h1>Mes courses</h1>
   <div class="lk" style="margin-top:14px"><div><b>${m(tot)}</b><span>en courses ce cycle</span></div><div><b>${cyc.length}</b><span>course${cyc.length > 1 ? 's' : ''}</span></div></div>
   <button class="scanl" data-act="courseNew" style="margin-top:14px">${SCAN_ICO}<span>${S.courseDraft ? 'Reprendre ta course' : 'Saisir une course'}</span></button>
+  <h2>Ta liste</h2><div class="mlst">${(S.list || []).map(x => `<div class="mli"><span>${esc(x.n)}</span><button class="cx" data-act="mlDel" data-v="${x.id}" aria-label="Retirer">×</button></div>`).join('')}<div class="cadd mla"><label class="cf"><small>${(S.list || []).length ? 'Ajouter' : 'Ce que tu comptes acheter'}</small><input id="mlIn" placeholder="Ex. riz" autocomplete="off" autocorrect="off" enterkeyhint="done" aria-label="Article à acheter"></label><button class="cplus" data-act="mlAdd" aria-label="Ajouter à la liste"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div>
   ${(() => { if (!l.length) return ''; const ch = l.slice(0, 10).reverse(), v = ch.map(c => ({c, a:c.amt, t:tripsOf(c.id).reduce((q, x) => q + x.amt, 0)})), tot = v.map(x => x.a + x.t), mx = Math.max(...tot, 1), avg = Math.round(tot.reduce((q, x) => q + x, 0) / tot.length), H = 96;
     // une colonne par course, de la plus ancienne à la plus récente : on voit tout de suite si ça monte ou si ça baisse ; touche une colonne pour la voir
     const sel = ui.cbSel != null && ui.cbSel < v.length ? ui.cbSel : v.length - 1, cs = v[sel], k2 = n => n >= 1000 ? (Math.round(n / 100) / 10).toString().replace('.', ',') + 'k' : String(n);
@@ -2589,7 +2601,14 @@ document.addEventListener('click', async e => {
     case 'scLinePick': if (ui.scan) { const j = v.indexOf('|'), i = +v.slice(0, j), a = pastArts().find(x => x.k === v.slice(j + 1)), it = ui.scan.items[i]; if (a && it) { const q = it.q || 1; it.n = a.n; if (a.wv && !it.wv) { it.wv = a.wv; it.wu = a.wu; } it.p = Math.round(unitP(a.p, a.q) * q); courseModal(); } } break;
     case 'cbSel': ui.cbSel = +v; render(); break;
     case 'artOpen': ui.artOpen = ui.artOpen === v ? null : v; render(); break;
-    case 'scPickF': if (ui.scan) { ui.scan[b.dataset.k === 'store' ? 'store' : 'title'] = v; courseModal(); } break;
+    case 'scPickF': if (ui.scan) { const c = ui.scan, k = b.dataset.k === 'store' ? 'store' : 'title'; c[k] = v;
+      // ta course habituelle : le magasin, le compte, le budget et le trajet de la dernière fois, tu ne saisis que les articles du jour
+      if (k === 'title' && !c.editId) { const last = courses().find(t => itemKey(t.title) === itemKey(v)); if (last) { if (!String(c.store || '').trim() && last.shop) c.store = last.shop; if (accOf(last.acc)) c.acc = last.acc; if (CATS().includes(last.cat)) c.cat = last.cat;
+        if (!(c.trips || []).length) c.trips = tripsOf(last.id).map(x => Object.assign({amt:x.amt, acc:x.acc, dir:'a', from:'', to:'', mode:''}, x.leg || {}, {ok:true})); toast('Repris de ta dernière course « ' + v + ' »'); } }
+      courseModal(); } break;
+    case 'scList': if (ui.scan) { const it = (S.list || []).find(x => x.id === v); if (it) { ui.scan.qn = it.n; ui.scan.fromList = it.id; courseModal(); const el = $('cQp'); if (el && el.focus) el.focus(); } } break;
+    case 'mlAdd': listAdd(); break;
+    case 'mlDel': S.list = (S.list || []).filter(x => x.id !== v); save(); render(); break;
     case 'scDrop': delete S.courseDraft; ui.scan = null; save(); closeSheet(); render(); toast('Course abandonnée', false); break;
     case 'sTrajet': if (saisie) { const lt = S.tx.slice().reverse().find(x => x.t === 'dep' && TRANS.includes(x.cat) && !x.trip); saisie.cat = lt ? lt.cat : 'Transport travail'; saisie.trajet = true; saisie.catOpen = false; renderSaisie(); try { const sc = document.querySelector('#sheet .in'); if (sc) sc.scrollTop = 0; } catch (e) {} const el = $('sLf'); if (el && el.focus) el.focus(); } break;
     case 'sLegMode': if (saisie) { saisie.mode2 = saisie.mode2 === v ? '' : v; renderSaisie(); } break;
@@ -2816,6 +2835,7 @@ document.addEventListener('focusout', e => { if (e.target.dataset && e.target.da
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('sheet').classList.contains('on')) closeSheet();
   if (saisie && e.key === 'Enter' && document.activeElement.id === 'sAmt') { e.preventDefault(); $('sAmt').blur(); }
+  if (e.key === 'Enter' && document.activeElement && document.activeElement.id === 'mlIn') { e.preventDefault(); listAdd(); }
   if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQn') { e.preventDefault(); const p = $('cQp'); if (p && p.focus) p.focus(); }
   else if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQw') { e.preventDefault(); const p = $('cQp'); if (p && p.focus) p.focus(); }
   else if (ui.scan && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'cQp') { e.preventDefault(); courseAddQuick(); }

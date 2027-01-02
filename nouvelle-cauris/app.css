@@ -972,3 +972,6 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .cc small{font-size:9.5px;color:var(--sub);font-variant-numeric:tabular-nums;line-height:1;margin-bottom:2px}.cc.on small{color:var(--brand);font-weight:600}
 .cc span{font-size:9.5px;color:var(--sub);line-height:1;margin-top:5px;height:9px}.cc.on span{color:var(--ink)}
 .ccw .cavg{z-index:0}.ccw .cavg span{position:absolute;right:0;top:-13px;font-size:9.5px;color:var(--sub)}
+.clst{margin-top:14px}.clst small{display:block;font-size:11px;color:var(--sub);margin-bottom:6px;letter-spacing:.02em}.chip.done,.app.dark .sai .chip.done{color:var(--sub);text-decoration:line-through;opacity:.6;border-color:transparent}
+.crst{margin-top:1px}.crst b{color:var(--brand);font-weight:600}.crst b.neg{color:var(--sub)}
+.mlst{margin-top:2px}.mli{display:flex;align-items:center;justify-content:space-between;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}.app.dark .mli{border-bottom-color:#1f1f1f}.mla{margin-top:6px}
