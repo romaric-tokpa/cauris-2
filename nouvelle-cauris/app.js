@@ -14,7 +14,7 @@ const isNeg = v => /^\s*[-−]/.test(String(v ?? ''));
 const snum = v => (isNeg(v) ? -1 : 1) * num(v);
 const sfmt = n => n < 0 ? '−' + nb(-n) : n ? nb(n) : '';
 const sgnBtn = id => `<button class="sgn" type="button" data-act="sgn" data-v="${id}" aria-label="Solde négatif ou positif">±</button>`;
-const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05j'; // BUILD = la fin de la version du service worker (sw.js)
+const KEY = 'cauris-v1', VERSION = '1.0.0', BUILD = '05k'; // BUILD = la fin de la version du service worker (sw.js)
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -1811,7 +1811,7 @@ function courseModal() {
   <div class="chips csug" id="cShs">${pickSug('store')}</div>
   <div class="cadd"><label class="cf"><small>Article</small><input id="cQn" data-sc="qn" value="${esc(c.qn || '')}" placeholder="Ex. poulet" autocomplete="off" autocorrect="off" enterkeyhint="next" aria-label="Article"></label><label class="cf cfp"><small>Prix</small><input id="cQp" data-sc="qp" inputmode="numeric" value="${esc(c.qp || '')}" placeholder="0" enterkeyhint="done" aria-label="Prix"></label><button class="cplus" data-act="scQuick" aria-label="Ajouter l'article"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div class="chips csug" id="cSug">${sugHtml()}</div>
-  ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" autocomplete="off" autocorrect="off" aria-label="Article"><span class="cdf" id="cDf${i}">${priceDiff(x, lastBuy(x.n, c.editId))}</span></div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" placeholder="0" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div><div class="chips csug lsug" id="cLs${i}"></div>`).join('')}</div>` : `<div class="sub" style="margin-top:10px">Tape un article et son prix, puis +. Tes articles habituels reviennent ici avec leur dernier prix.</div>`}
+  ${c.items.length ? `<div class="cl">${c.items.map((x, i) => `<div class="clr e"><div class="cn"><input data-sc="n" data-i="${i}" value="${esc(x.n)}" autocomplete="off" autocorrect="off" aria-label="Article"><span class="cdf" id="cDf${i}">${priceDiff(x, lastBuy(x.n, c.editId))}</span></div><input class="cp" inputmode="numeric" data-sc="p" data-i="${i}" value="${sfmt(+x.p) || ''}" placeholder="0" aria-label="Prix"><button class="cx" data-act="scDel" data-v="${i}" aria-label="Retirer">×</button></div><div class="chips csug lsug" id="cLs${i}"></div>`).join('')}</div>` : ''}
   ${c.auto && !c.totEdit ? `<div class="ctot2"><div><span>Total payé</span><small>${c.items.length ? c.items.length + ' article' + (c.items.length > 1 ? 's' : '') : 'Ajoute tes articles'}</small></div><b id="cTot">${m(c.total)}</b></div><div class="rva" style="margin-left:0"><button class="rvl" data-act="scTotEdit">Ajuster le total</button></div>`
     : `<div class="ctot"><span>Total payé</span><input id="cTotIn" inputmode="numeric" data-sc="total" value="${c.total ? nb(c.total) : ''}" placeholder="0" aria-label="Total payé"><span>FCFA</span></div>${c.items.length && sum !== c.total ? `<div class="sub" style="margin-top:6px">Tes articles font ${m(sum)}. <button class="rvl" data-act="scAuto">Prendre ce total</button></div>` : ''}`}
   <div class="lab">Payé avec</div>${courseAcc(c.acc, 'm', 'scAcc')}
