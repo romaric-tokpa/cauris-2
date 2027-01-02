@@ -1,6 +1,6 @@
 /* Cauris, service worker : l'appli s'ouvre sans réseau.
    Les données ne passent jamais par ici : elles restent dans le stockage du téléphone. */
-const VERSION = 'cauris-2027-01-03o';
+const VERSION = 'cauris-2027-01-03p';
 const SHELL = [
   './', './index.html', './app.css', './app.js', './xlsx.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png'

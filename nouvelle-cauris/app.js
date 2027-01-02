@@ -718,7 +718,9 @@ const effOn = (t, id) => {
   return t.amt; // rev, adj, wishout
 };
 function vCompte() {
-  const a = accOf(ui.accId); if (!a) return backBtn() + '<div class="empty">Compte introuvable</div>';
+  const isE = String(ui.accId).startsWith('ep:'), ex = isE ? envOf(ui.accId.slice(3)) : null;
+  const a = isE ? (ex && {id:ui.accId, name:ex.name, start:ex.start || 0}) : accOf(ui.accId); if (!a) return backBtn() + '<div class="empty">Compte introuvable</div>';
+  const bal = isE ? E[ex.id] : B[a.id];
   const mk = ui.cMk || mkOf(today()), all = !!ui.cAll;
   const mine = S.tx.filter(t => effOn(t, a.id) !== 0 || (t.acc === a.id || t.to === a.id));
   const list = sortTx(mine.filter(t => all || inMk(t, mk)));
@@ -727,8 +729,8 @@ function vCompte() {
   const days = []; list.forEach(t => { const g = days[days.length - 1]; if (g && g.d === t.d) g.l.push(t); else days.push({d:t.d, l:[t]}); });
   const row = t => { const v = effOn(t, a.id); return txRow(t).replace(/<span class="amt[^"]*">[^<]*<\/span><\/button>$/, `<span class="amt ${v > 0 ? 'pos' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${m(Math.abs(v))}</span></button>`); };
   const canNext = mk < mkOf(today()), canPrev = mk > mkOf(S.since || today());
-  return `${backBtn()}<div class="acch">${logo(a.id, true)}<h1>${esc(a.name)}</h1></div>
-  <div class="big ${B[a.id] < 0 ? 'neg' : ''}" data-count="${B[a.id]}">${m(B[a.id])}<small>FCFA</small></div>
+  return `${backBtn()}<div class="acch">${isE ? epIco(ex) : logo(a.id, true)}<h1>${esc(a.name)}</h1></div>
+  <div class="big ${bal < 0 ? 'neg' : ''}" data-count="${bal}">${m(bal)}<small>FCFA</small></div>
   <div class="seg jsc">${[[0, 'Par cycle'], [1, 'Tout']].map(([k, l]) => `<button class="${(all ? 1 : 0) === k ? 'on' : ''}" data-act="cAll" data-v="${k}">${l}</button>`).join('')}</div>
   ${all ? '' : `<div class="mnav"><button data-act="cMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cycleRange(mk).start)} – ${fmtShort(cycleRange(mk).end)}</span></b><button data-act="cMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>`}
   ${list.length ? `<div class="jtot"><span>${list.length} opération${list.length > 1 ? 's' : ''}</span>${inn ? `<span>entrées <b class="in">${m(inn)}</b></span>` : ''}${out ? `<span>sorties <b>${m(out)}</b></span>` : ''}</div>` : ''}
@@ -814,16 +816,11 @@ function incomeHtml(pred) {
 }
 // jours sans dépense du cycle : un point par jour écoulé (virements, épargne et remboursements ne comptent pas)
 function noSpendHtml(mk) {
-  // un point par jour du cycle, comme la Reconstitution : plein = rien dépensé, vide = dépense, pointillé = à venir ; toucher un point montre le jour
+  // un point par jour du cycle, comme la Reconstitution : plein = rien dépensé, vide = dépense, pâle = à venir
   const {start, end} = cycleRange(mk), t = today(), last = end < t ? end : t; if (start > last) return '';
-  const spentOn = d => S.tx.reduce((q, x) => q + (x.d === d ? (x.t === 'dep' ? x.amt : 0) + feeOf(x) : 0), 0);
-  const days = []; for (let d = start; d <= end; d = addDays(d, 1)) { const fut = d > last, sp = fut ? 0 : spentOn(d); days.push({d, fut, sp, free: !fut && !S.tx.some(x => x.t === 'dep' && x.d === d)}); }
-  const past = days.filter(x => !x.fut), n = past.filter(x => x.free).length;
-  let best = 0, run = 0; past.forEach(x => { run = x.free ? run + 1 : 0; best = Math.max(best, run); });
-  const sel = days.find(x => x.d === ui.nsdSel && !x.fut);
-  return `<div class="lbl" style="margin-top:18px">Jours sans dépense</div>
-  <div class="nsdd">${days.map((x, i) => x.fut ? `<i class="fu"></i>` : `<button class="${x.free ? 'on' : ''}${x.d === t ? ' td' : ''}${sel && sel.d === x.d ? ' sel' : ''}" data-act="nsdPick" data-v="${x.d}" aria-label="${fmtShort(x.d)}" style="animation-delay:${Math.min(i * 25, 700)}ms"></button>`).join('')}</div>
-  <div class="nsdl">${sel ? `${cap(fmtDay(sel.d))} · ${sel.free ? (sel.sp ? 'aucune dépense, ' + m(sel.sp) + ' de frais' : 'aucune dépense') : m(sel.sp) + ' dépensés'}` : `<b>${n}</b> jour${n > 1 ? 's' : ''} sans dépense sur ${past.length}${best > 1 ? ` · meilleure série <b>${best}</b> jours` : ''}`}</div>`;
+  const days = []; for (let d = start; d <= end; d = addDays(d, 1)) days.push(d > last ? 'fu' : S.tx.some(x => x.t === 'dep' && x.d === d) ? '' : 'on');
+  const n = days.filter(c => c === 'on').length;
+  return `<div class="lbl" style="margin-top:18px">Jours sans dépense <small class="nsdn">${n}</small></div><div class="nsdd">${days.map((c, i) => `<i class="${c}" style="animation-delay:${Math.min(i * 25, 700)}ms"></i>`).join('')}</div>`;
 }
 // occasions : ce que chaque étiquette t'a coûté en tout, tous postes confondus
 function occHtml() {
@@ -1631,7 +1628,7 @@ function envDetail(x) {
     ${rows ? `<div class="evrows">${rows}</div>` : `<div class="dnote">Pas d'objectif. Touche Modifier pour en fixer un.</div>`}
     ${yearsOf(x).length ? `<h2>Par année</h2><div class="yrs">${yearsOf(x).map(o => `<div><b>${o.y}</b><span>${o.n} × ${m(g.mo)}</span><div class="bar" style="height:3px"><i style="width:${Math.min(100, Math.round(o.done / o.plan * 100))}%"></i></div><em>${m(o.done)} <small>sur ${m(o.plan)}</small></em>${o.note ? `<small class="yn">${o.note}</small>` : ''}</div>`).join('')}</div>` : ''}
     ${act}${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
-    <h2>Mouvements</h2>
+    <h2 class="row" style="align-items:baseline">Mouvements${hist.length ? `<button class="lnk2 grow" data-act="accViewEp" data-v="${x.id}" style="text-align:right;margin:0">Tout voir ›</button>` : ''}</h2>
     <div class="list jl">${hist.length ? hist.map(txRow).join('') : '<div class="empty">Aucun mouvement</div>'}</div>`);
 }
 function evPreview() {
@@ -1893,7 +1890,7 @@ document.addEventListener('click', async e => {
   switch (act) {
     case 'tab': ui.tab = v; ui.sub = null; if (v === 'analyses') ui.aMk = null; if (v === 'budget') ui.bMk = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
     case 'accView': ui.accId = v; ui.cMk = null; ui.cAll = false; ui.sub = 'compte'; render(); $('view').scrollTop = 0; break;
-    case 'nsdPick': ui.nsdSel = ui.nsdSel === v ? null : v; render(); break;
+    case 'accViewEp': closeSheet(); ui.accId = 'ep:' + v; ui.cMk = null; ui.cAll = true; ui.sub = 'compte'; render(); $('view').scrollTop = 0; break;
     case 'cAll': ui.cAll = v === '1'; render(); break;
     case 'cMk': ui.cMk = v; render(); break;
     case 'go': ui.sub = v; ui.wipeArmed = false; ui.remDel = null; ui.debtDel = null; if (v === 'journal') ui.jMk = mkOf(today()); render(); $('view').scrollTop = 0; break;
