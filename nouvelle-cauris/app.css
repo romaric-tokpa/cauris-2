@@ -860,3 +860,4 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 .rpb div{display:flex;flex-direction:column;align-items:center;gap:6px}.rpb i{width:18px;border-radius:4px;background:#2C2C2C}.rpb i.on{background:var(--brand)}
 .app:not(.dark) .rpb i{background:var(--line)}.app:not(.dark) .rpb i.on{background:var(--brand)}
 .rpb span{font-size:11px;color:var(--sub)}
+.ctr{display:flex;align-items:center;gap:8px;background:none;border:0;color:var(--ink);font:inherit;font-size:14px;padding:0}
