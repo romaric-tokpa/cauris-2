@@ -717,3 +717,8 @@ a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
 /* retour : aucune animation, la page s'affiche tout de suite */
 .scr.still>*,.scr.still *{animation:none!important}
 .held{display:block;margin:-4px 0 8px;font-size:12.5px;color:var(--sub)}
+/* écran du code : touches sans fond, plus grandes, chiffres fins */
+.lock .keys{max-width:300px;gap:14px 26px;margin:26px 0 8px}
+.lock .keys button{background:none!important;box-shadow:none;width:78px;height:78px;border-radius:50%;justify-self:center;color:#fff;font-family:inherit;font-size:34px;font-weight:300;letter-spacing:.02em;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,color .12s ease}
+.lock .keys button:active{transform:scale(.9);color:#E2774F;background:none!important}
+.lock .keys button[data-v="⌫"]{font-size:24px;color:rgba(255,255,255,.6)}
