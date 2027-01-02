@@ -1681,7 +1681,7 @@ function envDetail(x) {
       <div class="evbig"><div class="lbl">${g.gm === 'rembt' ? 'Reçu' : x.locked ? 'Solde bloqué' : 'Solde'}</div><b>${m(main)}</b><small>FCFA</small>${g.gm === 'rembt' ? `<div class="sub">Sur le compte : ${m(g.bal)}</div>` : ''}</div></div>
     ${rows ? `<div class="evrows">${rows}</div>` : `<div class="dnote">Pas d'objectif. Touche Modifier pour en fixer un.</div>`}
     ${yearsOf(x).length ? `<h2>Par année</h2><div class="yrs">${yearsOf(x).map(o => `<div><b>${o.y}</b><span>${o.n} × ${m(g.mo)}</span><div class="bar" style="height:3px"><i style="width:${Math.min(100, Math.round(o.done / o.plan * 100))}%"></i></div><em>${m(o.done)} <small>sur ${m(o.plan)}</small></em>${o.note ? `<small class="yn">${o.note}</small>` : ''}</div>`).join('')}</div>` : ''}
-    ${act}${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
+    ${act}${!x.locked && E[x.id] > 0 ? `<button class="btn gap" data-act="envOut" data-v="${x.id}">Retirer vers un compte du quotidien</button>` : ''}${x.locked ? `<button class="lnk" data-act="interest" data-v="${x.id}">+ Ajouter des intérêts</button>` : ''}
     <h2 class="row" style="align-items:baseline">Mouvements${hist.length ? `<button class="lnk2 grow" data-act="accViewEp" data-v="${x.id}" style="text-align:right;margin:0">Tout voir ›</button>` : ''}</h2>
     <div class="list jl">${hist.length ? hist.map(txRow).join('') : '<div class="empty">Aucun mouvement</div>'}</div>`);
 }
@@ -1949,7 +1949,7 @@ function lpItems(row) {
     if (['dep', 'rev', 'trf'].includes(t.t) && !String(t.acc).startsWith('wish:')) it.push({l:'Modifier', a:'txEdit', v});
     if (t.t === 'pass' && passLeft(v) > 0) it.push({l:'Remettre', a:'passOut', v});
     it.push({l:'Supprimer', a:'txDel', v, del:1}); return it; }
-  if (a === 'editEnv' || a === 'envEditGo') { it.push({l:'Voir le compte', a:'editEnv', v}, {l:'Modifier', a:'envEdit', v}, {l:'Toutes les opérations', a:'accViewEp', v});
+  if (a === 'editEnv' || a === 'envEditGo') { const ex = envOf(v); it.push({l:'Voir le compte', a:'editEnv', v}); if (ex && !ex.locked && E[v] > 0) it.push({l:'Retirer', a:'envOut', v}); it.push({l:'Modifier', a:'envEdit', v}, {l:'Toutes les opérations', a:'accViewEp', v});
     if (!S.tx.some(t => t.acc === 'ep:' + v || t.to === 'ep:' + v)) it.push({l:'Supprimer', a:'envDel', v, del:1}); return it; }
   if (a === 'accView') return [{l:'Voir les opérations', a:'accView', v}, {l:'Nouvelle dépense', a:'lpSaisie', v}];
   if (row.classList.contains('gol')) { const w = row.dataset.v; return [{l:'Voir le compte', a:'editEnv', v:w}, {l:'Modifier', a:'envEdit', v:w}]; }
@@ -2011,6 +2011,7 @@ document.addEventListener('click', async e => {
     }
     case 'lpGo': { const a2 = b.dataset.a; closeSheet(); if (b.dataset.arm) { ui.remDel = v; ui.debtDel = v; } setTimeout(() => lpFire(a2, v), 30); break; }
     case 'lpAsk': ui.modal = 'lp'; openModal(`<div class="lpm"><div class="lpt">Supprimer${ui.lpTitle ? ' « ' + esc(ui.lpTitle) + ' »' : ''} ?</div><button class="lpb del" data-act="lpGo" data-a="${b.dataset.a}" data-v="${esc(v)}"${b.dataset.arm ? ' data-arm="1"' : ''}>Supprimer</button><button class="lpb cancel" data-act="close">Annuler</button></div>`); break;
+    case 'envOut': { const ex = envOf(v); if (!ex || ex.locked) break; closeSheet(); setTimeout(() => openSaisie({mode:'trf', acc:'ep', fromEnv:v, to:'cash', label:'Retrait · ' + ex.name}), 250); break; }
     case 'lpSaisie': openSaisie({mode:'dep', acc:v}); break;
     case 'openSaisie': openSaisie(v === 'trf-ep' ? {mode:'trf', acc:'sg', to:'ep'} : {}); break;
     case 'close': closeSheet(); break;
