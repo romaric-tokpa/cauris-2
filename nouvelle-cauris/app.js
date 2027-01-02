@@ -942,7 +942,6 @@ function vReglages() {
   <h2>Sauvegarde en ligne</h2>
   <div class="card list">
     <div class="it"><span class="dot${SY.on && !SY.err ? ' ok' : ''}"></span><div class="t"><b>${SY.on ? 'Connectée' : 'Pas connectée'}</b>${SY.on ? `<span>${esc(syStatus())}</span>` : ''}</div>${SY.on ? `<button class="btn sm sec" data-act="syNow">Synchroniser</button>` : `<button class="btn sm" data-act="syOpen">Connecter</button>`}</div>
-    ${SY.on ? `<div class="it"><div class="t"><b>Déconnecter ce téléphone</b></div><button class="btn sm sec" data-act="syOff">${ui.syOffArmed ? 'Confirmer' : 'Déconnecter'}</button></div>` : ''}
   </div>
   <h2>Sauvegarde et export</h2>
   <div class="card list">
