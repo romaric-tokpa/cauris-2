@@ -701,13 +701,13 @@ function txRow(t) {
   if (t.t === 'back') return `${open}${ci('Remboursement')}<div class="t"><b>${esc(t.who)} a remboursé</b><span>Argent prêté · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt pos">+${m(t.amt)}</span></button>`;
   if (t.t === 'wish' || t.t === 'wishout') return `${open}${ci('Loisirs')}<div class="t"><b>${t.t === 'wish' ? 'Vers le coffre' : 'Retrait du coffre'} · ${esc(t.label || '')}</b><span>Envie, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt">${m(t.amt)}</span></button>`;
   if (t.t === 'repay') return `${open}${ci('Dettes')}<div class="t"><b>Remboursé · ${esc(S.debts.find(d => d.id === t.debt)?.name || '')}</b><span>Dette, pas une dépense · ${esc(placeName(t.acc))} · ${when}${feeT(t)}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
-  return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
+  return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.tag ? ' · ' + esc(t.tag) : ''}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
 
 const norm = x => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // recherche du journal : libellé, poste, compte, personne, montant (sans accents)
 function jMatch(t, q) { const d = t.debt ? S.debts.find(x => x.id === t.debt)?.name : '';
-  return norm([t.label, t.cat, t.who, d, placeName(t.acc), t.to ? placeName(t.to) : '', t.amt, nb(t.amt)].join(' ')).includes(q); }
+  return norm([t.label, t.cat, t.tag, t.who, d, placeName(t.acc), t.to ? placeName(t.to) : '', t.amt, nb(t.amt)].join(' ')).includes(q); }
 function jResults() {
   const q = norm((ui.jq || '').trim()), mk = ui.jMk || mkOf(today());
   const list = sortTx(S.tx.filter(t => (ui.jAll ? true : inMk(t, mk)) && jMatch(t, q)));
@@ -789,6 +789,13 @@ function noSpendHtml(mk) {
   const n = days.filter(x => x.free).length;
   return `<div class="lbl" style="margin-top:18px">Jours sans dépense</div><div class="nsd">${days.map(x => `<i class="${x.free ? 'on' : ''}" title="${fmtShort(x.d)}"></i>`).join('')}</div><div class="sub">${n} jour${n > 1 ? 's' : ''} sans dépense sur ${days.length}</div>`;
 }
+// occasions : ce que chaque étiquette t'a coûté en tout, tous postes confondus
+function occHtml() {
+  const by = {}; S.tx.forEach(t => { if (t.t === 'dep' && t.tag) { const o = by[t.tag] || (by[t.tag] = {n:0, s:0, last:t.d}); o.n++; o.s += t.amt + (t.fee || 0); if (t.d > o.last) o.last = t.d; } });
+  const l = Object.entries(by).sort((a, b) => b[1].last.localeCompare(a[1].last));
+  if (!l.length) return '';
+  return `<div class="lbl" style="margin-top:18px">Occasions</div><div class="list">${l.map(([g, o]) => `<button class="it" data-act="occOpen" data-v="${esc(g)}"><div class="t"><b>${esc(g)}</b><span>${o.n} dépense${o.n > 1 ? 's' : ''} · ${fmtShort(o.last)}</span></div><span class="amt">${m(o.s)}</span></button>`).join('')}</div>`;
+}
 // tous les postes, du plus gros au plus petit, avec une synthèse en une ligne
 function postesHtml(cats) {
   const l = cats.filter(x => x.s > 0).sort((a, b) => b.s - a.s), tot = l.reduce((q, x) => q + x.s, 0);
@@ -816,7 +823,8 @@ function yearHtml(y) {
   <div class="lbl" style="margin-top:18px">D'où vient l'argent</div>${fixVarHtml(inY)}${incomeHtml(inY)}
   ${cyc.length ? `<div class="lbl" style="margin-top:18px">Chaque cycle</div><div class="ycy">${cyc.map(c => `<div><span class="ycb"><i style="height:${Math.round(c.r / cmax * 100)}%"></i><b style="height:${Math.round(Math.max(c.sv, 0) / cmax * 100)}%"></b></span><small>${MS[+c.k.slice(5) - 1]}</small></div>`).join('')}</div><div class="sub">Trait clair : gagné · terracotta : épargné</div>` : ''}
   <div class="lbl" style="margin-top:18px">Regrets de l'année</div>${regretHtml(inY)}
-  ${postesHtml(cats)}`;
+  ${postesHtml(cats)}
+  ${occHtml()}`;
 }
 function vAnalyses() {
   const t = today(), cmk = mkOf(t), mk = ui.aSeg !== 'jour' && ui.aSeg !== 'semaine' && ui.aMk && ui.aMk < cmk && ui.aMk >= mkOf(S.since) ? ui.aMk : cmk, pmk = prevMk(mk), ms = monthSpent(mk), pms = monthSpent(pmk), td = daySpent(t);
@@ -1347,8 +1355,17 @@ function renderSaisie() {
       <div class="lab">Catégorie</div>
       <button class="crow ${s.catOpen ? 'on' : ''}" data-act="sCatOpen">${ci(s.cat)}<span>${esc(s.cat)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
       ${s.catOpen ? `<div class="cgrid">${CATS().map(c => `<button class="cg ${c === s.cat ? 'on' : ''}" data-act="sCatPick" data-v="${esc(c)}">${ci(c)}<span>${esc(c)}</span></button>`).join('')}</div>` : ''}
+      ${(() => { // reste du poste sur le plan du cycle, avant de valider
+        const mk0 = mkOf(s.d || today()), pl = planOf(mk0)[s.cat]; if (!pl) return '';
+        const left = withoutEdit(() => pl - spentCat(s.cat, mk0)) - num(s.amt) - (s.cat === 'Frais' ? 0 : 0);
+        return `<div class="crest${left < 0 ? ' over' : ''}">${esc(s.cat)} · ${left < 0 ? 'dépassé de ' + m(-left) : 'reste ' + m(left)}</div>`; })()}
       ${s.fee || s.showFee || lf ? feeField : `<button class="lnk2" data-act="sFeeShow">+ Frais de paiement</button>`}
       <div class="ln"><input id="sLabel" placeholder="Note (facultatif)" maxlength="40" value="${esc(s.label)}"></div>
+      ${(() => { // étiquette d'occasion : facultative, tirée de tes propres étiquettes
+        if (!s.tag && !s.tagOpen) return `<button class="lnk2" data-act="sTagShow">+ Occasion</button>`;
+        const tags = [...new Set(S.tx.slice().reverse().map(t => t.tag).filter(Boolean))].slice(0, 8);
+        return `<div class="lab">Occasion</div>${tags.length ? `<div class="chips">${tags.map(g => `<button class="chip ${s.tag === g ? 'on' : ''}" data-act="sTagPick" data-v="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
+        <div class="ln"><input id="sTag" placeholder="Nouvelle occasion (ex. mariage d'Ali)" maxlength="30" value="${esc(s.tag || '')}"></div>`; })()}
       <div class="lab">Besoin ou envie</div>
       <div class="drow"><button class="chip ${s.need === 'besoin' ? 'on' : ''}" data-act="need" data-v="besoin">Besoin</button><button class="chip ${s.need === 'envie' ? 'on' : ''}" data-act="need" data-v="envie">Envie</button><span class="grow"></span>${s.editId ? '' : `<button class="link" data-act="toEnvies" style="font-size:13px">Liste d'envies ›</button>`}</div>`;
     if (s.mode === 'rev') body = `
@@ -1400,7 +1417,7 @@ function saveSaisie() {
   if (!ok) return;
   const base = {id:s.editId || uid(), amt:a, d:s.d || today(), h:s.h || now(), label:(s.label || '').trim()};
   let t;
-  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
+  if (s.mode === 'dep') t = Object.assign(base, {t:'dep', acc:s.acc, cat:s.cat, need:s.need, tag:(s.tag || '').trim().slice(0, 30) || undefined, rem:s.rem || undefined, debt:s.debt || undefined, sched:s.sched != null ? s.sched : undefined, schedD:s.schedD || undefined, fee:fee || undefined});
   else if (s.mode === 'rev') t = Object.assign(base, {t:'rev', acc:s.acc === 'ep' ? 'ep:' + s.env : s.acc, cat:s.revCat});
   else t = Object.assign(base, {t:'trf', acc:src, to:dst, fee});
   snap();
@@ -1479,7 +1496,7 @@ function txModal(id) {
 function txEdit(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
   const pre = {editId:id, mode:t.t, amt:String(t.amt), d:t.d, h:t.h, label:t.label || '', rem:t.rem, debt:t.debt, sched:t.sched, schedD:t.schedD, fee:t.fee ? String(t.fee) : ''};
-  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null});
+  if (t.t === 'dep') Object.assign(pre, {acc:t.acc, cat:t.cat, need:t.need || null, tag:t.tag || ''});
   if (t.t === 'rev') Object.assign(pre, isEp(t.acc) ? {acc:'ep', env:t.acc.slice(3), revCat:t.cat} : {acc:t.acc, revCat:t.cat});
   if (t.t === 'trf') Object.assign(pre, {fee:t.fee ? String(t.fee) : ''}, isEp(t.acc) ? {acc:'ep', fromEnv:t.acc.slice(3)} : {acc:t.acc}, isEp(t.to) ? {to:'ep', env:t.to.slice(3)} : {to:t.to});
   closeSheet(); setTimeout(() => openSaisie(pre), 250);
@@ -1859,6 +1876,9 @@ document.addEventListener('click', async e => {
     case 'photoPick': $('photoIn').value = ''; $('photoIn').click(); break;
     case 'photoDel': snap(); delete S.photo; save(); render(); toast('Photo retirée'); break;
     case 'sCatPick': saisie.cat = v; saisie.catOpen = false; renderSaisie(); break;
+    case 'occOpen': ui.jq = v; ui.jAll = true; ui.tab = 'journal'; ui.sub = null; render(); break;
+    case 'sTagShow': saisie.tagOpen = true; renderSaisie(); setTimeout(() => $('sTag')?.focus(), 50); break;
+    case 'sTagPick': saisie.tag = saisie.tag === v ? '' : v; saisie.tagOpen = true; renderSaisie(); break;
     case 'sCatOpen': saisie.catOpen = !saisie.catOpen; renderSaisie(); break;
     case 'sDay': saisie.d = addDays(today(), +v); if (saisie.d < S.since) saisie.d = S.since; renderSaisie(); break;
     case 'need': saisie.need = saisie.need === v ? null : v; renderSaisie(); break;
@@ -2152,6 +2172,7 @@ document.addEventListener('input', e => {
   if ((e.target.id === 'dTotal' || e.target.id === 'dRepay') && $('dRate')) { const b = num($('dTotal').value), r = num($('dRepay')?.value || ''); $('dRate').textContent = b && r > b ? `Intérêts ${m(r - b)} · soit ${rateTxt(r - b, b)}` : b && r && r < b ? 'Le montant à rembourser est plus petit que l\'emprunt' : ''; }
   const el = e.target;
   if (el.id === 'sLabel') saisie.label = el.value;
+  if (el.id === 'sTag') saisie.tag = el.value;
   if (el.id === 'schedTxt') schedPreview();
   if (el.id === 'sAmt') { saisie.amt = String(num(el.value) || '').slice(0, 9); renderSaisie(); const f = $('sAmt'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
   if (el.id === 'sFee') { saisie.fee = String(num(el.value) || ''); renderSaisie(); const f = $('sFee'); f.focus(); try { const l = f.value.length; f.setSelectionRange(l, l); } catch (x) {} }
