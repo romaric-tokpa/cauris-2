@@ -398,6 +398,28 @@ const debtLeft = d => {
   return Math.max(0, (d.left || 0) - debtPaid(d));
 };
 const debtsTotal = () => S.debts.reduce((s, d) => s + debtLeft(d), 0);
+// patrimoine net à une date : refait le calcul avec les seules opérations jusqu'à ce jour (rien de prévu)
+function nwAt(day) {
+  const allTx = S.tx, allD = S.debts;
+  try {
+    S.tx = allTx.filter(t => t.d <= day);
+    S.debts = allD.filter(d => { const b = allTx.find(t => t.t === 'borrow' && t.debt === d.id); return !b || b.d <= day; });
+    calc(); return reste() + epTotal() + wishTotal() - debtsTotal();
+  } finally { S.tx = allTx; S.debts = allD; calc(); }
+}
+function nwCurve() {
+  if (!S.since) return '';
+  const t = today(), pts = [{d:addDays(S.since, -1), l:'Départ'}];
+  for (let k = mkOf(S.since); k < mkOf(t); k = nextMk(k)) pts.push({d:cycleRange(k).end, l:MS[+k.slice(5) - 1]});
+  pts.push({d:t, l:'Auj.'});
+  const v = pts.map(p => nwAt(p.d)); if (v.length < 2) return '';
+  const W = 300, H = 64, lo = Math.min(...v), hi = Math.max(...v), rg = hi - lo || 1;
+  const xy = v.map((y, i) => [Math.round(i / (v.length - 1) * (W - 8) + 4), Math.round(H - 6 - (y - lo) / rg * (H - 14))]);
+  const d0 = v[v.length - 1] - v[0];
+  return `<div class="nwc"><div class="nwh"><span>Depuis le ${fmtShort(S.since)}</span><b class="${d0 >= 0 ? 'up' : ''}">${S.hide ? '•••' : (d0 >= 0 ? '+' : '−') + m(Math.abs(d0))}</b></div>
+  <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${xy.map(p => p.join(',')).join(' ')}"/>${xy.map((p, i) => i === xy.length - 1 ? `<circle cx="${p[0]}" cy="${p[1]}" r="3"/>` : '').join('')}</svg>
+  <div class="nwl">${pts.map(p => `<span>${p.l}</span>`).join('')}</div></div>`;
+}
 const ecartsMk = mk => S.tx.reduce((s, t) => s + (t.t === 'adj' && inMk(t, mk) && t.amt < 0 ? -t.amt : 0), 0);
 const sortTx = list => list.slice().sort((a, b) => (b.d + b.h).localeCompare(a.d + a.h) || S.tx.indexOf(b) - S.tx.indexOf(a));
 const m = n => S.hide ? '•••••' : nb(n);
@@ -745,6 +767,13 @@ function vBudget() {
   <div class="inline" style="justify-content:center"><button class="btn sm sec" data-act="plan" data-v="${mk}">Modifier le plan</button><button class="btn sm sec" data-act="cats">Postes</button></div>`;
 }
 
+// salaire fixe et variable : la part d'un salaire au-dessus de ton fixe, plus tes commissions
+function fixVarHtml(pred) {
+  if (!S.fixe) return '';
+  let fx = 0, vr = 0; S.tx.forEach(t => { if (t.t !== 'rev' || !pred(t)) return; if (t.cat === 'Salaire') { const f = Math.min(t.amt, S.fixe); fx += f; vr += t.amt - f; } else if (t.cat === 'Commission') vr += t.amt; });
+  if (!fx && !vr) return '';
+  return `<div class="fxv">Fixe <b>${m(fx)}</b> · variable <b class="v">${m(vr)}</b></div>`;
+}
 // d'où vient l'argent : revenus par type (les remboursements de prêts faits ne sont pas des revenus)
 function incomeHtml(pred) {
   const by = {}; S.tx.forEach(t => { if (t.t === 'rev' && t.cat !== 'Remboursement' && pred(t)) by[t.cat || 'Autre'] = (by[t.cat || 'Autre'] || 0) + t.amt; });
@@ -752,6 +781,13 @@ function incomeHtml(pred) {
   if (!tot) return '<div class="sub" style="padding:6px 0">Aucun revenu saisi</div>';
   return `<div class="inc"><span class="incb">${l.map(([c, v], i) => `<i style="flex:${v};background:${i ? shade(i) : 'var(--brand)'}"></i>`).join('')}</span>
   ${l.map(([c, v], i) => `<div class="incr"><em style="background:${i ? shade(i) : 'var(--brand)'}"></em><span>${esc(c)}</span><b>${m(v)}</b><small>${Math.round(v / tot * 100)} %</small></div>`).join('')}</div>`;
+}
+// jours sans dépense du cycle : un point par jour écoulé (virements, épargne et remboursements ne comptent pas)
+function noSpendHtml(mk) {
+  const {start, end} = cycleRange(mk), t = today(), last = end < t ? end : t; if (start > last) return '';
+  const days = []; for (let d = start; d <= last; d = addDays(d, 1)) days.push({d, free: !S.tx.some(x => x.t === 'dep' && x.d === d)});
+  const n = days.filter(x => x.free).length;
+  return `<div class="lbl" style="margin-top:18px">Jours sans dépense</div><div class="nsd">${days.map(x => `<i class="${x.free ? 'on' : ''}" title="${fmtShort(x.d)}"></i>`).join('')}</div><div class="sub">${n} jour${n > 1 ? 's' : ''} sans dépense sur ${days.length}</div>`;
 }
 // tous les postes, du plus gros au plus petit, avec une synthèse en une ligne
 function postesHtml(cats) {
@@ -777,7 +813,7 @@ function yearHtml(y) {
   <div class="lk acy"><div><b>${m(spent)}</b><span>dépensé</span></div><div><b>${m(saved)}</b><span>épargné</span></div><div><b>${rate === null ? '–' : rate + ' %'}</b><span>taux d'épargne</span></div></div>
   <div class="lbl" style="margin-top:18px">Règle des 50 %</div>
   <div class="yr50"><span class="gtr"><i class="d1" style="width:${rp / 80 * 100}%"></i><u style="left:${50 / 80 * 100}%"></u></span><div class="sub">${rate === null ? 'Saisis tes revenus pour suivre la règle' : rate >= 50 ? 'Objectif atteint sur l\'année' : `Il manque ${m(Math.max(Math.round(earned / 2) - saved, 0))} pour atteindre 50 %`}</div></div>
-  <div class="lbl" style="margin-top:18px">D'où vient l'argent</div>${incomeHtml(inY)}
+  <div class="lbl" style="margin-top:18px">D'où vient l'argent</div>${fixVarHtml(inY)}${incomeHtml(inY)}
   ${cyc.length ? `<div class="lbl" style="margin-top:18px">Chaque cycle</div><div class="ycy">${cyc.map(c => `<div><span class="ycb"><i style="height:${Math.round(c.r / cmax * 100)}%"></i><b style="height:${Math.round(Math.max(c.sv, 0) / cmax * 100)}%"></b></span><small>${MS[+c.k.slice(5) - 1]}</small></div>`).join('')}</div><div class="sub">Trait clair : gagné · terracotta : épargné</div>` : ''}
   <div class="lbl" style="margin-top:18px">Regrets de l'année</div>${regretHtml(inY)}
   ${postesHtml(cats)}`;
@@ -820,7 +856,7 @@ function vAnalyses() {
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / ms * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
-      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + incomeHtml(x => inMk(x, mk)) + postesHtml(cats) + r50 + `<div class="lbl" style="margin-top:18px">Regrets du cycle</div>` + regretHtml(x => inMk(x, mk));
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + noSpendHtml(mk) + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + fixVarHtml(x => inMk(x, mk)) + incomeHtml(x => inMk(x, mk)) + postesHtml(cats) + r50 + `<div class="lbl" style="margin-top:18px">Regrets du cycle</div>` + regretHtml(x => inMk(x, mk));
   }
 
   return `
@@ -848,7 +884,7 @@ function vEpargne() {
   const log = sortTx(S.tx.filter(t => epFlow(t) || (t.t === 'trf' && isEp(t.acc) && isEp(t.to)))).slice(0, 6);
   return `
   <h1>Épargne</h1>
-  <div class="card hero gap"><div class="lbl">Patrimoine net</div><div class="big">${m(reste() + tot + wishTotal() - debtsTotal())}<small>FCFA</small></div>${S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0) ? `<div class="sub" style="margin-top:4px">Hors prêt étudiant : ${m(reste() + tot + wishTotal() - debtsTotal() + S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0))}</div>` : ''}
+  <div class="card hero gap"><div class="lbl">Patrimoine net</div><div class="big">${m(reste() + tot + wishTotal() - debtsTotal())}<small>FCFA</small></div>${S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0) ? `<div class="sub" style="margin-top:4px">Hors prêt étudiant : ${m(reste() + tot + wishTotal() - debtsTotal() + S.debts.filter(d => d.kind === 'fixe').reduce((t, d) => t + debtLeft(d), 0))}</div>` : ''}${nwCurve()}
   <div class="lk"><div><b>${m(reste())}</b><span>quotidien</span></div><div><b>${m(free)}</b><span>épargne</span></div>${locked ? `<div><b>${m(locked)}</b><span>bloqué</span></div>` : ''}${debtsTotal() ? `<div><b>−${m(debtsTotal())}</b><span>dettes</span></div>` : ''}</div>
   ${lib !== null ? `<div class="row" style="margin-top:12px"><span class="pill">≈ ${S.hide ? '•••' : lib} mois de liberté</span></div>` : ''}</div>
   ${(() => {
@@ -888,6 +924,7 @@ function vReglages() {
   <h2>Budget et charges</h2>
   <div class="card list">
     <button class="it" data-act="tab" data-v="budget"><div class="t"><b>Budget sur salaire fixe</b></div><span class="chev">›</span></button>
+    <div class="it"><div class="t"><b>Salaire fixe net</b><span>Ce qui dépasse compte comme commission</span></div><span class="acsf" style="width:130px"><input id="salFixe" inputmode="numeric" placeholder="0" value="${S.fixe ? nb(S.fixe) : ''}" aria-label="Salaire fixe net"></span></div>
     <div class="it"><div class="t"><b>Jour de paie</b><span>${fmtShort(cycleRange(mkOf(today())).start)} – ${fmtShort(cycleRange(mkOf(today())).end)}</span></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:84px"><select id="payDay" aria-label="Jour de paie">${Array.from({length:31}, (_, i) => `<option value="${i + 1}" ${(S.payDay || 28) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div></div>
     ${budgetTotal() ? `<button class="it" data-act="tab" data-v="budget"><div class="t"><b>Charges fixes prévues</b><span>Plan du cycle en cours</span></div><span class="amt">${m(budgetTotal())}</span></button>` : `<div class="it"><div class="t"><b>Charges fixes par mois</b></div><div class="field" style="height:38px;box-shadow:none;background:var(--card2);width:130px"><input data-f="charges" inputmode="numeric" placeholder="0" value="${S.charges ? nb(S.charges) : ''}" style="text-align:right" aria-label="Charges par mois"></div></div>`}
     <button class="it" data-act="go" data-v="rappels"><div class="t"><b>Rappels de paiement</b><span>${S.rem.length ? S.rem.length + ' rappel' + (S.rem.length > 1 ? 's' : '') : ''}</span></div><span class="chev">›</span></button>
@@ -2101,6 +2138,7 @@ document.addEventListener('change', e => {
   if (el.id === 'sCat') { saisie.cat = el.value; renderSaisie(); }
   if (el.id === 'sDate' && saisie) { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) saisie.d = el.value < S.since ? S.since : el.value; renderSaisie(); }
   if (el.id === 'seuil') { S.seuil = +el.value; save(); }
+  if (el.id === 'salFixe') { S.fixe = num(el.value); save(); }
   if (el.id === 'payDay') { S.payDay = +el.value; save(); render(); }
   if (el.dataset.f === 'name') { S.name = el.value.trim().slice(0, 30); save(); render(); }
   if (el.dataset.ball != null && $('bAllTot')) { let t = 0; document.querySelectorAll('[data-ball]').forEach(x => t += num(x.value)); $('bAllTot').innerHTML = 'Total prévu : <b>' + m(t) + '</b>'; }
