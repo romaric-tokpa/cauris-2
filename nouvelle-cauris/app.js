@@ -2215,7 +2215,10 @@ document.addEventListener('click', async e => {
     case 'lockKey':
       code = v === '⌫' ? code.slice(0, -1) : (code + v).slice(0, 4);
       if (code.length === 4) { const ok = (await hash(code, S.lock.salt)) === S.lock.pin; code = ''; if (ok) unlock(); else lockCode(true); }
-      else lockCode();
+      else { // seuls les points changent : la touche garde son cercle allumé
+        const dots = document.querySelectorAll ? document.querySelectorAll('#lock .dots i') : [];
+        if (dots.length === 4) { dots.forEach((d, i) => d.classList.toggle('f', i < code.length)); const p = document.querySelector && document.querySelector('#lock .dots'); if (p) p.classList.remove('err'); } else lockCode();
+      }
       break;
     case 'sgn': {
       const el = $(v); if (!el) break;
@@ -2356,3 +2359,5 @@ if ('serviceWorker' in navigator) {
   document.addEventListener('focusout', () => setTimeout(apply, 300));
 }
 })();
+// retour visuel net sur les touches du code, même pour un toucher très bref (iOS n'allume pas toujours :active)
+try { $('lock').addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.keys button'); if (!b) return; b.classList.add('pr'); setTimeout(() => b.classList.remove('pr'), 180); }, {passive:true}); } catch (e) {}
