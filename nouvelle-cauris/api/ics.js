@@ -33,7 +33,7 @@ module.exports = (req, res) => {
   }
   L.push('END:VCALENDAR');
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
-  res.setHeader('Content-Disposition', 'inline; filename="cauris-rappels.ics"');
+  res.setHeader('Content-Disposition', 'attachment; filename="cauris-rappels.ics"');
   res.setHeader('Cache-Control', 'no-store');
   res.end(L.join('\r\n') + '\r\n');
 };

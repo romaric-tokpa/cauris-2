@@ -681,13 +681,30 @@ function txRow(t) {
   return `${open}${ci(t.cat)}<div class="t"><b>${esc(t.label || t.cat)}</b><span>${t.label ? esc(t.cat) + ' · ' : ''}${esc(placeName(t.acc))} · ${when}${t.fee ? ' · ' + nb(t.fee) + ' de frais' : ''}${t.need ? ' · ' + t.need : ''}</span></div><span class="amt neg">−${m(t.amt)}</span></button>`;
 }
 
+const norm = x => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// recherche du journal : libellé, poste, compte, personne, montant (sans accents)
+function jMatch(t, q) { const d = t.debt ? S.debts.find(x => x.id === t.debt)?.name : '';
+  return norm([t.label, t.cat, t.who, d, placeName(t.acc), t.to ? placeName(t.to) : '', t.amt, nb(t.amt)].join(' ')).includes(q); }
+function jResults() {
+  const q = norm((ui.jq || '').trim()), mk = ui.jMk || mkOf(today());
+  const list = sortTx(S.tx.filter(t => (ui.jAll ? true : inMk(t, mk)) && jMatch(t, q)));
+  const out = list.reduce((s, t) => s + (['dep', 'lend', 'repay', 'wish'].includes(t.t) ? t.amt : 0) + feeOf(t), 0), inn = list.reduce((s, t) => s + (['rev', 'back', 'borrow'].includes(t.t) ? t.amt : 0), 0);
+  const days = []; list.forEach(t => { const g = days[days.length - 1]; if (g && g.d === t.d) g.l.push(t); else days.push({d:t.d, l:[t]}); });
+  return `<div class="jtot"><span>${list.length} résultat${list.length > 1 ? 's' : ''}</span>${out ? `<span>sorties <b>${m(out)}</b></span>` : ''}${inn ? `<span>entrées <b class="in">${m(inn)}</b></span>` : ''}</div>
+  ${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span></span></div><div class="list jl">${g.l.map(txRow).join('')}</div>`).join('') || '<div class="empty" style="padding:14px 0">Rien ne correspond</div>'}`;
+}
 function vJournal() {
   const mk = ui.jMk || mkOf(today());
+  const searching = !!(ui.jq || '').trim();
+  const sbar = `<div class="jsr"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input id="jQ" type="search" placeholder="Chercher : taxi, un nom, un montant" value="${esc(ui.jq || '')}" autocomplete="off" enterkeyhint="search">${searching ? '<button data-act="jqClear" aria-label="Effacer">✕</button>' : ''}</div>
+  ${searching ? `<div class="seg jsc">${[[0, 'Ce cycle'], [1, 'Tout']].map(([k, l]) => `<button class="${(ui.jAll ? 1 : 0) === k ? 'on' : ''}" data-act="jAll" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
+  if (searching) return `${ui.sub === 'journal' ? backBtn() : ''}<h1>Journal</h1>${sbar}<div id="jRes">${jResults()}</div>`;
   const list = sortTx(S.tx.filter(t => inMk(t, mk)));
   const days = [];
   list.forEach(t => { const g = days[days.length - 1]; if (g && g.d === t.d) g.l.push(t); else days.push({d:t.d, l:[t]}); });
   const canNext = mk < mkOf(today()), canPrev = mk > mkOf(S.since || today());
   return `${ui.sub === 'journal' ? backBtn() : ''}<h1>Journal</h1>${list.length ? `<div class="sub">${list.length} opération${list.length > 1 ? 's' : ''} · ${m(monthSpent(mk))} dépensés</div>` : ''}
+  ${sbar}
   <div class="mnav"><button data-act="jMk" data-v="${prevMk(mk)}" ${canPrev ? '' : 'disabled'} aria-label="Cycle précédent">‹</button><b>${cap(cycleLabel(mk))}<span class="sub" style="display:block;font-weight:500">${fmtShort(cycleRange(mk).start)} – ${fmtShort(cycleRange(mk).end)}</span></b><button data-act="jMk" data-v="${nextMk(mk)}" ${canNext ? '' : 'disabled'} aria-label="Cycle suivant">›</button></div>
   ${days.length ? days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="list jl">${g.l.map(txRow).join('')}</div>`).join('') : `<div class="emptyst"><div class="sub">Aucune opération sur ce cycle</div><button class="btn sm" data-act="openSaisie" style="margin:16px auto 0">+ Ajouter</button></div>`}`;
 }
@@ -750,6 +767,7 @@ function yearHtml(y) {
   <div class="yr50"><span class="gtr"><i class="d1" style="width:${rp / 80 * 100}%"></i><u style="left:${50 / 80 * 100}%"></u></span><div class="sub">${rate === null ? 'Saisis tes revenus pour suivre la règle' : rate >= 50 ? 'Objectif atteint sur l\'année' : `Il manque ${m(Math.max(Math.round(earned / 2) - saved, 0))} pour atteindre 50 %`}</div></div>
   <div class="lbl" style="margin-top:18px">D'où vient l'argent</div>${incomeHtml(inY)}
   ${cyc.length ? `<div class="lbl" style="margin-top:18px">Chaque cycle</div><div class="ycy">${cyc.map(c => `<div><span class="ycb"><i style="height:${Math.round(c.r / cmax * 100)}%"></i><b style="height:${Math.round(Math.max(c.sv, 0) / cmax * 100)}%"></b></span><small>${MS[+c.k.slice(5) - 1]}</small></div>`).join('')}</div><div class="sub">Trait clair : gagné · terracotta : épargné</div>` : ''}
+  <div class="lbl" style="margin-top:18px">Regrets de l'année</div>${regretHtml(inY)}
   ${cats.length ? `<div class="lbl" style="margin-top:18px">Dépenses par poste</div><div class="list">${cats.map(x => `<div class="it">${ci(x.c)}<div class="t"><b>${esc(x.c)}</b><span>${spent ? Math.round(x.s / spent * 100) : 0} %</span></div><span class="amt">${m(x.s)}</span></div>`).join('')}</div>` : ''}`;
 }
 function vAnalyses() {
@@ -789,7 +807,7 @@ function vAnalyses() {
     <div class="glance">${ringChart(parts.map(x => x.s), ms, `<b data-rc data-t0="${m(ms)}">${m(ms)}</b><small data-rcs data-t0="FCFA · ${ctr}">FCFA · ${ctr}</small>`)}</div>
     ${pms ? `<div class="sub" style="text-align:center">${pctTxt(ms, pms)} vs ${cycleLabel(pmk)}</div>` : ''}
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / ms * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
-      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + incomeHtml(x => inMk(x, mk)) + r50;
+      : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé sur le ${cycleLabel(mk)}</div></div>`) + money + `<div class="lbl" style="margin-top:18px">D'où vient l'argent</div>` + incomeHtml(x => inMk(x, mk)) + r50 + `<div class="lbl" style="margin-top:18px">Regrets du cycle</div>` + regretHtml(x => inMk(x, mk));
   }
 
   return `
@@ -892,17 +910,37 @@ function remNext(day) { const t = today(), y = +t.slice(0, 4), mo = +t.slice(5, 
 function icsHref(list) { const j = JSON.stringify(list.map(x => ({id:x.id, n:x.name, a:x.amt, f:x.fee || 0, day:x.day, s:remNext(x.day)})));
   return '/api/ics?d=' + btoa(unescape(encodeURIComponent(j))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function vRappels() {
-  return `${backBtn()}<div class="row" style="align-items:center"><h1 class="grow">Rappels de paiement</h1>${S.rem.length > 1 ? `<a class="calb" href="${icsHref(S.rem)}" target="_blank" rel="noopener" aria-label="Ajouter tous les rappels au calendrier">${CAL_ICO}</a>` : ''}</div>
-  <div class="card list gap">${S.rem.length ? S.rem.slice().sort((a, b) => a.day - b.day).map(x => `<div class="it"><div class="date"><small>le</small><b>${x.day}</b></div><div class="t"><b>${esc(x.name)}</b><span>${m(x.amt)}${x.fee ? ' + ' + nb(x.fee) + ' de frais' : ''} · ${esc(accOf(x.acc)?.name || '')}</span></div><a class="calb" href="${icsHref([x])}" target="_blank" rel="noopener" aria-label="Ajouter ${esc(x.name)} au calendrier">${CAL_ICO}</a><button class="btn sm sec" data-act="remDel" data-v="${x.id}">${ui.remDel === x.id ? 'Confirmer' : 'Retirer'}</button></div>`).join('') : '<div class="empty">Aucun rappel.</div>'}</div>
-  <div class="sai"><h2>Ajouter un rappel</h2>
+  return `${backBtn()}<div class="row" style="align-items:center"><h1 class="grow">Rappels de paiement</h1>${S.rem.length > 1 ? `<a class="calb" href="${icsHref(S.rem)}" data-ics="1" aria-label="Ajouter tous les rappels au calendrier">${CAL_ICO}</a>` : ''}</div>
+  ${(() => { const up = upcomingOf(mkOf(today())).filter(u => u.act === 'payRem'), t = today(), DEL = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
+    return S.rem.length ? `<div class="dlist">${S.rem.slice().sort((a, b) => a.day - b.day).map(x => { const u = up.find(q => q.v === x.id), st = !u ? '' : u.paid ? 'payé' : u.d < t ? 'date passée' : 'le ' + fmtShort(u.d);
+      return `<div class="drow rmr${u && u.paid ? ' paid' : u && u.d < t ? ' late' : ''}"><div class="dtop"><button class="dmain" data-act="payRem" data-v="${x.id}"><span class="dav">${x.day}</span><span class="dtx"><b>${esc(x.name)}</b><span><i>${m(x.amt)}</i>${x.fee ? ' + ' + nb(x.fee) + ' de frais' : ''} · ${esc(accOf(x.acc)?.name || '')}${st ? ` <em>${st}</em>` : ''}</span></span></button><span class="dacts"><a class="dic" href="${icsHref([x])}" data-ics="1" aria-label="Ajouter ${esc(x.name)} au calendrier">${CAL_ICO}</a><button class="dic del${ui.remDel === x.id ? ' sure' : ''}" data-act="remDel" data-v="${x.id}" aria-label="Retirer">${ui.remDel === x.id ? '<b>Sûr ?</b>' : DEL}</button></span></div></div>`; }).join('')}</div>` : '<div class="empty" style="padding:14px 0">Aucun rappel.</div>'; })()}
+  <button class="btn gap" data-act="remNew">+ Ajouter un rappel</button>
+  ${S.rem.length ? `<a class="lnk" href="${webcalHref(S.rem)}">Le calendrier ne s'ouvre pas ? S'abonner aux rappels</a>` : ''}`;
+}
+function webcalHref(list) { try { return 'webcal://' + location.host + icsHref(list); } catch (e) { return icsHref(list); } }
+function remModal() {
+  // nouveau rappel en feuille, comme la saisie : Annuler ferme sans rien enregistrer
+  ui.modal = 'rem';
+  openModal(`<div class="sh"><button data-act="close">Annuler</button><b>Nouveau rappel</b><button data-act="remAdd" style="font-weight:700">Ajouter</button></div>
+
   <div class="field"><input id="remName" placeholder="Nom" maxlength="30"></div>
   <div class="two gap"><div class="field"><input id="remAmt" inputmode="numeric" placeholder="Montant"><span class="sub">FCFA</span></div><div class="field"><span class="sub">Le</span><select id="remDay">${Array.from({length:31}, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></div></div>
   <div class="field gap"><span class="sub">Frais</span><input id="remFee" inputmode="numeric" placeholder="0" style="text-align:right"><span class="sub">FCFA</span></div>
-  <div class="field gap"><span class="sub">Payé avec</span><select id="remAcc">${S.acc.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
+  <div class="field gap"><span class="sub">Payé avec</span><select id="remAcc">${dailyAccs().map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
   <div class="field gap"><span class="sub">Catégorie</span><select id="remCat">${CATS().map(c => `<option>${c}</option>`).join('')}</select></div>
-  <button class="btn gap" data-act="remAdd">Ajouter le rappel</button></div>`;
+  <button class="btn gap" data-act="remAdd">Ajouter le rappel</button>`);
+
 }
 
+const IC_REG = '<svg viewBox="0 0 24 24"><path d="M10 15v4a3 3 0 003 3l4-9V2H5.7a2 2 0 00-2 1.7l-1.4 9a2 2 0 002 2.3zM17 2h2.7A2.3 2.3 0 0122 4v7a2.3 2.3 0 01-2.3 2H17"/></svg>';
+// regrets : les dépenses que tu as marquées toi-même à la revue du dimanche
+function regretHtml(pred) {
+  const l = S.tx.filter(t => t.t === 'dep' && t.regret && pred(t)), tot = l.reduce((q, t) => q + t.amt, 0);
+  if (!tot) return '<div class="sub" style="padding:6px 0">Aucun regret noté. Tu les marques à la revue du dimanche.</div>';
+  const by = {}; l.forEach(t => { by[t.cat] = (by[t.cat] || 0) + t.amt; });
+  return `<div class="rgs"><b>${m(tot)}<small> FCFA</small></b><span>en ${l.length} dépense${l.length > 1 ? 's' : ''} que tu regrettes</span></div>
+  <div class="list">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div class="it">${ci(c)}<div class="t"><b>${esc(c)}</b><span>${Math.round(v / tot * 100)} %</span></div><span class="amt">${m(v)}</span></div>`).join('')}</div>`;
+}
 function vRevue() {
   const t = today(), wk = mondayOf(t);
   if (!S.revDraft || S.revDraft.wk !== wk) S.revDraft = {wk, step:1, real:null};
@@ -922,7 +960,7 @@ function vRevue() {
     <div class="rl">${parts.map((x, i) => { const pc = Math.round(x.s / tot * 100) + ' %'; return `<button data-act="ringHl" data-v="${i}" data-n="${esc(x.c)}" data-a="${m(x.s)}" data-p="${pc}"><i style="background:${shade(i)}"></i><b>${esc(x.c)}</b><span class="n">${m(x.s)}</span><em>${pc}</em></button>`; }).join('')}</div>`
       : `<div class="emptyst"><div class="big">0<small>FCFA</small></div><div class="sub">Rien dépensé depuis lundi${last ? ' · ' + m(last) + ' la semaine dernière' : ''}</div></div>`}
     <div class="lk" style="margin-top:18px"><div><b>${S.envies.length}</b><span>envie${S.envies.length > 1 ? 's' : ''} en réflexion</span></div><div><b>${m(lent)}</b><span>à récupérer</span></div></div>
-    ${days.length ? `<h2>Les opérations</h2>${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="list jl">${g.l.map(txRow).join('')}</div>`).join('')}` : ''}
+    ${days.length ? `<h2>Les opérations</h2>${days.map(g => `<div class="day"><span>${fmtDay(g.d)}</span><span>${daySpent(g.d) ? '−' + m(daySpent(g.d)) : ''}</span></div><div class="list jl">${g.l.map(x => x.t === 'dep' ? `<div class="rgw${x.regret ? ' on' : ''}">${txRow(x)}<button class="rgt" data-act="regret" data-v="${x.id}" aria-label="${x.regret ? 'Retirer le regret' : 'Je regrette cette dépense'}">${IC_REG}</button></div>` : txRow(x)).join('')}</div>`).join('')}${wtx.some(x => x.t === 'dep') ? '<div class="sub" style="margin-top:10px">Touche le pouce sur une dépense qui ne valait pas le coup.</div>' : ''}` : ''}
     <button class="btn gap brandb" data-act="revNext">Continuer : tes soldes</button>`;
   }
   if (!r.real) { r.real = {}; S.acc.forEach(a => r.real[a.id] = B[a.id]); save(); }
@@ -1738,6 +1776,7 @@ document.addEventListener('click', async e => {
     case 'setTheme': S.theme = v || null; save(); render(); break;
     case 'aseg': ui.aSeg = v; render(); break;
     case 'aYear': ui.aYear = String(v); render(); break;
+    case 'regret': { const x = S.tx.find(t => t.id === v && t.t === 'dep'); if (!x) break; snap(); if (x.regret) delete x.regret; else x.regret = 1; save(); render(); break; }
     case 'aMk': ui.aMk = v; render(); break;
     case 'avMk': ui.avMk = v; render(); $('view').scrollTop = 0; break;
     case 'jMk': ui.jMk = v; render(); $('view').scrollTop = 0; break;
@@ -1832,8 +1871,11 @@ document.addEventListener('click', async e => {
     case 'remAdd': {
       const n = $('remName').value.trim(), a = num($('remAmt').value);
       if (!n || !a) { toast('Indique le nom et le montant', false); break; }
-      snap(); S.rem.push({id:uid(), name:n.slice(0, 30), amt:a, fee:num($('remFee')?.value) || 0, day:+$('remDay').value, acc:$('remAcc').value, cat:$('remCat').value}); save(); render(); toast('Rappel ajouté'); break;
+      snap(); S.rem.push({id:uid(), name:n.slice(0, 30), amt:a, fee:num($('remFee')?.value) || 0, day:+$('remDay').value, acc:$('remAcc').value, cat:$('remCat').value}); save(); closeSheet(); render(); toast('Rappel ajouté'); break;
     }
+    case 'remNew': remModal(); break;
+    case 'jqClear': ui.jq = ''; render(); break;
+    case 'jAll': ui.jAll = v === '1'; { const r = $('jRes'); if (r) r.innerHTML = jResults(); else render(); } document.querySelectorAll && document.querySelectorAll('.jsc button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); break;
     case 'remDel': if (ui.remDel !== v) { ui.remDel = v; render(); break; } snap(); S.rem = S.rem.filter(r => r.id !== v); ui.remDel = null; save(); render(); toast('Rappel retiré'); break;
     case 'debtAdd': {
       if (ui.dKind === 'pret') {
@@ -2047,6 +2089,7 @@ document.addEventListener('change', e => {
   if (el.dataset.start) { const a = accOf(el.dataset.start); if (a) { snap(); a.start = snum(el.value); save(); render(); toast(`Solde de départ ${a.name} : ${sfmt(a.start) || '0'}`); } }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'jQ') { ui.jq = e.target.value; const r = $('jRes'); if (r && ui.jq.trim()) { r.innerHTML = jResults(); return; } const pos = e.target.selectionStart; render(); const q = $('jQ'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
   if (/^ev(Goal|Mo|Chg|Mult|Day|Start)$/.test(e.target.id)) evPreview();
   if ((e.target.id === 'dTotal' || e.target.id === 'dRepay') && $('dRate')) { const b = num($('dTotal').value), r = num($('dRepay')?.value || ''); $('dRate').textContent = b && r > b ? `Intérêts ${m(r - b)} · soit ${rateTxt(r - b, b)}` : b && r && r < b ? 'Le montant à rembourser est plus petit que l\'emprunt' : ''; }
   const el = e.target;

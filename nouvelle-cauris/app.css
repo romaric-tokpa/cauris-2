@@ -618,3 +618,28 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .wsh.full .dav{background:var(--brand);color:var(--bg);box-shadow:none}
 .wsh.full .dbar i{background:var(--brand)}
 .wsh:not(.full) .dbar i{opacity:.7}
+/* regrets */
+.rgw{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line)}
+.rgw:first-child{border-top:0}
+.rgw>.it{flex:1;min-width:0;border-top:0!important}
+.rgt{width:36px;height:44px;display:grid;place-items:center;background:none;border:0;color:var(--sub);opacity:.55;flex:none;padding:0}
+.rgt svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rgw.on .rgt{color:var(--brand);opacity:1}.rgw.on .rgt svg{fill:var(--brand);fill-opacity:.18}
+.rgs{display:flex;flex-direction:column;gap:2px;margin:4px 0 6px}.rgs b{font-size:24px;font-weight:800;color:var(--brand)}.rgs b small{font-size:12px;color:var(--sub)}.rgs span{font-size:12px;color:var(--sub)}
+/* rappels : liste fine */
+.rmr .dav{font-size:12px}
+.rmr.paid .dtx,.rmr.paid .dav{opacity:.45}.rmr.paid em{color:var(--sub)}
+.rmr.late em{color:var(--brand);font-weight:700}
+.rmr em{font-style:normal;margin-left:4px}
+a.dic{color:var(--sub)!important}a.dic svg{width:18px;height:18px}
+/* journal : recherche */
+.jsr{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);margin:4px 0 12px;padding:2px 0}
+.jsr svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--sub);stroke-width:1.8;stroke-linecap:round}
+.jsr input{flex:1;min-width:0;height:42px;background:none;border:0;color:var(--ink);font:inherit;font-size:16px;outline:none;-webkit-appearance:none}
+.jsr input::placeholder{color:var(--sub)}
+.jsr input::-webkit-search-cancel-button{display:none}
+.jsr button{width:36px;height:42px;background:none;border:0;color:var(--sub);font-size:14px}
+.jsr:focus-within{border-color:var(--brand)}
+.jsc{margin-bottom:10px}
+.jtot{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin:4px 0 10px}
+.jtot b{font-size:16px;font-weight:800;color:var(--ink)}.jtot b.in{color:var(--brand)}
